@@ -1,0 +1,10 @@
+# Packages the runner image adds to RUNNER_BASE_IMAGE, resolved from RUNNER_UBUNTU_SNAPSHOT (runner.conf).
+# SkiaSharp (profile images) loads libfontconfig.so.1, which the SDK image lacks; the rest is its dependency closure
+# with --no-install-recommends. The build fails unless it adds exactly these package versions and changes nothing else.
+# Update path: README.md, "Updating a pin".
+fontconfig-config=2.15.0-1.1ubuntu2
+fonts-dejavu-core=2.37-8
+fonts-dejavu-mono=2.37-8
+libfontconfig1=2.15.0-1.1ubuntu2
+libfreetype6=2.13.2+dfsg-1ubuntu0.2
+libpng16-16t64=1.6.43-5ubuntu0.7

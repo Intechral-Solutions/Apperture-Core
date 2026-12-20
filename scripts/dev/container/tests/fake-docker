@@ -1,0 +1,468 @@
+#!/usr/bin/env bash
+# Stand-in for the Docker CLI, used only by tests/selftest.sh. It emulates the calls runner.sh makes and nothing else:
+# an option it does not know is an error, so a change to the runner's Docker calls must be reflected here.
+#   State      $FAKE_DOCKER_STATE: containers/, networks/, images/, pulled/, counters, markers, calls.log.
+#   Scenario   $FAKE_DOCKER_STATE/scenario: key=value lines; the last line for a key wins.
+#   Helpers    Containers with role "helper" run Get-RunnerResult.ps1 for real with pwsh, bind mounts mapped to paths.
+#   Data       $FAKE_DOCKER_DATA: TRX files a fake test step copies into its results folder.
+# shellcheck disable=SC2015,SC2317  # "a && b || die" is deliberate; finish() runs from a trap
+set -uo pipefail
+S=${FAKE_DOCKER_STATE:?FAKE_DOCKER_STATE is not set}
+mkdir -p "$S/containers" "$S/networks" "$S/images" "$S/pulled"
+{ printf '%q ' "$@"; printf '\n'; } >> "$S/calls.log"
+
+sc() { # <key> [default]: the scenario value for a key
+    local v
+    v=$(sed -n "s/^$1=//p" "$S/scenario" 2>/dev/null | tail -n 1)
+    printf '%s' "${v:-${2:-}}"
+}
+count() { # <key>: increment a per-case counter and print it
+    local f="$S/count.$1" n=0
+    [ ! -f "$f" ] || n=$(cat "$f")
+    n=$(( n + 1 )); printf '%s' "$n" > "$f"; printf '%s' "$n"
+}
+die() { # [RC=<code>] die <message>
+    printf 'fake-docker: %s\n' "$*" >&2
+    exit "${RC:-1}"
+}
+cdir() { printf '%s/containers/%s' "$S" "$1"; }
+cfield() { cat "$(cdir "$1")/$2" 2>/dev/null; }
+label_of() { sed -n "s/^$2=//p" "$(cdir "$1")/labels" 2>/dev/null | head -n 1; }
+ref_key() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+
+render() { # <container> <go-template>: the subset of templates the runner uses
+    local c=$1 f=$2 state=exited
+    [ "$(cfield "$c" running)" != true ] || state=running
+    f=${f//'{{.Names}}'/$c}
+    f=${f//'{{.State.Running}}'/$(cfield "$c" running)}
+    f=${f//'{{.State.ExitCode}}'/$(cfield "$c" exit)}
+    f=${f//'{{.State.OOMKilled}}'/$(cfield "$c" oom)}
+    f=${f//'{{.State}}'/$state}
+    f=${f//'{{len .Mounts}}'/$(sc "mounts_$(label_of "$c" io.apperture.runner.role)" 0)}
+    while [[ $f =~ \{\{index\ \.Config\.Labels\ \"([^\"]+)\"\}\} ]]; do
+        f=${f//"${BASH_REMATCH[0]}"/$(label_of "$c" "${BASH_REMATCH[1]}")}
+    done
+    [[ $f != *'{{'* ]] || die "unsupported template: $2"
+    printf '%s\n' "$f"
+}
+
+label_filter() { # <labels-file> <filter>: true when the filter (label=key=value) matches
+    local k v
+    [[ $2 == label=*=* ]] || die "unsupported filter: $2"
+    k=${2#label=}; v=${k#*=}; k=${k%%=*}
+    [ "$(sed -n "s/^$k=//p" "$1" 2>/dev/null | head -n 1)" = "$v" ]
+}
+
+detach_network() { # <container>: drop it from its network's endpoint list
+    local net
+    net=$(cfield "$1" network)
+    [ -z "$net" ] || [ ! -f "$S/networks/$net/attached" ] || sed -i "/^$1\$/d" "$S/networks/$net/attached"
+}
+
+cmd_ps() {
+    local filter='' fmt='{{.Names}}' d c
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -a) shift ;;
+            --filter) filter=$2; shift 2 ;;
+            --format) fmt=$2; shift 2 ;;
+            *) die "ps: unsupported argument $1" ;;
+        esac
+    done
+    [ "$(sc list_fail)" != 1 ] || die "Cannot connect to the Docker daemon (scenario list_fail)"
+    for d in "$S"/containers/*/; do
+        [ -d "$d" ] || continue
+        c=$(basename "$d")
+        [ -z "$filter" ] || label_filter "$d/labels" "$filter" || continue
+        render "$c" "$fmt"
+    done
+}
+
+cmd_network() {
+    local sub=${1:-} name='' filter='' labels=() d n; shift || true
+    case "$sub" in
+        create)
+            while [ $# -gt 0 ]; do
+                case "$1" in
+                    --driver) shift 2 ;;
+                    --label) labels+=("$2"); shift 2 ;;
+                    -*) die "network create: unsupported option $1" ;;
+                    *) name=$1; shift ;;
+                esac
+            done
+            [ "$(sc network_create_fail)" != 1 ] || die "network create failed (scenario)"
+            [ ! -d "$S/networks/$name" ] || die "network with name $name already exists"
+            mkdir -p "$S/networks/$name"
+            printf '%s\n' "${labels[@]}" > "$S/networks/$name/labels"
+            : > "$S/networks/$name/attached"
+            printf 'net%s\n' "$(ref_key "$name" | cut -c1-12)" ;;
+        ls)
+            while [ $# -gt 0 ]; do
+                case "$1" in
+                    --filter) filter=$2; shift 2 ;;
+                    --format) [ "$2" = '{{.Name}}' ] || die "network ls: unsupported format $2"; shift 2 ;;
+                    *) die "network ls: unsupported argument $1" ;;
+                esac
+            done
+            [ "$(sc list_fail)" != 1 ] || die "Cannot connect to the Docker daemon (scenario list_fail)"
+            for d in "$S"/networks/*/; do
+                [ -d "$d" ] || continue
+                n=$(basename "$d")
+                [ -z "$filter" ] || label_filter "$d/labels" "$filter" || continue
+                printf '%s\n' "$n"
+            done ;;
+        rm)
+            [ $# -eq 1 ] || die "network rm: one network expected"
+            [ -d "$S/networks/$1" ] || die "network $1 not found"
+            [ ! -s "$S/networks/$1/attached" ] || die "error while removing network: network $1 has active endpoints"
+            rm -rf "${S:?}/networks/$1"; printf '%s\n' "$1" ;;
+        *) die "network: unsupported subcommand $sub" ;;
+    esac
+}
+
+cmd_build() {
+    local iid='' tag='' labels=() id rc
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --provenance=false|--sbom=false) shift ;;
+            --iidfile) iid=$2; shift 2 ;;
+            --build-arg|-f) shift 2 ;;
+            --label) labels+=("$2"); shift 2 ;;
+            -t) tag=$2; shift 2 ;;
+            -*) die "build: unsupported option $1" ;;
+            *) [ -d "$1" ] || die "build: context $1 is not a folder"; shift ;;
+        esac
+    done
+    [ -n "$iid" ] && [ -n "$tag" ] || die "build: the runner always passes --iidfile and -t"
+    echo "fake build of $tag"
+    rc=$(sc image_build_rc 0)
+    [ "$rc" = 0 ] || RC=$rc die "build failed (scenario image_build_rc=$rc)"
+    id="sha256:$(printf '%s\n' "${labels[@]}" "$tag" | sha256sum | cut -d' ' -f1)"
+    mkdir -p "$S/images/${id#sha256:}"
+    printf '%s\n' "${labels[@]}" > "$S/images/${id#sha256:}/labels"
+    if [ "$(sc build_label)" = stale ]; then
+        sed -i 's/^\(io\.apperture\.runner\.inputs-sha256=\).*/\1stale/' "$S/images/${id#sha256:}/labels"
+    fi
+    [ "$(sc build_no_iid)" = 1 ] || printf '%s' "$id" > "$iid"
+}
+
+cmd_image() {
+    local fmt='' ref='' d key
+    [ "${1:-}" = inspect ] || die "image: unsupported subcommand ${1:-}"; shift
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --format) fmt=$2; shift 2 ;;
+            -*) die "image inspect: unsupported option $1" ;;
+            *) ref=$1; shift ;;
+        esac
+    done
+    if [[ $ref == sha256:* ]]; then
+        d="$S/images/${ref#sha256:}"
+        [ -d "$d" ] || die "No such image: $ref"
+        case "$fmt" in
+            '{{index .Config.Labels "io.apperture.runner.inputs-sha256"}}') sed -n 's/^io\.apperture\.runner\.inputs-sha256=//p' "$d/labels" ;;
+            '{{.Id}}') printf '%s\n' "$ref" ;;
+            *) die "image inspect: unsupported format $fmt" ;;
+        esac
+    else
+        [[ $ref == *@sha256:* ]] || die "image inspect: $ref is not pinned by digest"
+        key=$(ref_key "$ref")
+        if [ "$(sc pull_needed)" = 1 ] && [ ! -f "$S/pulled/$key" ]; then die "No such image: $ref"; fi
+        [ "$fmt" = '{{.Id}}' ] || die "image inspect: unsupported format $fmt"
+        printf 'sha256:%s\n' "$key"
+    fi
+}
+
+cmd_pull() {
+    [ $# -eq 1 ] || die "pull: one reference expected"
+    [[ $1 == *@sha256:* ]] || die "pull: $1 is not pinned by digest"
+    [ "$(sc pull_fail)" != 1 ] || die "pull failed (scenario)"
+    touch "$S/pulled/$(ref_key "$1")"
+    printf 'pulled %s\n' "$1"
+}
+
+# ---- run -----------------------------------------------------------------------------------------------------------
+VOLS=(); ENVFILES=()
+map_path() { # <container path>: the host path behind it, through the -v mounts (longest match)
+    local p=$1 v host cont best='' besthost=''
+    for v in "${VOLS[@]}"; do
+        host=${v%%:*}; cont=${v#*:}; cont=${cont%%:*}
+        if [ "$p" = "$cont" ] || [[ $p == "$cont"/* ]]; then
+            if [ ${#cont} -gt ${#best} ]; then best=$cont; besthost=$host; fi
+        fi
+    done
+    if [ -n "$best" ]; then printf '%s' "$besthost${p#"$best"}"; else printf '%s' "$p"; fi
+}
+env_value() { # <name>: the value of a variable from the container's --env-file files
+    local f
+    for f in "${ENVFILES[@]}"; do sed -n "s/^$1=//p" "$f"; done | head -n 1
+}
+
+probe_runner() { # args after the image: -c <script> sh <package>...
+    local p v lock=${FAKE_LOCK:?}
+    shift 3
+    [ "$(sc probe_rc 0)" = 0 ] || RC=$(sc probe_rc) die "probe failed (scenario)"
+    printf 'sdk 10.0.404\nruntime Microsoft.AspNetCore.App 10.0.15 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]\n'
+    printf 'runtime Microsoft.NETCore.App 10.0.15 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\npwsh 7.6.0\nos Ubuntu 24.04.3 LTS\n'
+    printf 'snapshot %s\n' "$(sc probe_snapshot "${FAKE_SNAPSHOT:?}")"
+    grep -v -E '^[[:space:]]*(#|$)' "$lock" | sed 's/^/added /'
+    [ -z "$(sc probe_added_extra)" ] || printf 'added %s\n' "$(sc probe_added_extra)"
+    for p in "$@"; do
+        v=$(sed -n "s/^$p=//p" "$lock")
+        [ "$(sc probe_pkg_name)" != "$p" ] || v=$(sc probe_pkg_version)
+        [ -z "$v" ] || printf 'package %s=%s\n' "$p" "$v"
+    done
+}
+
+probe_sql() { # args after the image: -S <name>,1433 ...
+    local target='' host
+    while [ $# -gt 0 ]; do [ "$1" = -S ] && { target=${2%,1433}; break; }; shift; done
+    [ "$(cfield "$target" running)" = true ] || die "Sqlcmd: Error: Login timeout expired"
+    host=$(cfield "$target" hostname)
+    case "$(sc sql_identity)" in
+        wrong) host=sqlforeign1 ;;
+        password) host=$(env_value SQLCMDPASSWORD) ;;
+    esac
+    printf '%s|16.0.4250.1|CU24|Developer Edition (64-bit)\n' "$host"
+}
+
+probe_sftp() { # args after the image: -c <script> bash <sftp-name> <seconds>
+    local target=$4
+    if [ "$(cfield "$target" running)" = true ] && [ "$(sc sftp)" != down ]; then
+        printf 'SSH-2.0-OpenSSH_8.4p1 Debian-5+deb11u3\r\n'
+    else
+        exit 1
+    fi
+}
+
+step_run() { # <step> <workdir> <command...> (after the timeout wrapper)
+    local step=$1 wd=$2 rc out t f pw victim; shift 2
+    printf 'fake step %s: %s\n' "$step" "$*"
+    touch "$S/marker.$step"
+    if [ "$(sc "${step%%-*}_hang")" = 1 ]; then
+        [ "$(sc "${step%%-*}_term_echo")" != canary ] || trap 'printf "late output %s\n" "$(env_value APPERTURE_RUNNER_OUTPUT_CANARY)"; kill "$SLEEPER" 2> /dev/null; exit 143' TERM
+        sleep 3600 & SLEEPER=$!
+        wait "$SLEEPER"
+    fi
+    case "$step" in
+        test)
+            out=$(map_path /results)/test; mkdir -p "$out"
+            env_value APPERTURE_RUNNER_OUTPUT_CANARY > "$S/canary.last"   # what this step was given, for the cases to look for
+            for t in $(sc test_trx); do cp "${FAKE_DOCKER_DATA:?}/$t" "$out/$(count trx)-$t"; done
+            case "$(sc test_echo)" in
+                canary) printf 'test output with canary %s\n' "$(env_value APPERTURE_RUNNER_OUTPUT_CANARY)" ;;
+                password) pw=$(env_value APPERTURE_TEST_SQL_CONNECTION_STRING | sed -n 's/.*Password=\([^;]*\);.*/\1/p')
+                          printf 'PASSWORD-ECHO %s\n' "$pw" ;;
+            esac
+            [ "$(sc test_write)" != canary ] || env_value APPERTURE_RUNNER_OUTPUT_CANARY > "$out/stray-output.txt"
+            # A plain file where the runner will need a folder of the attempt (quarantine/), so finalize fails part-way.
+            [ -z "$(sc test_block)" ] || echo "blocks a folder" > "$(map_path /results)/../$(sc test_block)"
+            # Result paths named after the output canary, with clean content: a file, a file in a folder, an empty folder.
+            if [ "$(sc test_name)" = canary ]; then
+                t=$(env_value APPERTURE_RUNNER_OUTPUT_CANARY); mkdir -p "$out/dir-$t/sub" "$out/empty-$t"
+                echo "clean content" > "$out/result-$t.txt"; echo "clean content" > "$out/dir-$t/sub/inner.txt"
+            fi
+            # A container with the run label but not its name prefix, named after the output canary: teardown leaves it
+            # alone and reports it, so a cleanup diagnostic holds a run secret.
+            if [ "$(sc test_stray)" = canary ]; then
+                t=$(cdir "stray-$(env_value APPERTURE_RUNNER_OUTPUT_CANARY)"); mkdir -p "$t"
+                echo false > "$t/running"; echo 0 > "$t/exit"; echo false > "$t/oom"; : > "$t/network"
+                grep '^io\.apperture\.runner\.run=' "$(cdir "$name")/labels" > "$t/labels"
+            fi
+            if [ -n "$(sc test_touch)" ]; then echo "changed by the test step" >> "$(map_path "$wd")/$(sc test_touch)"; fi
+            [ -z "$(sc test_create)" ] || echo "created by the test step" > "$(map_path "$wd")/$(sc test_create)"
+            # A container this run does not own joins the run network, so the network cannot be removed.
+            [ -z "$(sc test_attach)" ] || sc test_attach >> "$S/networks/$(cfield "$name" network)/attached"
+            victim=$(sc test_kills)                      # <role>:<exit>: a fixture dies while the tests run
+            if [ -n "$victim" ]; then
+                for f in "$S"/containers/*/; do
+                    [ "$(label_of "$(basename "$f")" io.apperture.runner.role)" = "${victim%%:*}" ] || continue
+                    echo false > "$f/running"; echo "${victim#*:}" > "$f/exit"
+                done
+            fi
+            victim=$(sc test_removes)                    # <role>: a fixture container disappears
+            if [ -n "$victim" ]; then
+                for f in "$S"/containers/*/; do
+                    [ "$(label_of "$(basename "$f")" io.apperture.runner.role)" = "$victim" ] || continue
+                    detach_network "$(basename "$f")"; rm -rf "$f"
+                done
+            fi ;;
+        honesty)
+            out=''
+            while [ $# -gt 0 ]; do [ "$1" = -OutputDirectory ] && { out=$2; break; }; shift; done
+            [ -n "$out" ] || die "honesty: no -OutputDirectory"
+            out="$(map_path "$wd")/$out"; mkdir -p "$out"
+            # honesty_verdict=canary: the report's verdict is the run's output canary (taken from the runner's state, as
+            # the honesty step itself is not given it), so the attempt record quotes a run secret.
+            t=$(sc honesty_verdict PASS)
+            if [ "$t" = canary ]; then
+                t=$(sed -n 's/^APPERTURE_RUNNER_OUTPUT_CANARY=//p' "${APPERTURE_RUNNER_HOME:?}"/runs/*/state/canary.env | tail -n 1)
+                printf '%s\n' "$t" > "$S/canary.last"
+            fi
+            if [ "$(sc honesty_report)" != none ]; then
+                printf '{"verdict":"%s","authoritative":%s,"exitCode":%s,"discovered":12,"executed":12,"passed":3,"allowListEntries":3,"violations":[%s],"provenance":{"repositoryHeadFull":"x","repositoryTree":"y","buildMode":"NoBuild"}}\n' \
+                    "$t" "$(sc honesty_authoritative true)" "$(sc honesty_rc 0)" "$(sc honesty_violations)" > "$out/sql-honesty-report.json"
+            fi ;;
+    esac
+    rc=$(sc "${step%%-*}_rc" 0)
+    [ "$step" != honesty ] || rc=$(sc honesty_rc 0)
+    return "$rc"
+}
+
+cmd_run() {
+    local name='' detach=false autorm=false network='' hostname='' image='' workdir='' v d role rc=0 labels=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --rm) autorm=true; shift ;;
+            -d|--detach) detach=true; shift ;;
+            --init|--read-only) shift ;;
+            --name) name=$2; shift 2 ;;
+            --label) labels+=("$2"); shift 2 ;;
+            --network) network=$2; shift 2 ;;
+            --hostname) hostname=$2; shift 2 ;;
+            -v|--volume) VOLS+=("$2"); shift 2 ;;
+            --env-file) ENVFILES+=("$2"); shift 2 ;;
+            -w|--workdir) workdir=$2; shift 2 ;;
+            -e|--env|--entrypoint|--user|--memory|--cpus|--pids-limit|--security-opt|--restart|--tmpfs) shift 2 ;;
+            -*) RC=125 die "run: unsupported option $1" ;;
+            *) image=$1; shift; break ;;
+        esac
+    done
+    [ -n "$name" ] && [ -n "$image" ] || RC=125 die "run: the runner always names its containers and images"
+    [ ! -d "$(cdir "$name")" ] || RC=125 die "Conflict. The container name \"/$name\" is already in use"
+    for v in "${VOLS[@]}"; do [[ $v != *docker.sock* ]] || RC=125 die "run: a Docker socket mount is never allowed"; done
+    for v in "${ENVFILES[@]}"; do [ -f "$v" ] || RC=125 die "run: env file $v not found"; done
+    if [ -n "$network" ] && [ "$network" != none ]; then
+        [ -d "$S/networks/$network" ] || RC=125 die "run: network $network not found"
+    fi
+    d=$(cdir "$name"); mkdir -p "$d"
+    printf '%s\n' "${labels[@]}" > "$d/labels"
+    echo true > "$d/running"; echo 0 > "$d/exit"; echo false > "$d/oom"
+    printf '%s' "${hostname:-$name}" > "$d/hostname"; printf '%s' "$image" > "$d/image"; printf '%s' "$network" > "$d/network"
+    [ -z "$network" ] || [ "$network" = none ] || echo "$name" >> "$S/networks/$network/attached"
+    role=$(label_of "$name" io.apperture.runner.role)
+    if [ "$detach" = true ]; then
+        if [ "$(sc "${role}_start_fail")" = 1 ]; then detach_network "$name"; rm -rf "$d"; RC=125 die "start failed (scenario)"; fi
+        printf '%s\n' "$(ref_key "$name")"
+        exit 0
+    fi
+    echo $$ > "$d/pid"
+    SLEEPER=''
+    finish() { # <exit>: leave the container state as docker would (removed with --rm), whatever ends the process
+        [ -z "$SLEEPER" ] || kill "$SLEEPER" 2> /dev/null
+        if [ "$autorm" = true ]; then detach_network "$name"; rm -rf "$d"
+        elif [ -d "$d" ]; then echo false > "$d/running"; echo "$1" > "$d/exit"; rm -f "$d/pid"; fi
+    }
+    trap 'rc=$?; trap - EXIT; finish "$rc"; exit "$rc"' EXIT
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
+    case "$role" in
+        helper)
+            local args=() a
+            [ "$1" = pwsh ] || RC=125 die "helper: expected pwsh"
+            shift
+            for a in "$@"; do if [[ $a == /* ]]; then args+=("$(map_path "$a")"); else args+=("$a"); fi; done
+            if [ -n "$(sc helper_fail)" ] && printf '%s\n' "$@" | grep -qx -- "-$(sc helper_fail)"; then rc=1
+            else pwsh "${args[@]}" || rc=$?; fi ;;
+        probe)
+            case "$name" in
+                *-probe-runner) probe_runner "$@" || rc=$? ;;
+                *-probe-sql) probe_sql "$@" || rc=$? ;;
+                *-probe-sftp) probe_sftp "$@" || rc=$? ;;
+                *) RC=125 die "probe: unknown probe $name" ;;
+            esac ;;
+        step)
+            [ "$1" = timeout ] && [ "$2" = --signal=TERM ] || RC=125 die "step: the runner always wraps a step in timeout"
+            step_run "$(label_of "$name" io.apperture.runner.step)" "$workdir" "${@:5}" || rc=$? ;;
+        *) RC=125 die "run: unknown role '$role' for $name" ;;
+    esac
+    exit "$rc"
+}
+
+cmd_exec() {
+    local name=$1 n
+    [ "$(cfield "$name" running)" = true ] || die "container $name is not running"
+    touch "$S/marker.exec"
+    n=$(count exec)
+    sleep "$(sc exec_sleep 0)"
+    case "$(sc sql_ready 1)" in
+        never) die "Login failed (scenario sql_ready=never)" ;;
+        *) [ "$n" -ge "$(sc sql_ready 1)" ] || die "not ready yet ($n)"; echo 1 ;;
+    esac
+}
+
+cmd_port() {
+    [ -d "$(cdir "$1")" ] || die "No such container: $1"
+    sc "ports_$(label_of "$1" io.apperture.runner.role)"
+}
+
+cmd_inspect() {
+    local fmt='' name=''
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --format) fmt=$2; shift 2 ;;
+            -*) die "inspect: unsupported option $1" ;;
+            *) name=$1; shift ;;
+        esac
+    done
+    [ -d "$(cdir "$name")" ] || die "Error: No such object: $name"
+    if [ -z "$fmt" ]; then printf '[{"Name":"/%s"}]\n' "$name"; else render "$name" "$fmt"; fi
+}
+
+cmd_stop() {
+    local name='' role pid
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -t) shift 2 ;;
+            -*) die "stop: unsupported option $1" ;;
+            *) name=$1; shift ;;
+        esac
+    done
+    [ -d "$(cdir "$name")" ] || die "No such container: $name"
+    role=$(label_of "$name" io.apperture.runner.role)
+    [ "$(sc "stop_fail_$role")" != 1 ] || die "stop failed (scenario)"
+    pid=$(cfield "$name" pid)
+    if [ -n "$pid" ]; then
+        kill -TERM "$pid" 2> /dev/null
+        for _ in $(seq 1 100); do kill -0 "$pid" 2> /dev/null || break; sleep 0.1; done
+    elif [ "$(cfield "$name" running)" = true ]; then
+        echo false > "$(cdir "$name")/running"
+        sc "stop_exit_$role" 0 > "$(cdir "$name")/exit"
+        [ "$(sc "oom_$role")" != true ] || echo true > "$(cdir "$name")/oom"
+    fi
+    printf '%s\n' "$name"
+}
+
+cmd_rm() {
+    local name='' role
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -v) shift ;;
+            -*) die "rm: unsupported option $1" ;;
+            *) name=$1; shift ;;
+        esac
+    done
+    [ -d "$(cdir "$name")" ] || die "No such container: $name"
+    role=$(label_of "$name" io.apperture.runner.role)
+    [ "$(sc "rm_fail_$role")" != 1 ] || die "remove failed (scenario)"
+    [ "$(cfield "$name" running)" != true ] || die "cannot remove a running container $name"
+    detach_network "$name"; rm -rf "$(cdir "$name")"
+    printf '%s\n' "$name"
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+    version) [ "$(sc engine up)" = up ] || die "Cannot connect to the Docker daemon (scenario engine=down)"; echo 29.10.2-fake ;;
+    ps) cmd_ps "$@" ;;
+    network) cmd_network "$@" ;;
+    build) cmd_build "$@" ;;
+    image) cmd_image "$@" ;;
+    pull) cmd_pull "$@" ;;
+    run) cmd_run "$@" ;;
+    exec) cmd_exec "$@" ;;
+    port) cmd_port "$@" ;;
+    inspect) cmd_inspect "$@" ;;
+    stop) cmd_stop "$@" ;;
+    rm) cmd_rm "$@" ;;
+    *) die "unsupported command: $cmd" ;;
+esac

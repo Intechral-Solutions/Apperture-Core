@@ -160,6 +160,10 @@ Tracked, self-tested tooling for producing evidence that can be believed: a pref
 
 The measurement tooling for the build-protocol experiment is in [dev/build-experiment/](dev/build-experiment/README.md); it adopts nothing.
 
+## Linux container runner (`dev/container/`)
+
+`dev/container/runner.sh` builds and tests a checkout in disposable containers from a Linux workstation (Debian WSL 2), with run-owned SQL Server and SFTP fixtures; the host needs bash, git and the Docker CLI. `local` and `rerun` are local iteration on your working tree, edits included, and are never evidence. `verify` takes a fresh clean clone at the commit and tree you name, refuses anything else, and runs the CI-equivalent suite. An attempt's result is its `verdict.json` and the process exit code together; trust it only when the two agree. Give `--verdict-out` a new path for every attempt: a killed run can leave an older file there. The runner changes no CI check, and the required hosted CI still runs every test. See [dev/container/README.md](dev/container/README.md).
+
 ## CI (`ci/`)
 
 | Script | Description |
