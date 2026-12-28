@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Governance;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.Core.Application.Services;
@@ -23,4 +24,18 @@ public interface IAuthorizationPolicyEvaluator
         ResourceDescriptor? resource,
         IGovernedResourceIdentity? resourceIdentity,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same check as <see cref="EvaluateAsync"/>, answered with why it does not pass. It is about what the actor holds: it never
+    /// answers that step-up is required, and it does not look up the permission's sensitivity.
+    /// </summary>
+    async ValueTask<AuthorizationDecision> DecideAsync(
+        IActor actor,
+        PermissionDescriptor permission,
+        ResourceDescriptor? resource,
+        IGovernedResourceIdentity? resourceIdentity,
+        CancellationToken cancellationToken = default) =>
+        await EvaluateAsync(actor, permission, resource, resourceIdentity, cancellationToken).ConfigureAwait(false)
+            ? AuthorizationDecision.Allow(permission)
+            : AuthorizationDecision.Deny(permission, AuthorizationReason.NotGranted);
 }

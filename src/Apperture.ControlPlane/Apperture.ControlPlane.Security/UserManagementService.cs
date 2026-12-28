@@ -31,9 +31,28 @@ namespace Apperture.ControlPlane.Security;
 /// </remarks>
 public sealed class UserManagementService : IUserManagementService
 {
+    private static readonly AuthorizationRequirement ReadUsers = new(
+        new PermissionDescriptor(ActionConstants.UserRead, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
+        "Not authorized to read users.");
+
+    private static readonly AuthorizationRequirement ManageUsers = new(
+        new PermissionDescriptor(ActionConstants.UserManage, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
+        "Not authorized to manage users.");
+
+    private static readonly AuthorizationRequirement ManageCredentials = new(
+        new PermissionDescriptor(ActionConstants.CredentialManage, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
+        "Not authorized to manage credentials.");
+
+    // The role changes decide again from the locked rows, so the requirement and that decision ask for the same permission.
+    private static readonly AuthorizationRequirement AssignRoles = new(RoleAuthorityRules.RoleAssign, "Not authorized to assign roles.");
+
+    private static readonly AuthorizationRequirement ManageRoles = new(RoleAuthorityRules.RoleManage, "Not authorized to manage roles.");
+
+    private static readonly AuthorizationRequirement AssignPermissions = new(RoleAuthorityRules.PermissionAssign, "Not authorized to assign permissions.");
+
     private readonly IPrincipalContext _principalContext;
     private readonly IPrincipalToUserResolver _principalToUserResolver;
-    private readonly IAuthorizationService _auth;
+    private readonly IAuthorizationEnforcer _enforcer;
     private readonly IUserRepository _userRepository;
     private readonly IRoleRepository _roleRepository;
     private readonly IResourceDescriptorRegistry _descriptorRegistry;
@@ -53,7 +72,7 @@ public sealed class UserManagementService : IUserManagementService
     public UserManagementService(
         IPrincipalContext principalContext,
         IPrincipalToUserResolver principalToUserResolver,
-        IAuthorizationService auth,
+        IAuthorizationEnforcer enforcer,
         IUserRepository userRepository,
         IRoleRepository roleRepository,
         IResourceDescriptorRegistry descriptorRegistry,
@@ -81,7 +100,7 @@ public sealed class UserManagementService : IUserManagementService
         _actionTokens = actionTokens;
         _principalContext = principalContext;
         _principalToUserResolver = principalToUserResolver;
-        _auth = auth;
+        _enforcer = enforcer;
         _userRepository = userRepository;
         _roleRepository = roleRepository;
         _descriptorRegistry = descriptorRegistry;
@@ -111,7 +130,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask<(IReadOnlyList<User> Page, int TotalCount)> GetUserPageAsync(int skip, int take, CancellationToken cancellationToken = default, string? query = null)
     {
-        await RequireUserReadAsync(cancellationToken);
+        await _enforcer.RequireAsync(ReadUsers, cancellationToken);
         // Reads are not audited here, and the search text must never reach an audit record.
         return await _userRepository.SearchPageAsync(UserSearchCriteria.Create(query, skip, take), cancellationToken);
     }
@@ -119,7 +138,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask<User?> GetUserByIdAsync(UserId userId, CancellationToken cancellationToken = default)
     {
-        await RequireUserReadAsync(cancellationToken);
+        await _enforcer.RequireAsync(ReadUsers, cancellationToken);
         var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
         if (user is not null && EmergencyAccessIdentity.IsSystemManaged(user))
             return null;
@@ -129,7 +148,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask<EmergencyAccessPosture> GetEmergencyAccessPostureAsync(CancellationToken cancellationToken = default)
     {
-        await RequireUserReadAsync(cancellationToken);
+        await _enforcer.RequireAsync(ReadUsers, cancellationToken);
         if (_emergencyAccess is null)
         {
             return new EmergencyAccessPosture(
@@ -149,21 +168,21 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<Role>> GetRolesAsync(CancellationToken cancellationToken = default)
     {
-        await RequireUserReadAsync(cancellationToken);
+        await _enforcer.RequireAsync(ReadUsers, cancellationToken);
         return await _roleRepository.GetAllAsync(cancellationToken);
     }
 
     /// <inheritdoc />
     public async ValueTask<Role?> GetRoleAsync(RoleId roleId, CancellationToken cancellationToken = default)
     {
-        await RequireUserReadAsync(cancellationToken);
+        await _enforcer.RequireAsync(ReadUsers, cancellationToken);
         return await _roleRepository.GetAsync(roleId, cancellationToken);
     }
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<PermissionDescriptor>> GetRolePermissionsAsync(RoleId roleId, CancellationToken cancellationToken = default)
     {
-        await RequireUserReadAsync(cancellationToken);
+        await _enforcer.RequireAsync(ReadUsers, cancellationToken);
         var role = await _roleRepository.GetAsync(roleId, cancellationToken);
         return role?.Permissions ?? Array.Empty<PermissionDescriptor>();
     }
@@ -171,8 +190,8 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask SetRolePermissionsAsync(RoleId roleId, IReadOnlyList<PermissionDescriptor> permissions, CancellationToken cancellationToken = default)
     {
-        // Advisory only: the decision is made below, from the locked rows.
-        await RequirePermissionAssignAsync(cancellationToken);
+        // Whether the permission is held is decided again below, from the locked rows. Step-up is enforced here.
+        await _enforcer.RequireAsync(AssignPermissions, cancellationToken);
         var (actor, actorUserId) = await CurrentActorAsync(cancellationToken);
 
         await Unit.ExecuteRefusableAsync(
@@ -183,7 +202,7 @@ public sealed class UserManagementService : IUserManagementService
                 var snapshot = await _roleRepository.LockAuthoritySnapshotAsync(actorUserId, roleId, targetUserId: null, ct);
                 var authority = RoleAuthorityRules.AuthorityOf(actor, actorUserId, snapshot, _scopeEvaluator);
                 if (!authority.Allows(RoleAuthorityRules.PermissionAssign, RoleAuthorityRules.PermissionAssign.Resource, null))
-                    throw new UnauthorizedAccessException("Not authorized to assign permissions.");
+                    return refusals.Refuse<bool>(transaction, _enforcer.Deny(AssignPermissions, authority.DenialReason));
 
                 var role = snapshot.TargetRole
                     ?? throw new GovernanceNotFoundException(GovernanceNotFoundKinds.Role, roleId.Value);
@@ -221,11 +240,11 @@ public sealed class UserManagementService : IUserManagementService
         IReadOnlyList<PermissionDescriptor>? permissions = null,
         CancellationToken cancellationToken = default)
     {
-        // Advisory only: the decision is made below, from the locked rows.
-        await RequireRoleManageAsync(cancellationToken);
+        // Whether the permission is held is decided again below, from the locked rows. Step-up is enforced here.
+        await _enforcer.RequireAsync(ManageRoles, cancellationToken);
         var grants = permissions ?? Array.Empty<PermissionDescriptor>();
         if (grants.Count > 0)
-            await RequirePermissionAssignAsync(cancellationToken);
+            await _enforcer.RequireAsync(AssignPermissions, cancellationToken);
         var (actor, actorUserId) = await CurrentActorAsync(cancellationToken);
 
         var normalizedName = NormalizeRoleName(name);
@@ -248,9 +267,9 @@ public sealed class UserManagementService : IUserManagementService
                 var snapshot = await _roleRepository.LockAuthoritySnapshotAsync(actorUserId, targetRoleId: null, targetUserId: null, ct);
                 var authority = RoleAuthorityRules.AuthorityOf(actor, actorUserId, snapshot, _scopeEvaluator);
                 if (!authority.Allows(RoleAuthorityRules.RoleManage, RoleAuthorityRules.RoleManage.Resource, null))
-                    throw new UnauthorizedAccessException("Not authorized to manage roles.");
+                    return refusals.Refuse<Role>(transaction, _enforcer.Deny(ManageRoles, authority.DenialReason));
                 if (grants.Count > 0 && !authority.Allows(RoleAuthorityRules.PermissionAssign, RoleAuthorityRules.PermissionAssign.Resource, null))
-                    throw new UnauthorizedAccessException("Not authorized to assign permissions.");
+                    return refusals.Refuse<Role>(transaction, _enforcer.Deny(AssignPermissions, authority.DenialReason));
 
                 // Rule 1: every permission a new role starts with has to be held by the actor.
                 var notHeld = RoleAuthorityRules.NotHeld(authority, grants);
@@ -281,7 +300,7 @@ public sealed class UserManagementService : IUserManagementService
         string? description,
         CancellationToken cancellationToken = default)
     {
-        await RequireRoleManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageRoles, cancellationToken);
 
         return await Unit.ExecuteRefusableAsync(
             Events,
@@ -326,7 +345,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask DeleteRoleAsync(RoleId roleId, CancellationToken cancellationToken = default)
     {
-        await RequireRoleManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageRoles, cancellationToken);
 
         // A delete whose commit is verified after a lost acknowledgement is reported as done, never as not found (§13.6).
         await Unit.ExecuteRefusableAsync(
@@ -367,7 +386,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask<RoleAssignmentList?> GetRoleAssignmentsAsync(RoleId roleId, CancellationToken cancellationToken = default)
     {
-        await RequireUserReadAsync(cancellationToken);
+        await _enforcer.RequireAsync(ReadUsers, cancellationToken);
         var role = await _roleRepository.GetAsync(roleId, cancellationToken);
         if (role is null)
             return null;
@@ -386,7 +405,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask<int> CountRoleAssignmentsAsync(RoleId roleId, CancellationToken cancellationToken = default)
     {
-        await RequireRoleManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageRoles, cancellationToken);
         return (await _roleRepository.ListUserIdsWithRoleAsync(roleId, cancellationToken)).Count;
     }
 
@@ -492,7 +511,7 @@ public sealed class UserManagementService : IUserManagementService
         string? contactEmail = null,
         bool sendSetupInvitation = false)
     {
-        await RequireUserManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageUsers, cancellationToken);
         if (string.IsNullOrWhiteSpace(displayName))
             throw new InvalidOperationException("Display name is required.");
         ValidateEntraExternalId(source, externalId);
@@ -595,7 +614,7 @@ public sealed class UserManagementService : IUserManagementService
         string? contactEmail = null,
         CancellationToken cancellationToken = default)
     {
-        await RequireUserManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageUsers, cancellationToken);
         if (_invitations is null)
             throw new InvalidOperationException("Apperture setup invitations are not available.");
 
@@ -609,7 +628,7 @@ public sealed class UserManagementService : IUserManagementService
         string requestedUsername,
         CancellationToken cancellationToken = default)
     {
-        await RequireUserManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageUsers, cancellationToken);
 
         // AUD-1.1: one audited unit of work (audit hardening design gate §13). Policy, Recovery Access refusal, ownership
         // and the ledger/Local-link change run inside the unit's transaction, and the audit row commits with them. The
@@ -651,7 +670,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask AddIdentityLinkAsync(UserId userId, IdentitySource source, string? externalId, CancellationToken cancellationToken = default)
     {
-        await RequireUserManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageUsers, cancellationToken);
         ValidateEntraExternalId(source, externalId);
 
         // The pending Microsoft link is built from a directory lookup: an external read, so it runs before the transaction.
@@ -795,7 +814,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask RemoveIdentityLinkAsync(UserId userId, IdentitySource source, string externalId, CancellationToken cancellationToken = default)
     {
-        await RequireUserManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageUsers, cancellationToken);
         var linkExternalId = source == IdentitySource.Local
             ? LocalAuthHelpers.NormalizeUsername(externalId)
             : externalId.Trim();
@@ -869,8 +888,8 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask AssignRoleAsync(UserId userId, RoleId roleId, CancellationToken cancellationToken = default)
     {
-        // Advisory only: the decision is made below, from the locked rows.
-        await RequireRoleAssignAsync(cancellationToken);
+        // Whether the permission is held is decided again below, from the locked rows. Step-up is enforced here.
+        await _enforcer.RequireAsync(AssignRoles, cancellationToken);
         var (actor, actorUserId) = await CurrentActorAsync(cancellationToken);
 
         await Unit.ExecuteRefusableAsync(
@@ -887,7 +906,7 @@ public sealed class UserManagementService : IUserManagementService
 
                 // 2. Authorization refusals, before anything that could make the request a no-op.
                 if (!authority.Allows(RoleAuthorityRules.RoleAssign, RoleAuthorityRules.RoleAssign.Resource, null))
-                    throw new UnauthorizedAccessException("Not authorized to assign roles.");
+                    return refusals.Refuse<bool>(transaction, _enforcer.Deny(AssignRoles, authority.DenialReason));
                 var role = snapshot.TargetRole
                     ?? throw new GovernanceNotFoundException(GovernanceNotFoundKinds.Role, roleId.Value);
                 // From here on the role is the locked row, and its own id is the only id used: on a case-insensitive catalog a request
@@ -944,8 +963,8 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask RemoveRoleAsync(UserId userId, RoleId roleId, CancellationToken cancellationToken = default)
     {
-        // Advisory only: the decision is made below, from the locked rows.
-        await RequireRoleAssignAsync(cancellationToken);
+        // Whether the permission is held is decided again below, from the locked rows. Step-up is enforced here.
+        await _enforcer.RequireAsync(AssignRoles, cancellationToken);
         var (actor, actorUserId) = await CurrentActorAsync(cancellationToken);
 
         await Unit.ExecuteRefusableAsync(
@@ -963,7 +982,7 @@ public sealed class UserManagementService : IUserManagementService
                 // 2. Authorization refusals, before anything that could make the request a no-op. Removal needs the same
                 // entitlement as assignment; a user removing a role from themselves holds it, so needs nothing more.
                 if (!authority.Allows(RoleAuthorityRules.RoleAssign, RoleAuthorityRules.RoleAssign.Resource, null))
-                    throw new UnauthorizedAccessException("Not authorized to assign roles.");
+                    return refusals.Refuse<bool>(transaction, _enforcer.Deny(AssignRoles, authority.DenialReason));
                 var role = snapshot.TargetRole
                     ?? throw new GovernanceNotFoundException(GovernanceNotFoundKinds.Role, roleId.Value);
                 // The locked row's own id from here on, as in assignment: a request may spell the id in another case.
@@ -1021,7 +1040,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask SetLocalPasswordAsync(UserId userId, string newPassword, CancellationToken cancellationToken = default)
     {
-        await RequireCredentialManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageCredentials, cancellationToken);
 
         // The salted hash is computed once and reused by a rerun; it never leaves this method.
         (string Hash, string Salt)? credential = null;
@@ -1074,7 +1093,7 @@ public sealed class UserManagementService : IUserManagementService
     /// <inheritdoc />
     public async ValueTask SetLocalCredentialDisabledAsync(UserId userId, bool disabled, CancellationToken cancellationToken = default)
     {
-        await RequireCredentialManageAsync(cancellationToken);
+        await _enforcer.RequireAsync(ManageCredentials, cancellationToken);
 
         await Unit.ExecuteRefusableAsync(
             Events,
@@ -1162,89 +1181,6 @@ public sealed class UserManagementService : IUserManagementService
             },
             Done,
             cancellationToken);
-    }
-
-    private async ValueTask RequireUserReadAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.UserRead, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to read users.");
-    }
-
-    private async ValueTask<ActorId> RequireUserManageAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.UserManage, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to manage users.");
-        return new ActorId(actor.Id.Value);
-    }
-
-    private async ValueTask<ActorId> RequireRoleAssignAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.RoleAssign, new ResourceDescriptor(ResourceTypeConstants.Role, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to assign roles.");
-        return new ActorId(actor.Id.Value);
-    }
-
-    private async ValueTask<ActorId> RequireCredentialManageAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.CredentialManage, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to manage credentials.");
-        return new ActorId(actor.Id.Value);
-    }
-
-    private async ValueTask<ActorId> RequireRoleManageAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.RoleManage, new ResourceDescriptor(ResourceTypeConstants.Role, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to manage roles.");
-        return new ActorId(actor.Id.Value);
-    }
-
-    private async ValueTask<ActorId> RequirePermissionAssignAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.PermissionAssign, new ResourceDescriptor(ResourceTypeConstants.Role, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to assign permissions.");
-        return new ActorId(actor.Id.Value);
     }
 
     private static void ValidateEntraExternalId(IdentitySource source, string? externalId)

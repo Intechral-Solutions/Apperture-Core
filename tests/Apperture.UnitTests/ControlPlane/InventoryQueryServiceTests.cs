@@ -162,13 +162,15 @@ public sealed class InventoryQueryServiceTests
         f.Integrations.Verify(x => x.ListIntegrationsAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task Unauthorized_list_omits_that_type_only()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unauthorized_list_omits_that_type_only(bool onlyStepUpIsMissing)
     {
         var f = Fixture.AllSources();
         f.Connections
             .Setup(x => x.ListConnectionsAsync(It.IsAny<CancellationToken>()))
-            .Throws(new UnauthorizedAccessException("denied"));
+            .Throws(onlyStepUpIsMissing ? StrongAuthenticationException.For(StrongAuthenticationErrorCodes.Required) : new UnauthorizedAccessException("denied"));
 
         var result = await f.Sut.QueryAsync(new InventoryQuery(), CancellationToken.None);
 

@@ -69,7 +69,7 @@ public sealed class ConnectorComponentCatalogProvider : IComponentCatalogProvide
         {
             connections = await _connections.ListConnectionsByConnectorAsync(id, cancellationToken).ConfigureAwait(false);
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or StrongAuthenticationException)
         {
             return null;
         }

@@ -1,3 +1,4 @@
+using Apperture.UnitTests.Governance;
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.Connector;
@@ -80,7 +81,7 @@ public sealed class ResourceOwnershipMoveTestHarness : IAsyncDisposable
         var connectorRegistry = new PermissiveConnectorDefinitionRegistry();
         Connections = new ConnectionManagementService(
             new FixedPrincipalContext(),
-            new AlwaysAllowAuthorizationEvaluationService(),
+            TestEnforcer.Over(new FixedPrincipalContext(), new AlwaysAllowAuthorizationEvaluationService()),
             ConnectionRepository,
             connectorRegistry,
             new NoOpConnectionVerificationService(),
@@ -88,7 +89,8 @@ public sealed class ResourceOwnershipMoveTestHarness : IAsyncDisposable
             ResourceContexts,
             _db,
             ownershipGate,
-            new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
+            new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork(),
+            new Apperture.UnitTests.Audit.RecordingAuditEventWriter());
 
         Bindings = new BindingService(
             new FixedPrincipalContext(),

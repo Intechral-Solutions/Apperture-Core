@@ -24,7 +24,7 @@ public sealed class RolePermissionAssignmentValidationTests
         var userManagement = new UserManagementService(
             new StubPrincipalContext(),
             new StubPrincipalToUserResolver(),
-            new AllowPermissionAssignAuth(),
+            TestEnforcer.Over(new StubPrincipalContext(), new AllowPermissionAssignAuth()),
             new StubUserRepository(),
             new StubRoleRepository(),
             registry,
@@ -57,7 +57,7 @@ public sealed class RolePermissionAssignmentValidationTests
         var userManagement = new UserManagementService(
             new StubPrincipalContext(),
             new StubPrincipalToUserResolver(),
-            new AllowPermissionAssignAuth(),
+            TestEnforcer.Over(new StubPrincipalContext(), new AllowPermissionAssignAuth()),
             new StubUserRepository(),
             roleRepo,
             registry,
@@ -87,7 +87,7 @@ public sealed class RolePermissionAssignmentValidationTests
         var userManagement = new UserManagementService(
             new StubPrincipalContext(),
             new StubPrincipalToUserResolver(),
-            new AllowPermissionAssignAuth(),
+            TestEnforcer.Over(new StubPrincipalContext(), new AllowPermissionAssignAuth()),
             new StubUserRepository(),
             roleRepo,
             registry,

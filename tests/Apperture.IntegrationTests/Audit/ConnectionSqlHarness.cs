@@ -31,7 +31,7 @@ internal static class ConnectionSqlHarness
         AppertureDbContext db, IPrincipalContext principal, IAuditedUnitOfWork unit, IConnectionVerificationService? verification = null) =>
         new(
             principal,
-            new AllowAll(),
+            AllowingEnforcer(principal),
             new SqlConnectionRepository(db),
             new SingleDefinitionRegistry(),
             verification ?? new NoVerification(),
@@ -39,7 +39,8 @@ internal static class ConnectionSqlHarness
             new ResourceContextService(new SqlResourceContextRepository(db), TimeProvider.System),
             db,
             new SqlResourceOwnershipMutationGate(db),
-            unit);
+            unit,
+            NothingRefused);
 
     internal static SqlSecretStore SecretStore(AppertureDbContext db) =>
         new(db, new PassThroughProtector(), new DefaultSecretAuditActorProvider());

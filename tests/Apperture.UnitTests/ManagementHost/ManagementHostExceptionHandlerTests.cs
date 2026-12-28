@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.Services;
 using Apperture.Management.Host.ExceptionHandling;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
@@ -33,6 +34,19 @@ public sealed class ManagementHostExceptionHandlerTests
         root.GetProperty("status").GetInt32().Should().Be(expectedStatus);
         root.GetProperty("title").GetString().Should().Be(expectedTitle);
         root.GetProperty("correlationId").GetString().Should().Be("corr-known-001");
+    }
+
+    [Theory]
+    [InlineData(StrongAuthenticationErrorCodes.Required, 403)]
+    [InlineData(StrongAuthenticationErrorCodes.NotConfigured, 409)]
+    public async Task A_refusal_for_want_of_strong_authentication_keeps_the_code_the_client_acts_on(string code, int expectedStatus)
+    {
+        var (context, body) = await InvokeHandlerAsync(StrongAuthenticationException.For(code));
+
+        context.Response.StatusCode.Should().Be(expectedStatus);
+        using var document = JsonDocument.Parse(body);
+        document.RootElement.GetProperty("code").GetString().Should().Be(code);
+        document.RootElement.GetProperty("message").GetString().Should().NotBeNullOrWhiteSpace();
     }
 
     [Fact]

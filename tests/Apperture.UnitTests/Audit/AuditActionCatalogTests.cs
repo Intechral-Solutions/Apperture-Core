@@ -160,6 +160,12 @@ public sealed partial class AuditActionCatalogTests
         "emergency.auth.blocked.administrator_viability",
     ];
 
+    /// <summary>The action IAM-10.3 adds: the W3 refusal of an enforced request for an Elevated or Critical permission.</summary>
+    private static readonly string[] Iam103Additions =
+    [
+        "governance.authorization.denied",
+    ];
+
     [Fact]
     public void The_catalog_declares_every_action_written_today_exactly_once()
     {
@@ -186,8 +192,10 @@ public sealed partial class AuditActionCatalogTests
         Catalog.Definitions.Where(d => d.IntroducedIn == "IAM-10.2a").Select(d => d.Action).Should().BeEquivalentTo(Iam10Additions);
         Catalog.Definitions.Select(d => d.Action).Should().Contain(Iam102bAdditions);
         Catalog.Definitions.Where(d => d.IntroducedIn == "IAM-10.2b").Select(d => d.Action).Should().BeEquivalentTo(Iam102bAdditions);
+        Catalog.Definitions.Select(d => d.Action).Should().Contain(Iam103Additions);
+        Catalog.Definitions.Where(d => d.IntroducedIn == "IAM-10.3").Select(d => d.Action).Should().BeEquivalentTo(Iam103Additions);
         Catalog.Definitions.Should().HaveCount(
-            147 + Aud12Additions.Length + Aud13Additions.Length + Aud14Additions.Length + Aud14Slice4Additions.Length + Aud14Slice5Additions.Length + Aud14Slice6Additions.Length + Aud14Slice7Additions.Length + Sec21Additions.Length + Sec22Additions.Length + Sec23Additions.Length + Iam10Additions.Length + Iam102bAdditions.Length,
+            147 + Aud12Additions.Length + Aud13Additions.Length + Aud14Additions.Length + Aud14Slice4Additions.Length + Aud14Slice5Additions.Length + Aud14Slice6Additions.Length + Aud14Slice7Additions.Length + Sec21Additions.Length + Sec22Additions.Length + Sec23Additions.Length + Iam10Additions.Length + Iam102bAdditions.Length + Iam103Additions.Length,
             "the AUD-1.1 writer inventory at 34b9cd7 found 147 distinct action names, and AUD-1.2 to AUD-1.4, SEC-2.1 to SEC-2.3, IAM-10.2a and IAM-10.2b add only the named ones");
         Catalog.Definitions.Select(d => d.Action).Should().OnlyHaveUniqueItems();
     }

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in review`: code accepted by the independent reviewer with bounded obligations; one complete green run of the final commit is still required before merge |
+| Status | `merged`: checks on the merge commit are recorded in section 9 |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 audit](../../../audits/rc1-architecture-audit-and-program-plan.md) finding X-05 and package SDK-8.1; [RC1 gate](../../rc1-program-gate.md) section 2, requirement 7 |
 
@@ -104,4 +104,12 @@ Archived with the steward's private project records, in `evidence/2026-12-28-sdk
 
 ## 9. Pull request and closure
 
-Filled when the pull request exists.
+| | |
+|---|---|
+| PR | #51, head `58a46637a654c7660283e5bfd5be571cceca4d74`, base `98037f1e` |
+| Required checks at the PR head (run 52265695216) | `build-and-test`: success. `browser-security`: success |
+| Obligation O3 | Met by that run: the whole solution passed in one hosted run at the PR head |
+| Merge commit on `master` | `9a659d7f2824bd3bc58443498a908ca570c2fef2` (2026-12-28) |
+| Post-merge CI on the merge commit (run 52276297435) | `build-and-test`: success. `browser-security`: success |
+| Branch tip is an ancestor of `origin/master` | yes |
+| Clone and branch retired | no, waits for the owner |

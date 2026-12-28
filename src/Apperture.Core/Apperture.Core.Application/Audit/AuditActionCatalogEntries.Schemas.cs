@@ -132,6 +132,17 @@ internal static class AuditDetailSchemas
         PermissionListField("missingPermissions"),
     ]);
 
+    /// <summary>
+    /// A request refused for want of a permission. The permission is the catalog's own identity for it, never a scope or an id
+    /// taken from the request. The sensitivity is absent only when the catalog does not define the permission.
+    /// </summary>
+    internal static readonly AuditDetailSchema AuthorizationDenied = new(
+    [
+        IdField("permission"),
+        EnumField("sensitivity", false, AuditSensitivities.Elevated, AuditSensitivities.Critical),
+        EnumField("reason", true, "not_authenticated", "unresolved_principal", "unsupported_actor_kind", "not_granted", "step_up_required", "step_up_not_configured"),
+    ]);
+
     // ---- Users, assignments, identity links and credentials ----
 
     internal static readonly AuditDetailSchema UserCreated = new(

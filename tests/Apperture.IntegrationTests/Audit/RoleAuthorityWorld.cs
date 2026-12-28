@@ -178,6 +178,10 @@ internal sealed class RoleAuthorityWorld
     public Task<List<Dictionary<string, object?>>> AuditRowDetailsAsync(string action, string targetId) =>
         Scratch.RowsAsync($"SELECT Action, TargetId, Outcome, Details, OperationEventId FROM AuditLogs WHERE Action = N'{action}' AND TargetId = N'{targetId}' ORDER BY Id;");
 
+    /// <summary>The rows a refused request of <paramref name="actorUserId"/> left: one for each request, and none for a question.</summary>
+    public Task<List<Dictionary<string, object?>>> DenialRowsAsync(string actorUserId) =>
+        Scratch.RowsAsync($"SELECT ActorUserId, Outcome, Details FROM AuditLogs WHERE Action = N'governance.authorization.denied' AND ActorUserId = N'{actorUserId}' ORDER BY Id;");
+
     // ---- The service under test ----
 
     /// <summary>
@@ -202,11 +206,16 @@ internal sealed class RoleAuthorityWorld
         IAuthorizationService advisory = advisoryAllowsAll
             ? new AllowAllAuthorization()
             : new DelegatingAuthorizationService(
-                new RbacAuthorizationPolicyEvaluator(new IdentityResolver(), new SqlRoleProvider(roles), new ScopeContainmentEvaluator()));
+                new RbacAuthorizationPolicyEvaluator(new IdentityResolver(), new SqlRoleProvider(roles), new ScopeContainmentEvaluator()),
+                Registry,
+                principal,
+                strongAuthentication ?? new NoStrongAuthentication(),
+                NullLogger<DelegatingAuthorizationService>.Instance);
+        var writer = events ?? NewWriter(principal);
         return new UserManagementService(
             principal,
             new IdentityResolver(),
-            advisory,
+            new AuthorizationEnforcer(principal, advisory, Registry, writer),
             new SqlUserRepository(db, NullLogger<SqlUserRepository>.Instance),
             roles,
             Registry,
@@ -216,7 +225,7 @@ internal sealed class RoleAuthorityWorld
             strongAuthentication: strongAuthentication,
             emergencyAccess: emergencyAccess,
             auditedUnitOfWork: unit ?? NewUnit(db, principal),
-            auditEvents: events ?? NewWriter(principal),
+            auditEvents: writer,
             viability: coordinator ?? Viability(db, gate, deployment));
     }
 
@@ -239,6 +248,16 @@ internal sealed class RoleAuthorityWorld
     {
         public ValueTask<UserId?> ResolveUserIdAsync(IActor actor, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<UserId?>(new UserId(actor.Id.Value));
+    }
+
+    /// <summary>A session that never stepped up. No permission of the platform's catalog needs it.</summary>
+    private sealed class NoStrongAuthentication : IStrongAuthenticationGate
+    {
+        public ValueTask<AuthenticationAssurance> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(AuthenticationAssurance.None);
+
+        public ValueTask RequireRecentStrongAuthenticationAsync(CancellationToken cancellationToken = default) =>
+            throw StrongAuthenticationException.For(StrongAuthenticationErrorCodes.Required);
     }
 
     private sealed class AllowAllAuthorization : IAuthorizationService

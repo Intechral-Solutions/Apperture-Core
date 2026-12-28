@@ -10,7 +10,7 @@ namespace Apperture.Core.Domain.Governance;
 /// <param name="Description">One sentence saying what holding the permission allows. Required, at most <see cref="MaxDescriptionLength"/> characters.</param>
 /// <param name="Category">The group the permission is presented under.</param>
 /// <param name="Sensitivity">How much harm holding the permission can do.</param>
-/// <param name="RequiresStepUp">Whether exercising the permission needs recent strong authentication. Declared here; enforcement is separate.</param>
+/// <param name="RequiresStepUp">Whether exercising the permission needs recent strong authentication. The authorization service enforces it on every check, whatever grants the permission.</param>
 /// <param name="GrantedToPlatformAdministratorByDefault">Whether the Platform Administrator role is meant to hold the permission without being asked. Catalog metadata: it does not change what any role holds.</param>
 /// <param name="Origin">Whether the platform or a module contributed the permission.</param>
 /// <param name="ModuleId">The contributing module. Present exactly when <paramref name="Origin"/> is <see cref="PermissionOrigin.Module"/>.</param>

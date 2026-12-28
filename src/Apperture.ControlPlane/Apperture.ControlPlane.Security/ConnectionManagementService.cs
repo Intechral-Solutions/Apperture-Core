@@ -18,8 +18,13 @@ namespace Apperture.ControlPlane.Security;
 /// </summary>
 public sealed class ConnectionManagementService : IConnectionManagementService
 {
+    /// <summary>The gate of every list: there is no cheaper path to a connection than reading them at instance scope.</summary>
+    private static readonly AuthorizationRequirement ListConnections = new(
+        new PermissionDescriptor(ActionConstants.ConnectionRead, new ResourceDescriptor(ResourceTypeConstants.Connection, ScopeKeyConstants.Instance)),
+        "Not authorized to list connections.");
+
     private readonly IPrincipalContext _principalContext;
-    private readonly IAuthorizationEvaluationService _authorizationEvaluation;
+    private readonly IAuthorizationEnforcer _enforcer;
     private readonly IConnectionRepository _connectionRepository;
     private readonly IConnectorDefinitionRegistry _connectorRegistry;
     private readonly IConnectionVerificationService _connectionVerification;
@@ -28,10 +33,11 @@ public sealed class ConnectionManagementService : IConnectionManagementService
     private readonly AppertureDbContext _db;
     private readonly IResourceOwnershipMutationGate _ownershipGate;
     private readonly IAuditedUnitOfWork? _auditedUnitOfWork;
+    private readonly IAuditEventWriter? _auditEvents;
 
     public ConnectionManagementService(
         IPrincipalContext principalContext,
-        IAuthorizationEvaluationService authorizationEvaluation,
+        IAuthorizationEnforcer enforcer,
         IConnectionRepository connectionRepository,
         IConnectorDefinitionRegistry connectorRegistry,
         IConnectionVerificationService connectionVerification,
@@ -39,10 +45,11 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         IResourceContextService resourceContexts,
         AppertureDbContext db,
         IResourceOwnershipMutationGate ownershipGate,
-        IAuditedUnitOfWork? auditedUnitOfWork = null)
+        IAuditedUnitOfWork? auditedUnitOfWork = null,
+        IAuditEventWriter? auditEvents = null)
     {
         _principalContext = principalContext;
-        _authorizationEvaluation = authorizationEvaluation;
+        _enforcer = enforcer;
         _connectionRepository = connectionRepository;
         _connectorRegistry = connectorRegistry;
         _connectionVerification = connectionVerification;
@@ -51,10 +58,14 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         _db = db;
         _ownershipGate = ownershipGate;
         _auditedUnitOfWork = auditedUnitOfWork;
+        _auditEvents = auditEvents;
     }
 
     private IAuditedUnitOfWork Unit =>
         _auditedUnitOfWork ?? throw new AuditInvariantException("Connection changes require the audited unit of work.");
+
+    private IAuditEventWriter Events =>
+        _auditEvents ?? throw new AuditInvariantException("Connection changes require the audit event writer.");
 
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<Connection>> ListConnectionsAsync(CancellationToken cancellationToken = default) =>
@@ -65,18 +76,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         ResourceContextId? resourceContextId,
         CancellationToken cancellationToken = default)
     {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-
-        var allowed = await _authorizationEvaluation.EvaluateAsync(
-            new AuthorizationEvaluationContext(
-                actor,
-                new PermissionDescriptor(ActionConstants.ConnectionRead, new ResourceDescriptor(ResourceTypeConstants.Connection, ScopeKeyConstants.Instance)),
-                null),
-            cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to list connections.");
+        await _enforcer.RequireAsync(ListConnections, cancellationToken);
 
         var scopeKey = ScopeKeyConstants.Instance;
         return await _connectionRepository.GetVisibleAsync(scopeKey, resourceContextId, cancellationToken);
@@ -87,19 +87,8 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         ConnectorDefinitionId connectorDefinitionId,
         CancellationToken cancellationToken = default)
     {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-
         // Same gate as the ordinary list: connection.read at instance scope. There is no cheaper path around it.
-        var allowed = await _authorizationEvaluation.EvaluateAsync(
-            new AuthorizationEvaluationContext(
-                actor,
-                new PermissionDescriptor(ActionConstants.ConnectionRead, new ResourceDescriptor(ResourceTypeConstants.Connection, ScopeKeyConstants.Instance)),
-                null),
-            cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to list connections.");
+        await _enforcer.RequireAsync(ListConnections, cancellationToken);
 
         return await _connectionRepository.GetVisibleByConnectorDefinitionAsync(
             ScopeKeyConstants.Instance, connectorDefinitionId, cancellationToken);
@@ -108,24 +97,13 @@ public sealed class ConnectionManagementService : IConnectionManagementService
     /// <inheritdoc />
     public async ValueTask<Connection?> GetConnectionAsync(ConnectionId id, CancellationToken cancellationToken = default)
     {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
+        await RefuseUnauthenticatedAsync(ActionConstants.ConnectionRead, "Not authorized to view this connection.", cancellationToken);
 
         var connection = await _connectionRepository.GetByIdAsync(id, cancellationToken);
         if (connection is null)
             return null;
 
-        var identity = connection.GetIdentity();
-        var allowed = await _authorizationEvaluation.EvaluateAsync(
-            new AuthorizationEvaluationContext(
-                actor,
-                new PermissionDescriptor(ActionConstants.ConnectionRead, GovernedResourceDescriptor.FromIdentity(identity)),
-                GovernedResourceDescriptor.FromIdentity(identity),
-                identity),
-            cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to view this connection.");
+        await _enforcer.RequireAsync(On(connection, ActionConstants.ConnectionRead, "Not authorized to view this connection."), cancellationToken);
 
         return connection;
     }
@@ -143,19 +121,12 @@ public sealed class ConnectionManagementService : IConnectionManagementService
     /// </remarks>
     public async ValueTask<Connection> CreateConnectionAsync(CreateConnectionRequest request, CancellationToken cancellationToken = default)
     {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-
         var unit = Unit;
-        var allowed = await _authorizationEvaluation.EvaluateAsync(
-            new AuthorizationEvaluationContext(
-                actor,
+        await _enforcer.RequireAsync(
+            new AuthorizationRequirement(
                 new PermissionDescriptor(ActionConstants.ConnectionCreate, new ResourceDescriptor(ResourceTypeConstants.Connection, request.ScopeKey ?? ScopeKeyConstants.Instance)),
-                null),
+                "Not authorized to create connections."),
             cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to create connections.");
 
         var def = _connectorRegistry.Get(request.ConnectorDefinitionId);
         if (def is null)
@@ -264,14 +235,12 @@ public sealed class ConnectionManagementService : IConnectionManagementService
     /// </remarks>
     public async ValueTask<Connection> UpdateConnectionAsync(ConnectionId id, UpdateConnectionRequest request, CancellationToken cancellationToken = default)
     {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
+        await RefuseUnauthenticatedAsync(ActionConstants.ConnectionUpdate, "Not authorized to update this connection.", cancellationToken);
 
         var unit = Unit;
         var early = await _connectionRepository.GetByIdAsync(id, cancellationToken)
             ?? throw new InvalidOperationException($"Connection {id.Value} not found.");
-        await AuthorizeAsync(actor, early, ActionConstants.ConnectionUpdate, "Not authorized to update this connection.", cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(On(early, ActionConstants.ConnectionUpdate, "Not authorized to update this connection."), cancellationToken).ConfigureAwait(false);
 
         var def = _connectorRegistry.Get(early.ConnectorDefinitionId)
             ?? throw new InvalidOperationException($"Connector definition {early.ConnectorDefinitionId.Value} not found.");
@@ -295,13 +264,15 @@ public sealed class ConnectionManagementService : IConnectionManagementService
             }
         }
 
-        return await unit.ExecuteAsync(
+        return await unit.ExecuteRefusableAsync(
+            Events,
             new AuditedOperation(AuditActionNames.ConnectionUpdated, AuditActor.CurrentPrincipal, AuditActionNames.ConnectionUpdateActions),
-            async (transaction, ct) =>
+            async (transaction, refusals, ct) =>
             {
                 var fresh = await _connectionRepository.GetByIdForUpdateAsync(id, ct).ConfigureAwait(false)
                     ?? throw new InvalidOperationException($"Connection {id.Value} not found.");
-                await AuthorizeAsync(actor, fresh, ActionConstants.ConnectionUpdate, "Not authorized to update this connection.", ct).ConfigureAwait(false);
+                if (await _enforcer.FindDenialAsync(On(fresh, ActionConstants.ConnectionUpdate, "Not authorized to update this connection."), ct).ConfigureAwait(false) is { } denial)
+                    return refusals.Refuse<Connection>(transaction, denial);
 
                 var nextConfig = requestedConfig is null
                     ? new Dictionary<string, string>(fresh.Config, StringComparer.Ordinal)
@@ -407,22 +378,22 @@ public sealed class ConnectionManagementService : IConnectionManagementService
     /// </remarks>
     public async ValueTask RetireConnectionAsync(ConnectionId id, CancellationToken cancellationToken = default)
     {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
+        await RefuseUnauthenticatedAsync(ActionConstants.ConnectionDelete, "Not authorized to retire this connection.", cancellationToken);
 
         var unit = Unit;
         var early = await _connectionRepository.GetByIdAsync(id, cancellationToken)
             ?? throw new InvalidOperationException($"Connection {id.Value} not found.");
-        await AuthorizeAsync(actor, early, ActionConstants.ConnectionDelete, "Not authorized to retire this connection.", cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(On(early, ActionConstants.ConnectionDelete, "Not authorized to retire this connection."), cancellationToken).ConfigureAwait(false);
 
-        await unit.ExecuteAsync(
+        await unit.ExecuteRefusableAsync(
+            Events,
             new AuditedOperation(AuditActionNames.ConnectionRetired, AuditActor.CurrentPrincipal),
-            async (transaction, ct) =>
+            async (transaction, refusals, ct) =>
             {
                 var fresh = await _connectionRepository.GetByIdForUpdateAsync(id, ct).ConfigureAwait(false)
                     ?? throw new InvalidOperationException($"Connection {id.Value} not found.");
-                await AuthorizeAsync(actor, fresh, ActionConstants.ConnectionDelete, "Not authorized to retire this connection.", ct).ConfigureAwait(false);
+                if (await _enforcer.FindDenialAsync(On(fresh, ActionConstants.ConnectionDelete, "Not authorized to retire this connection."), ct).ConfigureAwait(false) is { } denial)
+                    return refusals.Refuse<bool>(transaction, denial);
 
                 if (fresh.State == ConnectionState.Retired)
                 {
@@ -442,18 +413,27 @@ public sealed class ConnectionManagementService : IConnectionManagementService
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask AuthorizeAsync(IActor actor, Connection connection, string action, string refusal, CancellationToken cancellationToken)
+    /// <summary>
+    /// Refuses a caller no one authenticated before the connection is looked up, so they learn nothing about whether it exists.
+    /// Everyone else is decided against the connection itself.
+    /// </summary>
+    private async ValueTask RefuseUnauthenticatedAsync(string action, string refusal, CancellationToken cancellationToken)
+    {
+        if (await _principalContext.GetCurrentActorAsync(cancellationToken).ConfigureAwait(false) is null)
+        {
+            await _enforcer.RequireAsync(
+                new AuthorizationRequirement(
+                    new PermissionDescriptor(action, new ResourceDescriptor(ResourceTypeConstants.Connection, ScopeKeyConstants.Instance)), refusal),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>What <paramref name="action"/> on this connection needs, at the scope and identity the given row has.</summary>
+    private static AuthorizationRequirement On(Connection connection, string action, string refusal)
     {
         var identity = connection.GetIdentity();
-        var allowed = await _authorizationEvaluation.EvaluateAsync(
-            new AuthorizationEvaluationContext(
-                actor,
-                new PermissionDescriptor(action, GovernedResourceDescriptor.FromIdentity(identity)),
-                GovernedResourceDescriptor.FromIdentity(identity),
-                identity),
-            cancellationToken).ConfigureAwait(false);
-        if (!allowed)
-            throw new UnauthorizedAccessException(refusal);
+        var resource = GovernedResourceDescriptor.FromIdentity(identity);
+        return new AuthorizationRequirement(new PermissionDescriptor(action, resource), refusal, resource, identity);
     }
 
     /// <inheritdoc />
@@ -477,17 +457,15 @@ public sealed class ConnectionManagementService : IConnectionManagementService
     /// </remarks>
     public async ValueTask<Connection> VerifyConnectionAsync(ConnectionId id, CancellationToken cancellationToken = default)
     {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
+        await RefuseUnauthenticatedAsync(ActionConstants.ConnectionRead, "Not authorized to verify this connection.", cancellationToken);
 
         var unit = Unit;
         var existing = await _connectionRepository.GetByIdAsync(id, cancellationToken)
             ?? throw new InvalidOperationException($"Connection {id.Value} not found.");
         // Both are required, and both are checked before the probe: reading a connection does not reach the credentials it stores, and
         // verifying one without being able to read it would return its detail to a caller who could not have asked for it.
-        await AuthorizeAsync(actor, existing, ActionConstants.ConnectionRead, "Not authorized to verify this connection.", cancellationToken).ConfigureAwait(false);
-        await AuthorizeAsync(actor, existing, ActionConstants.ConnectionVerify, "Not authorized to verify this connection.", cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(On(existing, ActionConstants.ConnectionRead, "Not authorized to verify this connection."), cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(On(existing, ActionConstants.ConnectionVerify, "Not authorized to verify this connection."), cancellationToken).ConfigureAwait(false);
 
         ConnectionVerificationResult? verification = null;
         ExceptionDispatchInfo? failure = null;

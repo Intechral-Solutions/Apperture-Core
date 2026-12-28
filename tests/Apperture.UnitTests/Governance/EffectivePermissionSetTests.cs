@@ -422,7 +422,7 @@ public sealed class EffectivePermissionSetTests
         var roles = new FixedRoles(AdminWith());
         var authority = await new ActorAuthorityResolver(resolver, roles, Scope).ResolveAsync(new OtherActor(kind));
 
-        authority.Should().BeSameAs(ActorAuthority.None);
+        authority.Should().BeSameAs(ActorAuthority.UnsupportedActorKind);
         authority.Allows(Perm("user.read", "User"), null, null).Should().BeFalse();
         authority.Holds(Perm("user.read", "User")).Should().BeFalse();
         (resolver.Calls, roles.Calls).Should().Be((0, 0));
@@ -434,7 +434,7 @@ public sealed class EffectivePermissionSetTests
         var resolver = new FixedResolver(User1);
         var authority = await new ActorAuthorityResolver(resolver, new FixedRoles(AdminWith()), Scope).ResolveAsync(null!);
 
-        authority.Should().BeSameAs(ActorAuthority.None);
+        authority.Should().BeSameAs(ActorAuthority.NotAuthenticated);
         resolver.Calls.Should().Be(0);
     }
 
@@ -444,7 +444,7 @@ public sealed class EffectivePermissionSetTests
         var roles = new FixedRoles(AdminWith());
         var authority = await new ActorAuthorityResolver(new FixedResolver(null), roles, Scope).ResolveAsync(new HumanActor(new ActorId("ghost")));
 
-        authority.Should().BeSameAs(ActorAuthority.None);
+        authority.Should().BeSameAs(ActorAuthority.UnresolvedPrincipal);
         roles.Calls.Should().Be(0);
     }
 
@@ -467,7 +467,7 @@ public sealed class EffectivePermissionSetTests
         var authority = await new ActorAuthorityResolver(new FixedResolver(null), new FixedRoles(), Scope)
             .ResolveAsync(new HumanActor(new ActorId("user-1"), isBreakGlassSession: true));
 
-        authority.Should().BeSameAs(ActorAuthority.None);
+        authority.Should().BeSameAs(ActorAuthority.UnresolvedPrincipal);
     }
 
     [Fact]

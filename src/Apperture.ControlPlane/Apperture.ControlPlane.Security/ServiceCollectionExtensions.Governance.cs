@@ -97,6 +97,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuthorizationPolicyEvaluator, RbacAuthorizationPolicyEvaluator>();
         services.AddScoped<IAuthorizationService, DelegatingAuthorizationService>();
         services.AddScoped<IAuthorizationEvaluationService, AuthorizationEvaluationService>();
+        services.AddScoped<IAuthorizationEnforcer, AuthorizationEnforcer>();
         services.AddScoped<IPrincipalContext, HostPrincipalContext>();
         services.AddScoped<IIdentityResolutionService, PrincipalContextIdentityResolutionService>();
         services.AddScoped<IAuditService, SqlAuditService>();

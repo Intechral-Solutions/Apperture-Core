@@ -141,7 +141,7 @@ public sealed class UserManagementServiceStrongAuthenticationTests
         return new UserManagementService(
             new StubPrincipal(),
             new StubResolver(),
-            allowCredentialManage ? new AllowAllAuth() : new DenyAuth(),
+            TestEnforcer.Over(new StubPrincipal(), allowCredentialManage ? new AllowAllAuth() : new DenyAuth(), audit),
             new SingleUserRepository(user),
             new EmptyRoles(),
             new InMemoryResourceDescriptorRegistry(),

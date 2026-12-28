@@ -117,6 +117,14 @@ public sealed class UsersEntraProvisioningController : ControllerBase
             {
                 results.Add(new EntraProvisioningPersonResultDto(
                     false, objectId, null, null, null, ex.Code, ex.Message, false, false, null));
+                if (ex.Code != UserProvisioningErrorCodes.RoleAssignForbidden)
+                    continue;
+
+                // The caller may not assign the role, whoever it is for. That refuses the rest of the request too: asking again for
+                // each person would answer the same and record one refused request many times.
+                results.AddRange(objectIds.Skip(results.Count).Select(id => new EntraProvisioningPersonResultDto(
+                    false, id, null, null, null, ex.Code, ex.Message, false, false, null)));
+                break;
             }
             catch (Exception ex) when (GovernanceFailureResults.IsGovernanceOutcome(ex))
             {

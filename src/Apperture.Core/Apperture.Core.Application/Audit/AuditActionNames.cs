@@ -17,6 +17,7 @@ public static class AuditActionNames
     public const string PermissionAssignmentUpdated = "governance.permission.assignment.updated";
     public const string RoleMutationRejected = "governance.role.mutation_rejected";
     public const string RoleAssignmentRejected = "governance.role.assignment_rejected";
+    public const string AuthorizationDenied = "governance.authorization.denied";
     public const string AuthorizationGrantsMigrated = "governance.authorization.grants_migrated";
     public const string AdministratorRoleRepaired = "governance.authorization.administrator_role_repaired";
     public const string UserCreated = "user.created";

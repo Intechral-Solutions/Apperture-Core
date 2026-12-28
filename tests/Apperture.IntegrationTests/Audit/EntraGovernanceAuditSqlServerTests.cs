@@ -360,7 +360,7 @@ public sealed class EntraGovernanceAuditSqlServerTests : IAsyncLifetime
         CountingMail? mail = null) =>
         new(
             principal,
-            new AllowAll(),
+            AllowingEnforcer(principal),
             new SqlUserRepository(db, NullLogger<SqlUserRepository>.Instance),
             new SqlRoleRepository(db),
             new SqlEntraInstanceRegistrationRepository(db),
