@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | reviewed and accepted locally; the complete solution suite has not run (§4) |
+| Status | `merged`; the complete suite ran in the hosted checks of the pull request (§9), not locally (§4) |
 | Scope source | [Design gate](iam10-design-gate.md): P-28, P-29, P-30(a), P-31; acceptance A10.3.1 to A10.3.4 |
 
 ## 1. Scope and acceptance criteria
@@ -106,4 +106,8 @@ The reviewer's own runs at that commit: 6,487 unit tests passed and 4 skipped; 3
 
 ## 9. Pull request and closure
 
-None. Pushing and opening a pull request need the owner's instruction.
+| | |
+|---|---|
+| Pull request | #52, head `b18d5ea1ad1adad0459a6eb033f26f778a9482ab` |
+| Hosted checks at that head | run 52317171719: `build-and-test` and `browser-security` both succeeded |
+| Merge commit | `2cfdd0783d7da3962788af5ed4a7f5e0f5b90a9e`, 2026-12-28 |
