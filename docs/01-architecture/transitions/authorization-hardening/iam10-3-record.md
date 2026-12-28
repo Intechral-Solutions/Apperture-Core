@@ -22,6 +22,7 @@
 | | |
 |---|---|
 | Base commit | `98037f1edeb9ed0bcc5662345bdf6fe5111ad79c` |
+| Merged from `master` | `9a659d7f` (SDK-8.1), before the review; no file in common, no conflict. The runs of §4 were made before this merge |
 | Branch | `feat/iam-10.3-authorization-decision` (full clone, not pushed) |
 | Reviewed HEAD and tree | pending |
 
