@@ -380,7 +380,7 @@ What Apperture does with it:
 
 A step that runs for several procedures should read a smaller class that holds only the inputs they all declare. The module test host fails a test whose step looks up a name that nothing declares.
 
-`WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, or by a procedure that declares `null`, gets its values unchecked, with their natural JSON types. Only the names that Apperture sets itself for one of that workflow's procedures are refused. A procedure that declares `null` and starts an operation uses the operation's own inputs. A start that names a procedure which does not start that workflow or operation is refused. A retry whose saved procedure no longer exists is repeated unchecked. Runs started by a schedule receive no values yet, so a step that a schedule can start must cope with missing ones.
+`WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, or by a procedure that declares `null`, gets its values unchecked, with their natural JSON types. Only the names that Apperture sets itself for one of that workflow's procedures are refused. A procedure that declares `null` and starts an operation uses the operation's own inputs. A start that names a procedure which does not start that workflow or operation is refused. A retry whose saved procedure no longer exists, or starts something else, is repeated unchecked. Runs started by a schedule receive no values yet, so a step that a schedule can start must cope with missing ones.
 
 ---
 
