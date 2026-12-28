@@ -4,9 +4,13 @@ namespace Apperture.ControlPlane.Security;
 
 /// <summary>
 /// A refusal an attempt decided inside its transaction: the W3 event to record and the exception to raise once the
-/// transaction has rolled back (AUD-1 design gate §13.1).
+/// transaction has rolled back (AUD-1 design gate §13.1). The event is null only for a denied Standard permission, which is
+/// refused without a row.
 /// </summary>
-internal sealed record AuditRefusal(AuditEvent Event, Exception Exception);
+internal sealed record AuditRefusal(AuditEvent? Event, Exception Exception)
+{
+    public static AuditRefusal From(AuthorizationDenial denial) => new(denial.Event, denial.Exception);
+}
 
 /// <summary>
 /// The refusal slot of one audited operation. An attempt that decides to refuse records it here and changes nothing; the
@@ -20,6 +24,20 @@ internal sealed class AuditRefusalSlot
     public T Refuse<T>(IAuditedTransaction transaction, AuditEvent refusalEvent, Exception exception)
     {
         Current = new AuditRefusal(refusalEvent, exception);
+        transaction.DeclareNoOp();
+        return default!;
+    }
+
+    /// <summary>
+    /// Refuses the attempt because the caller is not authorized, as the locked rows now stand. The unit writes the denial's one
+    /// row after the rollback, so the enforcer must not have written it.
+    /// </summary>
+    public T Refuse<T>(IAuditedTransaction transaction, AuthorizationDenial denial) => Refuse<T>(transaction, AuditRefusal.From(denial));
+
+    /// <summary>Refuses the attempt with a refusal decided elsewhere in it.</summary>
+    public T Refuse<T>(IAuditedTransaction transaction, AuditRefusal refusal)
+    {
+        Current = refusal;
         transaction.DeclareNoOp();
         return default!;
     }
@@ -57,7 +75,8 @@ internal static class AuditedOperations
         if (slot.Current is not { } refusal)
             return result;
 
-        await events.TryWriteAsync(refusal.Event, operation.Actor, CancellationToken.None).ConfigureAwait(false);
+        if (refusal.Event is not null)
+            await events.TryWriteAsync(refusal.Event, operation.Actor, CancellationToken.None).ConfigureAwait(false);
         throw refusal.Exception;
     }
 }

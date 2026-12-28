@@ -36,25 +36,15 @@ public sealed class StrongAuthenticationGate : IStrongAuthenticationGate
             return ValueTask.CompletedTask;
 
         if (!IsStrongAuthenticationConfigured())
-        {
-            throw new StrongAuthenticationException(
-                StrongAuthenticationErrorCodes.NotConfigured,
-                "Strong authentication is not configured. Sign in with native MFA on an emergency administrator, or set a Microsoft Entra Conditional Access authentication-context identifier on the active Entra registration.");
-        }
+            throw StrongAuthenticationException.For(StrongAuthenticationErrorCodes.NotConfigured);
 
         if (assurance.RequirementSatisfied && assurance.IsRecent)
             return ValueTask.CompletedTask;
 
         if (assurance.RequirementSatisfied && !assurance.IsRecent)
-        {
-            throw new StrongAuthenticationException(
-                StrongAuthenticationErrorCodes.Expired,
-                "Recent strong authentication has expired. Complete native MFA or Microsoft Entra step-up and try again.");
-        }
+            throw StrongAuthenticationException.For(StrongAuthenticationErrorCodes.Expired);
 
-        throw new StrongAuthenticationException(
-            StrongAuthenticationErrorCodes.Required,
-            "This action requires recent strong authentication. Complete native MFA or Microsoft Entra step-up and try again.");
+        throw StrongAuthenticationException.For(StrongAuthenticationErrorCodes.Required);
     }
 
     private static bool IsNativeStrongMechanism(string? mechanism) =>

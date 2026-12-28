@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Apperture.Core.Application;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
@@ -204,12 +205,13 @@ public sealed class RbacAuthorizationPolicyEvaluatorTests
     [Fact]
     public async Task DelegatingAuthorizationService_forwards_to_policy_evaluator()
     {
-        var policyEvaluator = new Mock<IAuthorizationPolicyEvaluator>();
+        var policyEvaluator = new Mock<IAuthorizationPolicyEvaluator> { CallBase = true };
         policyEvaluator.Setup(e => e.EvaluateAsync(It.IsAny<IActor>(), It.IsAny<PermissionDescriptor>(), It.IsAny<ResourceDescriptor?>(), It.IsAny<IGovernedResourceIdentity?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var service = new DelegatingAuthorizationService(policyEvaluator.Object);
         var actor = new TestActor(new ActorId("a1"), ActorKind.Human, "A");
+        var service = new DelegatingAuthorizationService(
+            policyEvaluator.Object, TestEnforcer.PlatformCatalog, Mock.Of<IPrincipalContext>(), FakeStrongAuthentication.Lacking(), NullLogger<DelegatingAuthorizationService>.Instance);
         var permission = new PermissionDescriptor(ActionConstants.AuditRead);
 
         var result = await service.EvaluateAsync(actor, permission, null);

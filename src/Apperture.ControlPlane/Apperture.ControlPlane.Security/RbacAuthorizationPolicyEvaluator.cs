@@ -1,4 +1,5 @@
 using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Governance;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.ControlPlane.Security;
@@ -28,11 +29,22 @@ public sealed class RbacAuthorizationPolicyEvaluator : IAuthorizationPolicyEvalu
         PermissionDescriptor permission,
         ResourceDescriptor? resource,
         IGovernedResourceIdentity? resourceIdentity,
+        CancellationToken cancellationToken = default) =>
+        (await DecideAsync(actor, permission, resource, resourceIdentity, cancellationToken)).IsAllowed;
+
+    /// <inheritdoc />
+    public async ValueTask<AuthorizationDecision> DecideAsync(
+        IActor actor,
+        PermissionDescriptor permission,
+        ResourceDescriptor? resource,
+        IGovernedResourceIdentity? resourceIdentity,
         CancellationToken cancellationToken = default)
     {
         // Relationship slot: reserved, no-op
 
         var authority = await _authorityResolver.ResolveAsync(actor, cancellationToken);
-        return authority.Allows(permission, resource, resourceIdentity);
+        return authority.Allows(permission, resource, resourceIdentity)
+            ? AuthorizationDecision.Allow(permission)
+            : AuthorizationDecision.Deny(permission, authority.DenialReason);
     }
 }

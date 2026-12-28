@@ -195,12 +195,14 @@ public sealed class AuthorizationRemovalHostHttpTests
         RequireSql();
         var (reader, readerRole) = await AddPrincipalAsync("authread", Roles(Grant("auth.configuration.read", "InstanceConfiguration")));
         var (searcher, _) = await AddPrincipalAsync("searcher", Roles(Grant("auth.directory.search", "InstanceConfiguration")));
-        var path = "/api/config/auth/entra-tenants/does-not-exist/directory/users";
-
+        // Both searches, so the one flag is held to each route it opens.
         async Task<HttpStatusCode> SearchAsync(string external)
         {
             using var client = _fixture.CreateAuthenticatedClient(external);
-            return (await client.PostAsJsonAsync(path, new { search = "dana", top = 5 })).StatusCode;
+            var users = (await client.PostAsJsonAsync("/api/config/auth/entra-tenants/does-not-exist/directory/users", new { search = "dana", top = 5 })).StatusCode;
+            var groups = (await client.PostAsJsonAsync("/api/config/auth/entra-tenants/does-not-exist/directory/groups", new { search = "dana", top = 5 })).StatusCode;
+            groups.Should().Be(users, "the two directory searches need the same permission");
+            return users;
         }
 
         (await SearchAsync(reader)).Should().Be(HttpStatusCode.Forbidden);

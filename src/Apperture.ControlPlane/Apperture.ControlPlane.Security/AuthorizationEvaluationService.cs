@@ -19,5 +19,14 @@ public sealed class AuthorizationEvaluationService : IAuthorizationEvaluationSer
             context.Resource,
             context.ResourceIdentity,
             cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<AuthorizationDecision> DecideAsync(AuthorizationEvaluationContext context, CancellationToken cancellationToken = default) =>
+        _authorizationService.DecideAsync(
+            context.Actor,
+            context.Permission,
+            context.Resource,
+            context.ResourceIdentity,
+            cancellationToken);
 }
 

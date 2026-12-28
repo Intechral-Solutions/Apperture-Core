@@ -1,3 +1,4 @@
+using Apperture.UnitTests.Governance;
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Connector;
 using Apperture.Core.Application.Integration;
@@ -89,7 +90,7 @@ public sealed class ManagementServiceTestHarness : IAsyncDisposable
         // "first ownership-sensitive read" for Connection creation, same as it is for Archive.
         _connections = new ConnectionManagementService(
             new FixedPrincipalContext(new FixedActor()),
-            new AlwaysAllowAuthorizationEvaluationService(),
+            TestEnforcer.Over(new FixedPrincipalContext(new FixedActor()), new AlwaysAllowAuthorizationEvaluationService()),
             new SqlConnectionRepository(_db),
             new PermissiveConnectorDefinitionRegistry(),
             new NoOpConnectionVerificationService(),
@@ -98,7 +99,8 @@ public sealed class ManagementServiceTestHarness : IAsyncDisposable
             resourceContexts,
             _db,
             ownershipGate,
-            new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
+            new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork(),
+            new Apperture.UnitTests.Audit.RecordingAuditEventWriter());
 
         // The actor is always authenticated; only the permission grant varies. This exercises the
         // "authenticated but not authorized" branch specifically (rather than short-circuiting on a

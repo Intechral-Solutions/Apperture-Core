@@ -7,6 +7,7 @@ using Apperture.Core.Domain.Governance;
 using Apperture.Core.Domain.Identity;
 using Apperture.Shared.Kernel;
 using Apperture.UnitTests.Audit;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Apperture.UnitTests.Governance;
@@ -55,6 +56,10 @@ internal sealed class InMemoryGovernanceWorld
         var registry = new InMemoryResourceDescriptorRegistry();
         foreach (var permission in Universe)
             registry.RegisterPermission(TestPermissionDefinitions.For(permission, sensitivity: SensitivityOf(permission)));
+        // The rest of what the service asks for. Tests grant only the universe, so these are always refused unless a test grants them.
+        registry.RegisterPermission(TestPermissionDefinitions.For(Perm("user.read", "User")));
+        registry.RegisterPermission(TestPermissionDefinitions.For(Perm("user.manage", "User"), sensitivity: PermissionSensitivity.Elevated));
+        registry.RegisterPermission(TestPermissionDefinitions.For(Perm("credential.manage", "User"), sensitivity: PermissionSensitivity.Critical));
 
         Audit = new AuditRecording();
         Audit.Unit.CaptureState = () =>
@@ -70,11 +75,15 @@ internal sealed class InMemoryGovernanceWorld
         Gate = new RecordingGate();
         var principal = new SwitchablePrincipal(this);
         var advisory = new DelegatingAuthorizationService(
-            new RbacAuthorizationPolicyEvaluator(new IdentityResolver(), new SqlRoleProvider(_roles), _scope));
+            new RbacAuthorizationPolicyEvaluator(new IdentityResolver(), new SqlRoleProvider(_roles), _scope),
+            registry,
+            principal,
+            StrongAuthentication,
+            NullLogger<DelegatingAuthorizationService>.Instance);
         Service = new UserManagementService(
             principal,
             new IdentityResolver(),
-            advisory,
+            new AuthorizationEnforcer(principal, advisory, registry, Audit),
             _users,
             _roles,
             registry,
@@ -85,6 +94,9 @@ internal sealed class InMemoryGovernanceWorld
             auditEvents: Audit,
             viability: FakeViability.OverFacts(Gate, new MemoryAdministratorFacts(_roles, _users)));
     }
+
+    /// <summary>Whether the acting session has recent strong authentication. It has not, unless a test says so.</summary>
+    public FakeStrongAuthentication StrongAuthentication { get; } = FakeStrongAuthentication.Lacking();
 
     public UserManagementService Service { get; }
     public AuditRecording Audit { get; }

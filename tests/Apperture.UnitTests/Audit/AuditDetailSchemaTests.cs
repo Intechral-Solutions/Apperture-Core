@@ -80,6 +80,11 @@ public sealed class AuditDetailSchemaTests
             // recorded as fixed lower-case names; the verifier's summary text and the remote system's content are never taken).
             typeof(Apperture.Core.Domain.Connector.ConnectionVerificationStatus),
             typeof(Apperture.Core.Application.ConnectionTools.ConnectionToolOutcome),
+            // IAM-10.3: the catalog's identity of a denied permission, its declared sensitivity and why the check did not pass (closed
+            // enums, recorded as fixed lower-case names). Nothing of the request that was refused is taken.
+            typeof(Apperture.Shared.Kernel.PermissionDescriptor),
+            typeof(Apperture.Core.Domain.Governance.PermissionSensitivity),
+            typeof(Apperture.Core.Domain.Governance.AuthorizationReason),
             // AUD-1.4 slice 7: a module's persisted lifecycle state and restart effect (closed enums, recorded as fixed snake_case
             // names) and a runtime control request's persisted numeric id (recorded as its decimal text).
             typeof(Apperture.ModuleSdk.Abstractions.ModuleLifecycleState),

@@ -19,8 +19,19 @@ namespace Apperture.ControlPlane.Security;
 /// </remarks>
 public sealed class UserProvisioningService : IUserProvisioningService
 {
+    private static readonly AuthorizationRequirement ManageUsers = new(
+        new PermissionDescriptor(ActionConstants.UserManage, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
+        "Not authorized to manage users.");
+
+    private const string CannotAssignRole = "You can add people but you cannot assign that role.";
+
+    private static readonly AuthorizationRequirement AssignInitialRole = new(RoleAuthorityRules.RoleAssign, CannotAssignRole)
+    {
+        Refusal = () => new UserProvisioningException(UserProvisioningErrorCodes.RoleAssignForbidden, CannotAssignRole),
+    };
+
     private readonly IPrincipalContext _principalContext;
-    private readonly IAuthorizationService _auth;
+    private readonly IAuthorizationEnforcer _enforcer;
     private readonly IUserRepository _users;
     private readonly IRoleRepository _roles;
     private readonly IEntraInstanceRegistrationRepository _registrations;
@@ -38,7 +49,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
 
     public UserProvisioningService(
         IPrincipalContext principalContext,
-        IAuthorizationService auth,
+        IAuthorizationEnforcer enforcer,
         IUserRepository users,
         IRoleRepository roles,
         IEntraInstanceRegistrationRepository registrations,
@@ -58,7 +69,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
         _descriptorRegistry = descriptorRegistry;
         _scopeEvaluator = scopeEvaluator ?? new ScopeContainmentEvaluator();
         _principalContext = principalContext;
-        _auth = auth;
+        _enforcer = enforcer;
         _users = users;
         _roles = roles;
         _registrations = registrations;
@@ -76,7 +87,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
         EntraDirectoryProvisioningRequest request,
         CancellationToken cancellationToken = default)
     {
-        var actorId = await RequireUserManageAsync(cancellationToken);
+        var actorId = (await _enforcer.RequireAsync(ManageUsers, cancellationToken)).Id;
         await RequireRoleAssignIfRequestedAsync(request.InitialRoleId, cancellationToken);
 
         var objectId = EntraTokenClaims.Normalize(request.ObjectId);
@@ -154,7 +165,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
                 // The initial role is decided before anything is written, from the rows the lock set returned.
                 var initialRole = await DecideInitialRoleAsync(userId, request.InitialRoleId, ct);
                 if (initialRole.Refusal is { } refusal)
-                    return refusals.Refuse<(string, bool, string?)>(transaction, refusal.Event, refusal.Exception);
+                    return refusals.Refuse<(string, bool, string?)>(transaction, refusal);
 
                 var user = await AddWithGeneratedUsernameAsync(
                     username => new User(userId, displayName, [pendingLink], [], IsBreakGlassEligible: false) { Username = username },
@@ -202,7 +213,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
         AccessRequestApprovalProvisioningRequest request,
         CancellationToken cancellationToken = default)
     {
-        var actorId = await RequireUserManageAsync(cancellationToken);
+        var actorId = (await _enforcer.RequireAsync(ManageUsers, cancellationToken)).Id;
         await RequireRoleAssignIfRequestedAsync(request.InitialRoleId, cancellationToken);
 
         var userId = NewUserId();
@@ -274,7 +285,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
                 // The initial role is decided before anything is written, from the rows the lock set returned.
                 var initialRole = await DecideInitialRoleAsync(userId, request.InitialRoleId, ct);
                 if (initialRole.Refusal is { } refusal)
-                    return refusals.Refuse<Approval>(transaction, refusal.Event, refusal.Exception);
+                    return refusals.Refuse<Approval>(transaction, refusal);
 
                 var created = await AddWithGeneratedUsernameAsync(
                     username => new User(userId, displayName, [link], [], IsBreakGlassEligible: false) { Username = username },
@@ -435,9 +446,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
     /// <param name="Role">The role to assign, or null when none is requested or the request is refused.</param>
     /// <param name="Refusal">The refusal to record, or null.</param>
     /// <param name="Viability">The administrator-set gate, held, when the Platform Administrator role was requested.</param>
-    private sealed record InitialRoleDecision(Role? Role, InitialRoleRefusal? Refusal, AdministratorViabilityScope? Viability = null);
-
-    private sealed record InitialRoleRefusal(Apperture.Core.Application.Audit.AuditEvent Event, Exception Exception);
+    private sealed record InitialRoleDecision(Role? Role, AuditRefusal? Refusal, AdministratorViabilityScope? Viability = null);
 
     /// <summary>
     /// Decides, under the authority lock set and inside the provisioning transaction, whether the acting administrator may give the
@@ -464,11 +473,7 @@ public sealed class UserProvisioningService : IUserProvisioningService
         var authority = RoleAuthorityRules.AuthorityOf(actor, actorUserId, snapshot, _scopeEvaluator);
 
         if (!authority.Allows(RoleAuthorityRules.RoleAssign, RoleAuthorityRules.RoleAssign.Resource, null))
-        {
-            throw new UserProvisioningException(
-                UserProvisioningErrorCodes.RoleAssignForbidden,
-                "You can add people but you cannot assign that role.");
-        }
+            return new InitialRoleDecision(null, AuditRefusal.From(_enforcer.Deny(AssignInitialRole, authority.DenialReason)));
 
         var role = snapshot.TargetRole ?? throw new GovernanceNotFoundException(GovernanceNotFoundKinds.Role, roleId.Value);
         // A provisioning service built without the coordinator cannot take the gate, so it must not hand out the administrator role.
@@ -479,14 +484,14 @@ public sealed class UserProvisioningService : IUserProvisioningService
         {
             return new InitialRoleDecision(
                 null,
-                new InitialRoleRefusal(AuditEvents.RoleAssignmentRejected(newUserId, role.Id, refused.Reason, refused.Missing), refused.ToException()));
+                new AuditRefusal(AuditEvents.RoleAssignmentRejected(newUserId, role.Id, refused.Reason, refused.Missing), refused.ToException()));
         }
 
         if (!role.PermissionsReadable)
         {
             return new InitialRoleDecision(
                 null,
-                new InitialRoleRefusal(
+                new AuditRefusal(
                     AuditEvents.RoleAssignmentRejected(newUserId, role.Id, "role_permissions_unreadable"),
                     new GovernanceConflictException(
                         GovernanceConflictCodes.RolePermissionsUnreadable,
@@ -515,33 +520,8 @@ public sealed class UserProvisioningService : IUserProvisioningService
 
     private async ValueTask RequireRoleAssignIfRequestedAsync(string? roleId, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(roleId))
-            return;
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken)
-            ?? throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.RoleAssign, new ResourceDescriptor(ResourceTypeConstants.Role, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-        {
-            throw new UserProvisioningException(
-                UserProvisioningErrorCodes.RoleAssignForbidden,
-                "You can add people but you cannot assign that role.");
-        }
-    }
-
-    private async ValueTask<ActorId> RequireUserManageAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken)
-            ?? throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _auth.EvaluateAsync(
-            actor,
-            new PermissionDescriptor(ActionConstants.UserManage, new ResourceDescriptor(ResourceTypeConstants.User, ScopeKeyConstants.Instance)),
-            null, null, cancellationToken);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to manage users.");
-        return new ActorId(actor.Id.Value);
+        if (!string.IsNullOrWhiteSpace(roleId))
+            await _enforcer.RequireAsync(AssignInitialRole, cancellationToken);
     }
 
     /// <summary>

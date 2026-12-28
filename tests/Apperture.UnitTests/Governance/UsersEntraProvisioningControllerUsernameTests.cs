@@ -70,6 +70,46 @@ public sealed class UsersEntraProvisioningControllerUsernameTests
     }
 
     [Fact]
+    public async Task A_caller_who_may_not_assign_the_role_is_refused_once_for_the_whole_batch_and_every_person_is_reported()
+    {
+        var provisioning = new ScriptedProvisioning
+        {
+            [Oid1] = new UserProvisioningException(UserProvisioningErrorCodes.RoleAssignForbidden, "Not that role."),
+        };
+        var controller = NewController(provisioning, new ScriptedAccessRequests());
+
+        var action = await controller.Provision(
+            new EntraDirectoryProvisionRequestBody("reg-1", [Oid1, Oid2, Oid3], "role-1", false),
+            CancellationToken.None);
+
+        var results = action.Result.Should().BeOfType<OkObjectResult>().Which.Value
+            .Should().BeOfType<EntraProvisioningBatchResultDto>().Which.Results;
+        results.Select(r => r.ObjectId).Should().Equal(Oid1, Oid2, Oid3);
+        results.Should().OnlyContain(r => !r.Succeeded && r.ErrorCode == UserProvisioningErrorCodes.RoleAssignForbidden && r.ErrorMessage == "Not that role.");
+        provisioning.Calls.Should().Be(1, "each refused call records a denial, and this is one refused request");
+    }
+
+    [Fact]
+    public async Task A_batch_refused_the_role_part_way_keeps_the_person_added_and_reports_each_other_person_once()
+    {
+        var provisioning = new ScriptedProvisioning
+        {
+            [Oid1] = Result(Oid1, "ada.lovelace"),
+            [Oid2] = new UserProvisioningException(UserProvisioningErrorCodes.RoleAssignForbidden, "Not that role."),
+        };
+        var controller = NewController(provisioning, new ScriptedAccessRequests());
+
+        var action = await controller.Provision(
+            new EntraDirectoryProvisionRequestBody("reg-1", [Oid1, Oid2, Oid3], "role-1", false),
+            CancellationToken.None);
+
+        var results = action.Result.Should().BeOfType<OkObjectResult>().Which.Value
+            .Should().BeOfType<EntraProvisioningBatchResultDto>().Which.Results;
+        results.Select(r => (r.ObjectId, r.Succeeded)).Should().Equal((Oid1, true), (Oid2, false), (Oid3, false));
+        provisioning.Calls.Should().Be(2);
+    }
+
+    [Fact]
     public async Task Approval_returns_the_services_stored_username()
     {
         var accessRequests = new ScriptedAccessRequests { Approval = Result(Oid1, "grace.hopper") };
@@ -120,14 +160,19 @@ public sealed class UsersEntraProvisioningControllerUsernameTests
             set => _outcomes[objectId] = value;
         }
 
+        public int Calls { get; private set; }
+
         public ValueTask<UserProvisioningResult> ProvisionFromEntraDirectoryAsync(
-            EntraDirectoryProvisioningRequest request, CancellationToken cancellationToken = default) =>
-            _outcomes[request.ObjectId] switch
+            EntraDirectoryProvisioningRequest request, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return _outcomes[request.ObjectId] switch
             {
                 UserProvisioningResult result => ValueTask.FromResult(result),
                 Exception exception => throw exception,
                 _ => throw new NotSupportedException()
             };
+        }
 
         public ValueTask<UserProvisioningResult> ProvisionFromAccessRequestAsync(
             AccessRequestApprovalProvisioningRequest request, CancellationToken cancellationToken = default) =>

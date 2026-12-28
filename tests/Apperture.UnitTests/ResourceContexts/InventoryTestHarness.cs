@@ -1,3 +1,4 @@
+using Apperture.UnitTests.Governance;
 using Apperture.ControlPlane.Security;
 using Apperture.ControlPlane.Security.Audit;
 using Apperture.ControlPlane.Security.Models;
@@ -104,7 +105,7 @@ public sealed class InventoryTestHarness : IAsyncDisposable
 
         _connections = new ConnectionManagementService(
             new AlwaysActor(),
-            new AlwaysAllow(),
+            TestEnforcer.Over(new AlwaysActor(), new AlwaysAllow()),
             connectionRepository,
             new PermissiveConnectorDefinitionRegistry(),
             new NoOpConnectionVerificationService(),
@@ -112,7 +113,8 @@ public sealed class InventoryTestHarness : IAsyncDisposable
             ResourceContexts,
             Db,
             ownershipGate,
-            new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
+            new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork(),
+            new Apperture.UnitTests.Audit.RecordingAuditEventWriter());
 
         var schedules = new SqlScheduleManagementService(
             scheduleRepository,

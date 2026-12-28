@@ -95,12 +95,14 @@ public sealed class ComponentUsageTests
         usage.Connections.Should().ContainSingle().Which.ConnectionId.Should().Be("active");
     }
 
-    [Fact]
-    public async Task A7_without_connection_read_the_usage_block_is_absent_not_zero()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A7_without_connection_read_the_usage_block_is_absent_not_zero(bool onlyStepUpIsMissing)
     {
         var connections = new Mock<IConnectionManagementService>();
         connections.Setup(s => s.ListConnectionsByConnectorAsync(It.IsAny<ConnectorDefinitionId>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new UnauthorizedAccessException());
+            .ThrowsAsync(onlyStepUpIsMissing ? StrongAuthenticationException.For(StrongAuthenticationErrorCodes.Required) : new UnauthorizedAccessException());
         var sut = new ConnectorComponentCatalogProvider(Definitions(Connector()).Object, connections.Object);
 
         var detail = await sut.GetAsync(SqlId);

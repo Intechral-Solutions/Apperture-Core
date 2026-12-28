@@ -113,6 +113,19 @@ internal static class AuditActionCatalogEntries
         },
         new()
         {
+            Action = "governance.authorization.denied",
+            Category = AuditCategories.Governance,
+            Severity = AuditSeverities.Elevated,
+            TargetType = null,
+            Basis = AuditBases.Attempt,
+            WriteClass = AuditWriteClass.Attempt,
+            Details = AuditDetailSchemas.AuthorizationDenied,
+            IntroducedIn = "IAM-10.3",
+            IntroducedAfterEpic37Migration = true,
+            Writer = "AuthorizationEnforcer.cs",
+        },
+        new()
+        {
             Action = "governance.authorization.grants_migrated",
             Category = AuditCategories.Governance,
             Severity = AuditSeverities.Elevated,

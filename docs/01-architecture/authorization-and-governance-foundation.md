@@ -31,7 +31,7 @@ The platform governance cycle added cross-domain hardening beyond operations:
 | Authorization evaluation | Done | IAuthorizationService, IAuthorizationPolicyEvaluator, DelegatingAuthorizationService, RbacAuthorizationPolicyEvaluator, IScopeContainmentEvaluator |
 | Principal-to-user bridge | Done | IPrincipalToUserResolver, **SqlPrincipalToUserResolver** (resolves Human actor → UserId via persisted IdentityLinks) |
 | Platform identity persistence | Done | Users, Roles, IdentityLinks, UserRoles tables (AppertureDbContext); IUserRepository, IRoleRepository; SqlUserRepository, SqlRoleRepository |
-| Audit context | Done | AuthorizationEvaluationContext, AuthorizationEvaluationResult, AuthorizationEvaluationPath |
+| Decision and enforcement | Done (IAM-10.3) | AuthorizationDecision (outcome, reason, permission, sensitivity), step-up at DelegatingAuthorizationService, IAuthorizationEnforcer |
 | Permission catalog | Done | IPlatformPermissionSeeder, PlatformPermissionSeeder, IResourceDescriptorRegistry; module-declared permissions registered at startup via IModuleManifestProvider and ModulePermissionRegistrationHostedService (Epic 5 Prompt 1). Runtime enforcement (Epic 5 Prompt 2): module/workflow operations use IAuthorizationService and consume registered module permissions. |
 | Connector domain (Phase 1) | Done | Connection, Binding, ConnectorDefinition, MappingDefinition, ICapabilitySlot, CapabilityVisibility |
 | Host auth scaffolding | Done | Management.Host: AddAppertureAuthentication (Cookie + OpenIdConnect when Entra enabled), AddAuthorization, UseAuthentication, UseAuthorization; GET /signin, /signout; real Entra OIDC and local POST /api/auth/local/login |
@@ -153,17 +153,18 @@ Definition-level permissions must remain coherent with the grantable catalog. If
 
 ### Authorization Evaluation
 
-- **IAuthorizationService** — EvaluateAsync(actor, permission, resource, resourceIdentity?) — passes resourceIdentity to policy evaluator for ownership/instance checks
-- **IAuthorizationPolicyEvaluator** — EvaluateAsync(actor, permission, resource, resourceIdentity)
+- **IAuthorizationService** — `EvaluateAsync(actor, permission, resource, resourceIdentity?)` answers yes or no; `DecideAsync` (same arguments) answers with an `AuthorizationDecision`. The two never disagree: the Boolean is `Outcome == Allowed`
+- **IAuthorizationPolicyEvaluator** — the role decision behind it, before step-up. Only the service below calls it
 - **IScopeContainmentEvaluator** — IsContained(innerScopeKey, outerScopeKey)
-- **DelegatingAuthorizationService** — Forwards to policy evaluator
-- **RbacAuthorizationPolicyEvaluator** — RBAC + scope containment; when actor is Human and session is break-glass (IsBreakGlassSession), grants all permission checks
+- **DelegatingAuthorizationService** — the seam every check passes through. It asks the policy evaluator, then enforces the permission's declared `RequiresStepUp` on whatever allowed it (a stored grant, the administrator floor or a session marker). There is no exemption. A flagged permission is refused when the session has no recent strong authentication, when it is evaluated for anyone but the current principal, and always for a legacy break-glass session
+- **RbacAuthorizationPolicyEvaluator** — RBAC + scope containment; when actor is Human and session is break-glass (IsBreakGlassSession), grants all permission checks (step-up is still enforced on them)
 
-### Audit-Aware Context
+### Decision and Enforcement
 
-- **AuthorizationEvaluationContext** — ActorId, Permission, Resource, Result, EvaluationPath
-- **AuthorizationEvaluationResult** — Allow, Deny
-- **AuthorizationEvaluationPath** — BreakGlass, Relationship, Rbac, ResourceOwnership, None. (Relationship is reserved and dormant: federation was withdrawn by ADR-0046.)
+- **AuthorizationDecision** — `Outcome` (`Allowed`, `Denied`, `StepUpRequired`), `Reason` (for example `NotAuthenticated`, `NotGranted`, `StepUpRequired`, `StepUpNotConfigured`), the permission identity and its catalog sensitivity. The reason is for the audit row and for callers in process; an HTTP refusal stays the generic 403, except step-up, which carries its `auth.strong_authentication.*` code
+- **IAuthorizationEnforcer** — a service requires a permission with one call. A refusal throws what the caller's API already returns, and leaves one `governance.authorization.denied` row when the permission is Elevated or Critical. Asking (`EvaluateAsync`, `DecideAsync`, a capability query) never writes a row, because asking is not an attempt. Inside an audited unit, `FindDenialAsync` or `Deny` gives the refusal to the unit, which writes the row after its rollback
+
+A new service requires its permissions through the enforcer. Existing services that call the Boolean are refused correctly, step-up included, but write no denial row; they move over when they are next changed.
 
 ## Dependency and Boundary Check
 
@@ -187,14 +188,12 @@ Definition-level permissions must remain coherent with the grantable catalog. If
 | Item | Status | Notes |
 |------|--------|-------|
 | resourceIdentity never flows to policy | **Addressed** | IAuthorizationService.EvaluateAsync now accepts optional `IGovernedResourceIdentity? resourceIdentity` and passes it through to the policy evaluator. Callers with `IGovernedResource` pass `resource.GetIdentity()`. |
-| AuthorizationEvaluationContext never produced | **Deferred** | Intentionally deferred until broader audit integration. No code change. |
+| AuthorizationEvaluationContext never produced | **Removed (IAM-10.3)** | The unused audit-context scaffold is deleted. A refused request is recorded by the enforcer. |
 | PermissionDescriptor vs domain Permission | **Documented** | `PermissionDescriptor` (Shared.Kernel) is the auth API shape and what `Role.Permissions` uses. Domain `Permission` (Core.Domain.Identity) is a separate record; Role uses PermissionDescriptor to avoid auth depending on domain persistence shape. |
 | Ownership checks | **Reserved** | resourceIdentity path enables them; RbacAuthorizationPolicyEvaluator does not yet implement owner checks. Documented as reserved for later. |
 
 ## Remaining Gaps (Optional, Not Blocking)
 
-- **AuthorizationEvaluationContext** is defined but not yet populated during evaluation. Populating it would enable future audit emission. Defer until audit integration.
-- **Access-denied reasoning** — Current API returns bool. A richer result type (Allow/Deny + reason) could be added later if needed.
 - **IAuthorizationService** does not accept IGovernedResource directly; callers use GovernedResourceDescriptor.FromIdentity for resource and resource.GetIdentity() for resourceIdentity. This is intentional and documented.
 
 ## Operator Flow Endpoint Protection (Epic 34)
