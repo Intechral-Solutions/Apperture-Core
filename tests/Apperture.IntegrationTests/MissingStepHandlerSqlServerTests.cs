@@ -32,6 +32,11 @@ public sealed class MissingStepHandlerSqlServerTests
             db.WorkflowInstances.Add(new WorkflowInstanceEntity { Id = "inst-1", DefinitionId = "Test.Flow", Status = WorkflowLifecycleStatusNames.Requested, CreatedAt = now, UpdatedAt = now });
             db.OperationRuns.Add(new OperationRunEntity { Id = "run-1", WorkflowInstanceId = "inst-1", DefinitionId = "Test.Flow", Status = WorkflowLifecycleStatusNames.Requested, CreatedAt = now });
             await db.SaveChangesAsync();
+        }
+
+        // A context of its own, as in the worker: the claim is a direct UPDATE that a context tracking the seeded rows would not see.
+        await using (var db = scratch.NewDb())
+        {
             var processor = new WorkflowStartRequestProcessor(db, Executor(), new Definitions(), "worker", Options.Create(new WorkflowStartRequestLeaseOptions()));
             (await processor.TryClaimAsync("run-1")).Should().BeTrue();
             await processor.ProcessClaimedAsync("run-1");
@@ -58,6 +63,11 @@ public sealed class MissingStepHandlerSqlServerTests
             db.OperationInstances.Add(new OperationInstanceEntity { Id = "inst-1", DefinitionId = "Test.Act", Status = WorkflowLifecycleStatusNames.Requested, CreatedAt = now, UpdatedAt = now });
             db.OperationRuns.Add(new OperationRunEntity { Id = "run-1", WorkflowInstanceId = "inst-1", DefinitionId = "Test.Act", Status = WorkflowLifecycleStatusNames.Requested, CreatedAt = now });
             await db.SaveChangesAsync();
+        }
+
+        // A context of its own, as in the worker: the claim is a direct UPDATE that a context tracking the seeded rows would not see.
+        await using (var db = scratch.NewDb())
+        {
             var processor = new OperationStartRequestProcessor(db, Executor(), new Definitions(), "worker", Options.Create(new OperationStartRequestLeaseOptions()));
             (await processor.TryClaimAsync("run-1")).Should().BeTrue();
             await processor.ProcessClaimedAsync("run-1");
