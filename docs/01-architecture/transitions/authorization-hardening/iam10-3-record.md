@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | in review: local validation done except the complete solution suite (§4) |
+| Status | reviewed and accepted locally; the complete solution suite has not run (§4) |
 | Scope source | [Design gate](iam10-design-gate.md): P-28, P-29, P-30(a), P-31; acceptance A10.3.1 to A10.3.4 |
 
 ## 1. Scope and acceptance criteria
@@ -24,7 +24,7 @@
 | Base commit | `98037f1edeb9ed0bcc5662345bdf6fe5111ad79c` |
 | Merged from `master` | `9a659d7f` (SDK-8.1), before the review; no file in common, no conflict. The runs of §4 were made before this merge |
 | Branch | `feat/iam-10.3-authorization-decision` (full clone, not pushed) |
-| Reviewed HEAD and tree | pending |
+| Reviewed HEAD and tree | `7e6bc7fb199a524bdca18759dd986cc8b2e9421f`, tree `5c67bd2246c56983feff08c9fd918c54ec065389`; later commits hold only the points in §7 |
 
 ## 3. Changes
 
@@ -55,7 +55,7 @@ An earlier SQL attempt (`iam103-sql`, 3) was interrupted when the workstation ra
 
 ## 5. Mutation evidence
 
-21 mutations, each one edit in a disposable clone on a tree whose unit tests were green, with the file restored from the commit; the unit tests caught all 21.
+24 mutations, each one edit in a disposable clone on a tree whose unit tests were green, with the file restored from the commit; the unit tests caught all 24.
 
 | ID | Mutation |
 |---|---|
@@ -67,6 +67,7 @@ An earlier SQL attempt (`iam103-sql`, 3) was interrupted when the workstation ra
 | M11 | The definition lookup compares scopes |
 | M12, M16 | A missing step-up becomes the generic refusal; the host drops its code |
 | M13 | The directory-search capability asks for another permission |
+| M22 to M24 | A refused batch asks again for each person; each of the two listings lets a missing step-up escape |
 | M14, M15 | A platform permission is flagged; a service asks the role evaluator directly |
 
 ## 6. Evidence and checksums
@@ -77,7 +78,7 @@ Runner records with checksums on the workstation, under the run ids above (`~/.l
 
 | Round | Reviewer | Exact commit | Verdict | Findings |
 |---|---|---|---|---|
-| 1 | A separate reviewing agent, on its own clone and build | `95e696b1a49971176e9606d3132edaa83b911562` | Accept with bounded obligations | F1 to F3 Low, F4 to F9 informational; no route to wider access or past step-up found |
+| 1 | A separate reviewing agent, on its own clone and build | `95e696b1a49971176e9606d3132edaa83b911562` | Accept with bounded obligations | F1 Low (Medium if one row per refused request is a hard requirement), F2 and F3 Low, F4 to F9 informational; no route to wider access or past step-up found |
 
 The reviewer's own runs at that commit: 6,487 unit tests passed and 4 skipped; 3,548 of 3,549 SQL and host tests passed, both isolation modes; the honesty check passed. The one failure, `RecoveryWorkflowRemediationSqlServerTests`, needs a database another class creates; it fails the same way alone at the base commit. The reviewer added 11 mutations of their own; two escaped (F3).
 
@@ -87,10 +88,10 @@ The reviewer's own runs at that commit: 6,487 unit tests passed and 4 skipped; 3
 | F2 | The API contract said reads write no row; the Elevated team list does | Contract corrected; the page loads are listed in §8 |
 | F3 | Nothing protected the two listings that hide what needs step-up | A case each in `InventoryQueryServiceTests` and `ComponentUsageTests` |
 | F4 | The transitions index contradicted itself | Corrected |
-| F5 to F8 | Stated in §8, no change | |
+| F5 to F8 | F5 to F7 are stated in §8, F8 above; no change | |
 | F9 | The held-set guard matched one variable name | The guard now matches any `.Allows(` |
 
-Closure verification: pending.
+**Closure verification** (same reviewer, `7e6bc7fb199a524bdca18759dd986cc8b2e9421f`): accept with bounded obligations; F1, F2, F3, F4 and F9 closed. Their runs: 6,490 unit tests passed and 4 skipped, 38 architecture, 1,530 SQL and host, and their own database probe of the batch (one stored row, both modes). Three small points remained, fixed in the next commit and **not re-checked by the reviewer**: N1, the contract sentence on batches was too broad; N2, a case for a batch refused at a later person; N3, a wrong word in §8.
 
 ## 8. Remaining risks and owner decisions
 
@@ -98,7 +99,7 @@ Closure verification: pending.
 - `operational_team.manage` is Elevated and also guards the team list, which five interface pages load. A user who opens one without the permission leaves a row each time. Owner's choice whether the list should get a Standard read permission later.
 - A module that flags `workflow.execute` makes every check of that action need step-up, other modules' included, because a flag cannot depend on the scope asked. Relevant once a module declares step-up.
 - A denial of a machine actor, or of a session whose user row no longer exists, cannot be attributed: it is logged, not stored. Nothing in production creates either.
-- Counting a deleted role's assignments happens after the commit (existing behaviour); a caller who loses authority in between is refused, and now recorded, for a change that was made.
+- Counting a role's assignments for the response to a create or an update happens after the commit (existing behaviour); a caller who loses authority in between is refused, and now recorded, for a change that was made.
 - The denial row has no throttle, as the gate rules. A caller who repeats a refused request writes a row each time.
 - `connection.read` is Standard. If it were reclassified, the inventory and component listings, which try the connection list and hide what is refused, would start to write rows.
 - The action name `governance.authorization.denied` is new vocabulary and is permanent once stored.

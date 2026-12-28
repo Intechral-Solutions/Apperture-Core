@@ -90,6 +90,26 @@ public sealed class UsersEntraProvisioningControllerUsernameTests
     }
 
     [Fact]
+    public async Task A_batch_refused_the_role_part_way_keeps_the_person_added_and_reports_each_other_person_once()
+    {
+        var provisioning = new ScriptedProvisioning
+        {
+            [Oid1] = Result(Oid1, "ada.lovelace"),
+            [Oid2] = new UserProvisioningException(UserProvisioningErrorCodes.RoleAssignForbidden, "Not that role."),
+        };
+        var controller = NewController(provisioning, new ScriptedAccessRequests());
+
+        var action = await controller.Provision(
+            new EntraDirectoryProvisionRequestBody("reg-1", [Oid1, Oid2, Oid3], "role-1", false),
+            CancellationToken.None);
+
+        var results = action.Result.Should().BeOfType<OkObjectResult>().Which.Value
+            .Should().BeOfType<EntraProvisioningBatchResultDto>().Which.Results;
+        results.Select(r => (r.ObjectId, r.Succeeded)).Should().Equal((Oid1, true), (Oid2, false), (Oid3, false));
+        provisioning.Calls.Should().Be(2);
+    }
+
+    [Fact]
     public async Task Approval_returns_the_services_stored_username()
     {
         var accessRequests = new ScriptedAccessRequests { Approval = Result(Oid1, "grace.hopper") };
