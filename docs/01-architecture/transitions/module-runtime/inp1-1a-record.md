@@ -1,0 +1,89 @@
+# INP-1.1a: typed launch inputs
+
+| | |
+|---|---|
+| Status | `implemented, not reviewed`: local test runs are green. The update from master, the independent review and the full `verify` run are still to do |
+| Owner / implementer | Product owner / Claude |
+| How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
+
+## 1. Scope and acceptance criteria
+
+- **In scope:** one description of a procedure's or operation's launch inputs, used by the form, the launch check, retries and the running step; conversion of the modules in this repository.
+- **Out of scope:** settings and connection declarations, values for schedules, new form controls, lookups, conditions and wizards. No database change.
+
+| Id | Criterion | Shown by |
+|---|---|---|
+| A1 | A name typed at launch appears in Hello World's result | `TypedLaunchInputSqlServerTests`, both isolation modes; fails on the old code (section 5) |
+| A2 | Every type reaches the step with the same value | `TypedLaunchInputProcessorTests`, workflow and operation |
+| A3 | A bad description stops startup and names module, procedure and input | `InputSpecificationFaultTests`, `ModuleInputStartupTests` |
+| A4 | Bad values are refused before a run exists | `LaunchRefusalTests`, `IntegrationProcedureServiceTests`, `ManagementHostGovernanceHttpTests` (counts rows) |
+| A5 | One reader of descriptions and saved values | `SingleInputReaderSourceGuardTests`, with self-tests |
+| A6 | Requests saved before the upgrade still run | `TypedLaunchInputProcessorTests`, `TypedLaunchInputSqlServerTests` |
+| A7 | Launch, retry and run detail behave as before | Existing unit, form and HTTP suites. The browser suite has not been run |
+| A8 | No step reads an undeclared input | Inventory (section 3), `DeclaredInputContractTests`, the module test host, the source guard |
+| A9 | Inputs can be read and checked with the SDK alone | `InputSpecificationJsonTests`, and an architecture test that `Shared.Kernel` references only the .NET base libraries |
+
+## 2. Identity
+
+Base `9a659d7f`. Branch `feat/inp-1.1a-typed-launch-inputs`, full clone. The reviewed commit and tree are filled in at review.
+
+## 3. Changes
+
+- **Model:** `Apperture.Shared.Kernel.Inputs`. `Inputs` replaces the `ParameterSchema` text on `ProcedureDefinition`, `OperationDefinition` and `ModuleProcedureDeclaration`. This breaks the source of any module outside this repository.
+- **Removed:** both readers of the schema text and the modules' private conversion helpers.
+- **Module test host:** checks and types values as a launch does, and fails a step that looks up an undeclared name.
+
+Inputs that steps read but no form offered before:
+
+| Module | Undeclared before | Now |
+|---|---|---|
+| Hello World, Greet | `emitDemoPlatformEvent`, `successMode`, `failureMode`, `simulateFailure` | Optional inputs |
+| Hello World, Operation ping | `name`, `successMode` | Optional inputs |
+| File import | `failOnFirstError`, `maxRowsPerImport` | Optional inputs |
+| API polling | `includeDeleted`, `pageSize`, `maxRecordsPerSync` | Optional inputs |
+| File import and API polling retries | retry values | Set by Apperture, refused at launch |
+| Student review proof | run id and correlation id | Read from the step context |
+
+**What operators will notice**
+
+- The sample forms show the inputs above. Yes-or-no inputs are checkboxes, and fixture and snapshot ids are lists.
+- An unknown name is refused. It used to be ignored.
+- `$top` outside 1 to 100 is refused at launch. It used to be adjusted.
+- A retry whose saved values no longer fit is refused and names the inputs.
+- Greet's result names the person: "HelloWorld workflow completed for Ada."
+
+## 4. Local runs
+
+These are `local` runs of the development runner, which its rules do not count as evidence. Commits `c44ac876` to `31c512ee` differ only in tests.
+
+| Suite | Result |
+|---|---|
+| Unit | 6,586 passed, 4 skipped (none of the skips is new) |
+| Architecture | 39 passed |
+| Management UI components | 540 passed |
+| SQL: typed inputs, governance HTTP, operator action audit, schedule dispatch, missing handler, recovery | 115 of 116 passed |
+| SQL: recovery (after its fix), operation items, API polling, module seams, request trust | 79 passed |
+
+The one failure, `RecoveryWorkflowRemediationSqlServerTests`, failed the same way on the base commit: it relied on another test class having created the shared database. It now creates its own.
+
+## 5. Regression and mutation evidence
+
+**Old code.** `TypedLaunchInputSqlServerTests` was run on `9a659d7f`, without the calls to the new check. All 6 cases failed. An operation started with the name "Ada" returned "HelloWorld operation completed." instead of "Hello, Ada!". The workflow case also depends on Hello World's new result text, so the operation case is the clean proof.
+
+**Mutations.** Each of these 12 mistakes was made on `31c512ee` and made at least one of 230 tests fail:
+
+worker ignores the description (workflow, operation) · launch accepts unknown names · ignores limits · ignores missing values · accepts values that Apperture sets · decimals may be rounded · run retry skips the check · item retry skips the check · procedure launch skips the check · faulty descriptions do not stop startup · a step reads an input by name.
+
+## 6. Independent review
+
+Not done yet.
+
+## 7. Remaining risks
+
+- Runs started by a schedule still receive no values, so a scheduled Greet has no name. That is INP-1.2.
+- A saved File import or API polling request that holds `0` for a maximum now fails with a clear message. It used to fall back to the default.
+- Dates and times are typed as text until the form gets its own controls.
+
+## 8. Pull request and closure
+
+None yet.
