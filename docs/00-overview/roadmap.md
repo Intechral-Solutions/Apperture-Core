@@ -19,7 +19,7 @@ Do **not** use “release candidate,” “v1 ready,” or “release-ready” f
 
 ## Hosting strategy
 
-**RC1 supports one production topology:** Windows Server, SQL Server, and the Management Host, Management UI Server and Worker Host as Windows Services. Azure and Docker or Linux production hosting are outside RC1 support and remain architectural goals.
+**RC1 supports one production topology:** the Management Host, Management UI Server and Worker Host as Linux containers with SQL Server, one isolated installation per customer. Windows Services and Azure are outside RC1 support ([RC1 gate](../01-architecture/rc1-program-gate.md) section 2, amended 2026-12-27).
 
 **Azure hosting comes after a solid on-prem/dev foundation** — that foundation now exists for continued product work. Clean interfaces remain essential: workflow semantics, persistence, scheduling, and telemetry stay behind contracts so an Azure/Durable Functions adapter can plug in without coupling to on-prem specifics. Azure is a **pre-release product track**, not the current “almost shipped” path.
 

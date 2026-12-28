@@ -63,10 +63,9 @@ IAM-8 is complete and **merged to `master`** (PR #3, `5cfa901`). Earlier stateme
 
 ### What RC1 means
 
-A real release-candidate milestone: feature-complete and upgrade-safe on one supported topology (Windows Server, SQL
-Server, three hosts as Windows Services), with a security-reviewed identity and audit core, a coherent operator
-experience, and a module SDK labelled preview. Azure and Docker or Linux production hosting are not RC1-supported
-targets; they remain architectural goals. Full definition: gate section 2.
+A real release-candidate milestone: feature-complete and upgrade-safe on one supported topology (three hosts as
+Linux containers with SQL Server, one isolated installation per customer), with a security-reviewed identity and audit core, a coherent operator
+experience, and a module SDK labelled preview. Windows Services and Azure are not RC1-supported targets. Full definition: gate section 2.
 
 ### Near-term core platform (Track A, security)
 
@@ -83,6 +82,7 @@ targets; they remain architectural goals. Full definition: gate section 2.
 | ----- | ---- | ------- |
 | B1 | **QW-1** Quick wins | Drawer toggle glyph; browser titles; chronological Runs; Notification Diagnostics clean-up |
 | B2 | **NAV-2** Navigation registry and shell | One registry; Services domain; Runs and Schedules under Integrations; icons; rail behaviour; tree primitive; typed locators. URLs do not move. |
+| B2a | **NAV-3** Navigation provenance | Breadcrumb rules adopted; working trail after NAV-2 and before INP-1.3; full audit before RCV-1 |
 | B3 | **ACT-1** Entity actions | One toolbar model; pending and double-submit behaviour; content stays visible on refresh |
 | B4 | **LST-1** Lists and query | Paging contracts; query lifecycle; list state and pager; selector; correctness fixes; team membership. Packages 1.0, 1.1, 1.2 and 1.6 run alongside NAV-2. |
 
@@ -90,9 +90,10 @@ targets; they remain architectural goals. Full definition: gate section 2.
 
 | Order | Epic | Outcome |
 | ----- | ---- | ------- |
-| C1 | **SDK-8** Module runtime correctness | Missing-handler failure; step timeout and lease renewal; registration validation; preview statement |
+| C1 | **SDK-8** Module runtime correctness | Missing-handler failure; claims, heartbeat, time limits and saved step progress; several jobs per worker; registration validation; module loading and SDK packages; preview statement |
+| C1a | **INP-1** Operator inputs | Inputs declared by modules: launch, settings, connections, forms, wizards, custom HTML views and a small version of waiting runs. INP-1.1a follows SDK-8.1 |
 | C2 | **ID-1** Identifier hygiene | Ordered ids for new high-volume rows; no migration project |
-| C3 | **OPS-1** Operability baseline | Windows Service hosting; health; explicit migration; backup and restore; first-admin hardening; release engineering. Carries the audit classification step's service-start measurement, which AUD-1.1 could not perform ([record](../01-architecture/transitions/audit-hardening/aud1-1-foundation-record.md) §5) |
+| C3 | **OPS-1** Operability baseline | Container packaging and qualification; health; explicit migration; backup and restore; first-admin hardening; release engineering. Carries the audit classification step's service-start measurement, which AUD-1.1 could not perform ([record](../01-architecture/transitions/audit-hardening/aud1-1-foundation-record.md) §5) |
 
 ### Pre-release and UAT
 
@@ -132,10 +133,9 @@ No DEV-1 package blocks IAM-10.2b WP4B-C. Each starts only on an explicit owner 
 
 | Body | Kind | Depends on |
 | ---- | ---- | ---------- |
-| **NAV-3** Navigation provenance (drill-through breadcrumbs) | Design before RC1; implementation after | NAV-2 |
 | **POL-1** Policies and data authority, including platform notes | Design gate | IAM-10.0 |
-| **MUI-1** Module UI panels and wizards | Design gate | SDK-8.0 |
-| **MOD-1** Module installation and coordinated restart | Security design gate | SDK-8, OPS-1 |
+| **MUI-1** Module UI panels | Design gate | INP-1 |
+| **MOD-1** Module installation, certificate checks, sandboxing and coordinated restart | Security design gate | SDK-8.6, OPS-1 |
 | **CLI-2** Operator CLI and environment trust | Security design gate | A non-interactive API credential |
 
 ### Deferred architectural directions
@@ -638,7 +638,7 @@ promotion; these stay deferred, not prioritized.
 Do **not** start this track as a substitute for product completeness. On-prem/dev Aspire + Manage.ps1 remains the foundation path.
 
 **RC1 ruling (2026-10-03):** Azure is **outside RC1 support**, and remains an architectural goal. The RC1-supported
-production topology is Windows Server, SQL Server and three hosts as Windows Services, delivered by **OPS-1**.
+production topology is three hosts as Linux containers with SQL Server, delivered by **OPS-1** (amended 2026-12-27).
 
 ---
 
@@ -651,7 +651,8 @@ production topology is Windows Server, SQL Server and three hosts as Windows Ser
   Module remains the package/install boundary; catalog membership does not depend on install/enable state.
 - Configuration / template foundations for integrations
 - Progressive wizard frameworks beyond current progressive steps — the "shared platform Wizard subsystem"
-  named in CTX-3B's closure debt. Deferred, legitimate future value, not currently prioritized.
+  named in CTX-3B's closure debt. **Amended 2026-12-28:** wizards for module inputs are in RC1 as INP-1.5
+  ([RC1 gate](../01-architecture/rc1-program-gate.md) 6.10). Any wider wizard framework stays deferred.
 
 (May interleave with Tracks 1 and 3.)
 
@@ -681,7 +682,7 @@ end: the identity, audit and authorization epics run first. The RC1 exit criteri
 | Item | Why |
 | ---- | --- |
 | Management-owned WorkerHost start/stop | SWM-9/12 deferred; externally managed |
-| Claiming Windows Service / Azure as shipped | Scaffold / future tracks only. Windows Service hosting becomes real in OPS-1; Azure stays outside RC1. |
+| Claiming Windows Service / Azure as shipped | Scaffold / future tracks only. Windows Services and Azure are outside RC1. |
 | Reopening S1–S13 or SWM-1–12 | Closed unless regression |
 | Premature RC tagging | Product work incomplete |
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Approved program contract.** Product-owner rulings recorded 2026-10-03. |
+| Status | **Approved program contract.** Product-owner rulings recorded 2026-10-03, amended 2026-12-27 and 2026-12-28 (section 10). |
 | Baseline | `master` at `5cfa901` |
 | Nature | Documentation and architecture reconciliation only. No application code changed. |
 | Evidence | [Part 1 audit](../audits/rc1-architecture-audit-and-program-plan.md) and its [supplemental addendum](../audits/rc1-supplemental-reconciliation-addendum.md). Both are working records. Where either differs from this gate, this gate governs. |
@@ -29,19 +29,21 @@ RC1 is a real release-candidate milestone. It is a feature-complete, upgrade-saf
 
 RC1 is reached when all of these hold:
 
-1. **One supported production topology works:** Windows Server, SQL Server, and the Management Host, Management UI Server and Worker Host running as Windows Services.
+1. **One supported production topology works:** the Management Host, Management UI Server and Worker Host running as Linux containers with SQL Server, as one isolated installation per customer.
 2. **An operator can install, upgrade, back up, restore and health-check** by a documented procedure, and a fresh instance cannot be claimed by an anonymous caller.
 3. **Identity lifecycle is complete:** username, disable, decommission, credential recovery, session termination, sign-in throttling.
 4. **Authorization has no known escalation path,** and every permission has a human-readable name, description and sensitivity.
 5. **Audit attributes every administrative and operator action to a stable user identity,** with a queryable target, and routine noise is separated from significant events.
 6. **Navigation and entity screens are consistent:** one navigation registry, titles on every route, icons, one toolbar model, shared list state and paging behaviour.
-7. **Runtime correctness defects are closed:** missing step handler, lease expiry during a long step, unvalidated parameter schemas.
+7. **Runtime correctness defects are closed:** missing step handler, lease expiry during a long step, progress lost or steps repeated after an interruption, unvalidated parameter schemas.
 8. **Verification is honest:** no silently passing SQL tests, one real end-to-end run test, functional browser smoke, an accessibility baseline, an upgrade test, and the outstanding operator smoke runbooks executed.
 9. **Documentation matches the code.**
 
-**Topology wording.** Azure, Docker or Linux production hosting and other topologies are not RC1-supported deployment targets. They remain architectural goals. Nothing in RC1 should foreclose them.
+**Topology wording.** Windows Services, Azure and other topologies are not RC1-supported deployment targets. Clean hosting interfaces remain required, and nothing in RC1 should foreclose them. *Amended 2026-12-27; the earlier text named Windows Server and Windows Services.*
 
-**RC1 is not:** module installation from packages, metrics, dashboards, workspaces, a rebuilt CLI, a script runtime, platform search, protected lookup, a platform calendar, context-scoped authorization, or a stable SDK.
+**RC1 is not:** installing modules through the product, module certificate checks or sandboxing, a module authoring studio, approval queues or bulk approval, module-supplied Razor views, metrics, dashboards, workspaces, a rebuilt CLI, a script runtime, platform search, protected lookup, a platform calendar, context-scoped authorization, or a stable SDK.
+
+**Module trust.** Every RC1 module is trusted code, part of the deployed image, with the host's access. RC1 does not verify, restrict or sandbox module code. Permission checks on people, server-side input checks and secret handling still apply in full. *Added 2026-12-28.*
 
 ## 3. Decisions
 
@@ -80,7 +82,7 @@ RC1 is reached when all of these hold:
 | D-14 | "Services" may be an operator-facing navigation-domain label. RC1 introduces no Service entity, route family or permission. Recorded as an amendment to ADR-0044. |
 | D-15 | Runs and Schedules move under the Integrations domain. Connections moves under Services. Existing URLs stay stable. Recorded as a partial supersession of ADR-0040. |
 | D-16 | Runs use chronological ordering by default. |
-| D-17 | Drill-through navigation is navigation provenance, with the URL as the durable state. Browser Back and Forward own future-history traversal. The first implementation models no right-hand "future context" control. Design happens before RC1; implementation after. The UI affordance may be revisited if usability testing shows browser Forward is insufficient. |
+| D-17 | Drill-through navigation is navigation provenance, with the URL as the durable state. Browser Back and Forward own future-history traversal. The first implementation models no right-hand "future context" control. The rules in section 6.11 are adopted, and the working trail and its full audit ship in RC1 (NAV-3). Trail items contributed by modules follow later. The UI affordance may be revisited if usability testing shows browser Forward is insufficient. *Amended 2026-12-28; the earlier text placed implementation after RC1.* |
 | D-18 | List work splits into LST-1 (RC1) and LST-2 (post-RC1), with the contents in section 6.1. |
 | D-19 | Server-confirmed pending state is the default for lifecycle mutations. `ActionButton` gains a compact default pending treatment, `aria-busy`, reduced-motion behaviour and re-entrancy protection. Content stays visible during a refresh. Custom descriptive pending text remains available. |
 | D-20 | "All" may describe the unfiltered scope of a dataset. "Load more", pagination and continuous loading concern how many records are retrieved. "Show All" is never interpreted as loading every row into the browser. There is no universal rule that "Show All" means "clear filters"; existing controls may keep or improve their wording. |
@@ -138,7 +140,7 @@ These are not selected. They are not rejected forever.
 | Protected lookup (PLK-1) | Deferred, dormant | A real customer requirement for lookup by a protected identifier. None exists today. |
 | Personal-data erasure | Deferred | A regulatory or privacy requirement. |
 | Additional Entra tenants | Deferred | An external-organization customer that needs its own tenant. |
-| Systems grouping (ADR-0034), Dashboard Panels, shared Wizard, Track 5 remainder | Deferred, unchanged | As recorded in the pre-release roadmap. |
+| Systems grouping (ADR-0034), Dashboard Panels, Track 5 remainder | Deferred, unchanged | As recorded in the pre-release roadmap. The shared Wizard leaves this row: INP-1.5 delivers wizards for module inputs. |
 | Optimistic notification read and unread | R3 | May ship in RC1 only if it does not delay RC1. |
 
 ### 4.4 Rejected
@@ -169,8 +171,13 @@ RC-0  this gate (complete)
   |
   +-- Track B (experience)  QW-1 --> NAV-2 --> ACT-1 --> LST-1.3 to 1.5
   |                         LST-1.0, 1.1, 1.2 and 1.6 run alongside NAV-2
+  |                         NAV-3.1 follows NAV-2, beside ACT-1 and before INP-1.3
   |
-  +-- Track C (platform)    SDK-8 --> ID-1 --> OPS-1
+  +-- Track C (platform)    SDK-8.1 --> INP-1.1a --> SDK-8.2a to 8.2d --> ID-1 --> OPS-1
+  |                         SDK-8.6 may run beside SDK-8.2
+  |                         INP-1.1b to 1.7 follow the order in section 6.10
+  |
+NAV-3.2  breadcrumb audit, once forms and lists have settled
   |
 RCV-1  release-candidate validation
 ```
@@ -185,7 +192,9 @@ RCV-1  release-candidate validation
 | NAV-2 | Navigation registry, information architecture move, icons, rail behaviour, tree primitive, typed locators | Yes |
 | ACT-1 | Entity action model, toolbar, pending and re-entrancy behaviour | Yes (short) |
 | LST-1 | Paging contracts, query lifecycle, list state, pager, selector, correctness fixes, teams | Yes (short) |
-| SDK-8 | Module runtime correctness, metadata hardening, preview statement | Yes |
+| NAV-3 | Navigation provenance: rules, working trail, full audit | Yes (rules adopted 2026-12-28) |
+| SDK-8 | Module runtime correctness and recovery, metadata hardening, module loading and SDK packages, preview statement | Yes (approved 2026-12-28) |
+| INP-1 | Operator inputs declared by modules: launch, settings, connections, forms, wizards, custom views, waiting runs | Yes (approved 2026-12-28) |
 | ID-1 | Identifier hygiene | No |
 | OPS-1 | Operability baseline on the supported topology | Yes |
 | RCV-1 | Release-candidate validation | Checklist |
@@ -214,6 +223,8 @@ Part 1 sections H and I describe each epic and package. These amendments apply.
 ### 6.2 ACT-1
 
 Adds to Part 1: the `ActionButton` changes in D-19; pending state and double-submit prevention on integration lifecycle actions; confirmation on integration Retire; the content-stays-visible rule; explicit supersession of the two lines in `management-ui-design-system.md` that exclude toolbar commands from `ActionButton`; repair or removal of the unreachable cancel-on-hover path. `EntityToolbar` renders `ActionButton`. Under D-07 the toolbar offers no direct password-set action.
+
+ACT-1 also defines where each action leads when it finishes, and how related items are shown on a page. *Added 2026-12-28.*
 
 ### 6.3 IAM-10
 
@@ -251,9 +262,26 @@ Adds: a reserved data-access category; the rule that a searched value or any dig
 
 Adds: NAV-2.0 owns one typed locator convention, resolved to routes in the client. No new server-built href strings.
 
+NAV-2.0 also covers notification targets, which name a typed item instead of storing a web address, and plain messages for an item that has changed, is missing or may not be opened. *Added 2026-12-28.*
+
 ### 6.7 SDK-8
 
 Adds: the D-24 contract in SDK-8.5; the secrets assembly in the module architecture test; module contributions stay additive. Under D-23, SDK-8 may add a worker module-selection setting if it is cheap; it does not restructure the runtime.
+
+*Amended 2026-12-28.* The packages are:
+
+| Package | Contents |
+|---|---|
+| SDK-8.1 | A step without a handler fails its run, and an incomplete module stops worker startup |
+| SDK-8.2a | Claims that a displaced worker cannot write over, and short transactions |
+| SDK-8.2b | Heartbeat during a step, time limits, cancel and shutdown |
+| SDK-8.2c | Progress saved after each step; an interrupted step is held for an operator unless its module declares it safe to repeat; the waiting state; optional step kinds. Park and resume keep working |
+| SDK-8.2d | Several jobs at once on one worker |
+| SDK-8.3 | Metadata checks. The parameter-schema part moves to INP-1.1a |
+| SDK-8.4, 8.5 | As in Part 1 |
+| SDK-8.6 | One registration entry per module, an explicit module list read at startup, the SDK as versioned packages, the module requirements page, and the route for custom views |
+
+SDK-8.2 replaces the step timeout and lease renewal scope in Part 1. A lease renewal alone would leave lost progress, blocked reads and repeated steps. The module and SDK packages load without the full hosts. The requirements page is a read-only list of what a module needs and what is connected or missing. Operator acceptance and refusal of undeclared use come after RC1. No package promises exactly-once effects in an external system.
 
 ### 6.8 OPS-1
 
@@ -263,15 +291,56 @@ Scoped to the topology in section 2. Version and health work is unchanged from P
 
 Adds: no list shows an empty state while a query is pending or rows are unsearched; a reduced-motion check on pending indicators; validation that the platform's own modules follow D-24.
 
+### 6.10 INP-1
+
+*Added 2026-12-28.* A module declares the inputs it needs, and the platform renders, checks and records them. Declarations start in code attributes, may be refined by an input file, and may supply an HTML view of their own with a standard form as the fallback.
+
+| Package | Contents | Starts after |
+|---|---|---|
+| INP-1.1a | Launch inputs: one declaration, one reader, startup checks, typed values in the worker | SDK-8.1 |
+| INP-1.1b | The same declarations for module settings and connections | INP-1.1a |
+| INP-1.2 | One launch path for manual and scheduled runs, with value order and recorded sources | INP-1.1b |
+| INP-1.3 | One form component and the input file, replacing the current forms | INP-1.1b, NAV-3.1 |
+| INP-1.4 | Module lookups, checks, conditions and previews | INP-1.2, INP-1.3, SDK-8.6 |
+| INP-1.5 | Wizards with review and resume | INP-1.4 |
+| INP-1.6 | Custom HTML views | INP-1.3, SDK-8.6 |
+| INP-1.7 | A small version of runs that wait for an operator's answer | INP-1.2, INP-1.3, SDK-8.2c |
+
+- **Custom views** run in an isolated frame with their own headers and no access to the operator's session. The platform still checks and submits the values. Secret fields are not offered beside a custom view. Defences against deliberately hostile views, and their separate security review, come after RC1. The ordinary independent review still applies.
+- **Not reduced by module trust:** permission checks, server-side input checks and secret handling.
+- The full conventions are added to this repository with the first package.
+
+### 6.11 NAV-3
+
+*Added 2026-12-28.* A slash means "inside". A distinct arrow means "opened from".
+
+1. Inside one area, the trail shows structure.
+2. Opening a related item in another area keeps the earlier trail, adds the arrow and starts again at that item. Its list page is left out.
+3. Every earlier crumb returns to that page and tab, with the trail it had then.
+4. Opening an item that is already in the trail returns to that point. A trail never loops.
+5. The main menu, search, a bookmark without a trail and a notification opened from the bell start a fresh trail.
+6. The current and previous contexts are shown. Older ones sit behind an ellipsis. At most five are kept.
+7. An action is not a context. A launch form sits under the item that started it.
+8. Tabs, filters, sorting and dialogs never add a crumb.
+9. Crumbs use real names. An earlier item the person may not see shows only its type, without a link.
+10. The nearest crumb replaces separate "Back to" buttons.
+
+The address holds a short list of known item types and ids, never a name or another address. An unknown, damaged or deleted origin is dropped and the page opens with its normal trail. The trail grants nothing: every page and name is checked against the person's own permissions. The arrow has a text alternative and does not rely on colour.
+
+| Package | Contents | When |
+|---|---|---|
+| NAV-3.0 | These rules | Adopted |
+| NAV-3.1 | The working trail for integration, connection, schedule, run, application, user and role, one shared link component, and automatic checks that every page has a trail | After NAV-2, before INP-1.3 |
+| NAV-3.2 | Audit and polish of every page address, link, phone layout, keyboard and screen reader | After forms and lists settle, before RCV-1 |
+
 ## 7. Post-RC1 bodies
 
 | Body | Kind | Depends on or triggered by |
 |---|---|---|
-| NAV-3 Navigation provenance | Design gate before RC1; implementation after | NAV-2 registry and typed locators |
 | POL-1 Policies and data authority | Design gate | IAM-10.0 principal and scope design. Starts from the platform-notes Direction. |
 | LST-2 List presentation layer | Design gate | LST-1 and ACT-1 shipped |
-| MUI-1 Module UI panels and wizards | Design gate | SDK-8.0 single field schema |
-| MOD-1 Module installation and coordinated restart | Design gate (security) | SDK-8 composition report, OPS-1 |
+| MUI-1 Module UI panels | Design gate | INP-1. Wizards moved to INP-1.5 |
+| MOD-1 Module installation, certificate checks, sandboxing and coordinated restart | Design gate (security) | SDK-8.6, OPS-1 |
 | CLI-2 Operator CLI and environment trust | Design gate (security) | A non-interactive API credential; IAM-10 principal kinds |
 | SRCH-1 Platform search | Design gate | POL-1 record model; AUD-1 |
 | PLK-1 Protected lookup | Trigger-based, dormant | A real customer requirement. Dedicated security gate. |
@@ -310,3 +379,16 @@ The four SEC-2 rows above (F1, U-1 with U-3, U-2, F2) are closed for the initial
 ## 9. What may start
 
 IAM-9.0, QW-1 and LST-1.0 need no further roadmap work. They start when the product owner instructs. Nothing in this gate begins them.
+
+## 10. Amendments
+
+| Date | Product-owner ruling | Sections |
+|---|---|---|
+| 2026-12-27 | Windows Services leaves the RC1 requirement. Production is qualified first on containers, with one isolated installation per customer | 2 |
+| 2026-12-28 | SDK-8 design approved, with saved step progress, held interruptions, several jobs per worker, module loading and SDK packages | 2, 5, 6.7 |
+| 2026-12-28 | INP-1 added, with waiting runs, HTML-only custom views and a module requirements page | 2, 4.3, 5, 6.7, 6.10, 7 |
+| 2026-12-28 | Every RC1 module is trusted. Certificate checks, sandboxing, requirement acceptance and hostile-view defences come after RC1 | 2, 6.7, 6.10, 7 |
+| 2026-12-28 | Breadcrumb rules adopted. NAV-3 moves into RC1 | D-17, 5, 6.11, 7 |
+| 2026-12-28 | NAV-2.0 covers typed notification targets and plain messages. ACT-1 covers where actions lead and related items | 6.2, 6.6 |
+
+These rulings set scope and order. They do not start any package (section 9).
