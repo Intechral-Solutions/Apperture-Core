@@ -476,6 +476,7 @@ WHERE RunId = {runId} AND (
             null => null,
             OperatorExecutionFailureException => "operator_execution_failure",
             DefinitionNotExecutableException => "definition_not_executable",
+            StepHandlerNotFoundException => StepHandlerNotFoundException.FailureCode,
             _ => "unhandled_exception",
         };
 

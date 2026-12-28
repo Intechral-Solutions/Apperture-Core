@@ -126,7 +126,7 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
     {
         var handler = _registry.Get(definition.ModuleId, stepName);
         if (handler is null)
-            return null;
+            throw new StepHandlerNotFoundException(definition.ModuleId, stepName);
 
         var context = new StepExecutionContext(
             _resolver,
