@@ -165,6 +165,22 @@ public sealed class UserProvisioningServiceTests
         harness.Users.Added.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_initial_role_the_caller_may_not_assign_is_refused_and_recorded_once_wherever_it_is_decided(bool onlyTheLockedDecisionRefuses)
+    {
+        var harness = Harness.Create(allowRoleAssign: onlyTheLockedDecisionRefuses);
+        harness.Roles.ActorRoles = [];
+
+        var act = () => harness.Service.ProvisionFromEntraDirectoryAsync(
+            new EntraDirectoryProvisioningRequest("reg-1", Oid, InitialRoleId: "role-subset")).AsTask();
+
+        (await act.Should().ThrowAsync<UserProvisioningException>()).Which.Code.Should().Be(UserProvisioningErrorCodes.RoleAssignForbidden);
+        harness.Users.Added.Should().BeEmpty();
+        harness.Audit.Events.Should().ContainSingle().Which.Event.Fields["permission"].Should().Be("role.assign@Role:instance");
+    }
+
     [Fact]
     public async Task Directory_provision_reconciles_a_pending_access_request()
     {

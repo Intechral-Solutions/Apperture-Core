@@ -358,6 +358,40 @@ public sealed class RoleAuthorityEnforcementTests
         denied.Fields.Should().Contain("permission", "role.assign@Role:instance").And.Contain("sensitivity", "critical").And.Contain("reason", "not_granted");
     }
 
+    [Theory]
+    [InlineData("replace", "permission.assign@Role:instance")]
+    [InlineData("create", "role.manage@Role:instance")]
+    [InlineData("create with grants", "permission.assign@Role:instance")]
+    [InlineData("remove", "role.assign@Role:instance")]
+    public async Task Each_other_role_change_the_locked_decision_refuses_is_recorded_once(string change, string permission)
+    {
+        var world = NewWorld();
+        world.AddRole("role-subset", Read);
+        world.AddUser("holder", "role-subset");
+        // Everything but the permission in question stays, so it alone is what the decision misses.
+        void Revoke() => world.AddRole("role-escalator", new[] { RoleAssign, PermissionAssign, RoleManage, Read }
+            .Where(p => !permission.StartsWith(p.Action + "@", StringComparison.Ordinal)).ToArray());
+        // A role created with grants is checked twice before the unit, so its revocation comes after the second read.
+        world.AfterFirstActorRolesRead = change == "create with grants" ? () => world.AfterFirstActorRolesRead = Revoke : Revoke;
+
+        Func<Task> act = change switch
+        {
+            "replace" => () => world.Service.SetRolePermissionsAsync(new RoleId("role-subset"), []).AsTask(),
+            "create" => () => world.Service.CreateRoleAsync("New role").AsTask(),
+            "create with grants" => () => world.Service.CreateRoleAsync("New role", null, [Read]).AsTask(),
+            _ => () => world.Service.RemoveRoleAsync(new UserId("holder"), new RoleId("role-subset")).AsTask(),
+        };
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+        world.Audit.Unit.Operations.Should().ContainSingle("the check before the unit allowed it").Which.Completed.Should().BeFalse();
+        var denied = world.Audit.Events.Should().ContainSingle().Subject.Event;
+        denied.Action.Should().Be("governance.authorization.denied");
+        denied.Fields["permission"].Should().Be(permission);
+        world.Assigned("holder", "role-subset").Should().BeTrue();
+        world.Roles["role-subset"].Permissions.Should().Equal(Read);
+        world.Roles.Values.Should().NotContain(r => r.Name == "New role");
+    }
+
     /// <summary>Every operation of the service, refused before its unit: the right permission, one row when it is not Standard, and no unit.</summary>
     [Fact]
     public async Task A_caller_with_no_permissions_is_refused_everywhere_with_one_row_for_each_request_that_is_not_a_read()
