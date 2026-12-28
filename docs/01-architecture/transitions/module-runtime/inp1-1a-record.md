@@ -20,7 +20,7 @@
 | A4 | Bad values are refused before a run exists | `LaunchRefusalTests`, `IntegrationProcedureServiceTests`, `ManagementHostGovernanceHttpTests` (counts rows) |
 | A5 | One reader of descriptions and saved values | `SingleInputReaderSourceGuardTests`, with self-tests |
 | A6 | Requests saved before the upgrade still run | `TypedLaunchInputProcessorTests`, `TypedLaunchInputSqlServerTests` |
-| A7 | Launch, retry and run detail behave as before | Existing unit, form and HTTP suites. The browser suite has not been run |
+| A7 | Launch, retry and run detail behave as before | Existing unit, form, HTTP and browser suites |
 | A8 | No step reads an undeclared input | Inventory (section 3), `DeclaredInputContractTests`, the module test host, the source guard |
 | A9 | Inputs can be read and checked with the SDK alone | `InputSpecificationJsonTests`, and an architecture test that `Shared.Kernel` references only the .NET base libraries |
 
@@ -55,7 +55,7 @@ Inputs that steps read but no form offered before:
 
 ## 4. Local runs
 
-These are `local` runs of the development runner, which its rules do not count as evidence. They are of `ca55334c`, after the merge.
+These are `local` runs of the development runner, which its rules do not count as evidence. They are of `ca55334c`, after the merge; the browser run is of `2fe015d1`, which adds only documents.
 
 | Suite | Result |
 |---|---|
@@ -63,6 +63,7 @@ These are `local` runs of the development runner, which its rules do not count a
 | Architecture | 39 passed |
 | Management UI components | 540 passed |
 | SQL: typed inputs, governance HTTP, operator action audit, schedule dispatch, missing handler, recovery, operation items, API polling, module seams, request trust | 194 passed |
+| Browser, whole suite | 396 passed, 5 skipped (this package does not change that project) |
 
 Before the merge `RecoveryWorkflowRemediationSqlServerTests` failed when run without the full suite, on the base commit too: it relied on another test class having created the shared database. It now creates its own.
 
