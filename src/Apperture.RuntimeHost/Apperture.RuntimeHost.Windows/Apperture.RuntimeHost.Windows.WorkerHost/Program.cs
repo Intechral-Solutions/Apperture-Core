@@ -164,21 +164,7 @@ builder.Services.AddWorkerHostIntegrationRepository();
 
 // Step execution: registry populated by modules (no demo-only hard-coding).
 // Restart-bound: handlers for all DI modules are registered here; new work for disabled modules is still blocked at definition resolution (Epic 27 — Epic27-Execution-Surface-Inventory.md).
-    builder.Services.AddSingleton<IStepHandlerRegistry>(sp =>
-    {
-        var registry = new StepHandlerRegistry();
-        var modules = sp.GetRequiredService<IEnumerable<IModule>>().ToList();
-        WorkerHostStartupValidation.ValidateModules(modules);
-
-        foreach (var module in modules)
-        {
-            if (module is IModuleStepHandlerRegistrar registrar)
-                registrar.RegisterStepHandlers(new ModuleScopedStepHandlerRegistry(module.GetManifest().Id, registry));
-        }
-
-        WorkerHostStartupValidation.ValidateHandlerOwnership(registry, modules);
-        return registry;
-    });
+    builder.Services.AddWorkerHostStepHandlers();
     // Explicit factory: never allow the 2-arg DefaultWorkflowExecutor ctor that wires NullModulePlatformEventEmitter.
     builder.Services.AddScoped<IWorkflowExecutor>(sp => new DefaultWorkflowExecutor(
         sp.GetRequiredService<IRuntimeSlotResolver>(),
@@ -203,7 +189,7 @@ builder.Services.AddWorkerHostIntegrationRepository();
         WorkerHostStartupValidation.ValidatePlatformEventPipeline(emitter, platformEvents.Enabled, startupLogger);
     }
 
-    startupLogger.LogInformation("Worker runtime launch succeeded; entering run loop.");
+    startupLogger.LogInformation("Worker runtime composed; starting hosted services.");
     host.Run();
 }
 catch (Exception ex)

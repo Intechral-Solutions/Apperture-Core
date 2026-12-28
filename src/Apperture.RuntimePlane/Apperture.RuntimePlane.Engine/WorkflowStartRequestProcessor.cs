@@ -337,7 +337,7 @@ WHERE RunId = {runId} AND (
                     _db.WorkflowStepInstances.Add(activeStep);
                     await _db.SaveChangesAsync(cancellationToken);
 
-                    // Execute step; null result is acceptable (no-op handler).
+                    // Execute step; a handler may return null. A step without a handler throws and fails the run.
                     var domainInstance = new WorkflowInstance(
                         new WorkflowInstanceId(instance.Id),
                         new WorkflowDefinitionId(instance.DefinitionId),
@@ -538,6 +538,7 @@ WHERE RunId = {runId} AND (
             null => null,
             OperatorExecutionFailureException => "operator_execution_failure",
             DefinitionNotExecutableException => "definition_not_executable",
+            StepHandlerNotFoundException => StepHandlerNotFoundException.FailureCode,
             _ => "unhandled_exception",
         };
 
