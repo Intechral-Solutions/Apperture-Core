@@ -46,7 +46,7 @@ results) was corrected in PR #11. The findings IAM-9 carries to IAM-10, AUD-1 an
 The current Track A body is **AUD-1**. Its AUD-1.0 design gate was approved by the product owner on 2026-10-06 with
 conditions ([aud1-design-gate.md](../01-architecture/transitions/audit-hardening/aud1-design-gate.md)). **AUD-1.1 is
 implemented on branch `aud-1.1-audit-foundation` and in review; it is not merged**
-([record](../01-architecture/transitions/audit-hardening/aud1-1-foundation-record.md)). LST-1 implementation, NAV-2, SDK-8 and every later epic have not started. Contract:
+([record](../01-architecture/transitions/audit-hardening/aud1-1-foundation-record.md)). SDK-8.1 is merged ([record](../01-architecture/transitions/module-runtime/sdk8-1-record.md)). LST-1 implementation and NAV-2 have not started. Contract:
 [`rc1-program-gate.md`](../01-architecture/rc1-program-gate.md). IAM-8 and LFC-1 are complete and merged to `master`.
 Workspaces are a Direction with implementation deferred; that direction supersedes the earlier cross-context
 grouping item. Context-scoped IAM stays deferred. SEC-1 engineering is merged; its remaining
