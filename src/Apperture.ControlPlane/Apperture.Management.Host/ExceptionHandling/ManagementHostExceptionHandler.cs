@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.Services;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -68,6 +69,17 @@ internal sealed class ManagementHostExceptionHandler(ILogger<ManagementHostExcep
                 StatusCodes.Status403Forbidden,
                 "Forbidden",
                 Detail: null),
+            // The caller holds the permission but has to step up first, or cannot here. Same status and code as the routes that map
+            // it themselves, so the client can offer the step-up.
+            StrongAuthenticationException strong => new ExceptionMapping(
+                strong.Code == StrongAuthenticationErrorCodes.NotConfigured ? StatusCodes.Status409Conflict : StatusCodes.Status403Forbidden,
+                "Strong authentication required",
+                strong.Message,
+                new Dictionary<string, object?>
+                {
+                    ["code"] = strong.Code,
+                    ["message"] = strong.Message,
+                }),
             ArgumentException argument => new ExceptionMapping(
                 StatusCodes.Status400BadRequest,
                 "Bad Request",

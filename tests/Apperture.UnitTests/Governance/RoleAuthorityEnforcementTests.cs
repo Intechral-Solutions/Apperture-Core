@@ -353,6 +353,45 @@ public sealed class RoleAuthorityEnforcementTests
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>("the check before the unit allowed it, but it is never the decision");
         world.Assigned("colleague", "role-subset").Should().BeFalse();
+        var denied = world.Audit.Events.Should().ContainSingle("a request refused by the locked decision is recorded once, like any other").Subject.Event;
+        denied.Action.Should().Be("governance.authorization.denied");
+        denied.Fields.Should().Contain("permission", "role.assign@Role:instance").And.Contain("sensitivity", "critical").And.Contain("reason", "not_granted");
+    }
+
+    /// <summary>Every operation of the service, refused before its unit: the right permission, one row when it is not Standard, and no unit.</summary>
+    [Fact]
+    public async Task A_caller_with_no_permissions_is_refused_everywhere_with_one_row_for_each_request_that_is_not_a_read()
+    {
+        var world = NewWorld();
+        world.AddRole("role-subset", Read);
+        world.AddUser("nobody");
+        world.ActAs("nobody");
+        var user = new UserId("colleague");
+        var role = new RoleId("role-subset");
+        var service = world.Service;
+
+        (Func<Task> Act, string? Permission)[] requests =
+        [
+            (() => service.GetUserPageAsync(0, 10).AsTask(), "user.read"),
+            (() => service.GetRolesAsync().AsTask(), "user.read"),
+            (() => service.SetRolePermissionsAsync(role, []).AsTask(), "permission.assign@Role:instance"),
+            (() => service.CreateRoleAsync("New role").AsTask(), "role.manage@Role:instance"),
+            (() => service.DeleteRoleAsync(role).AsTask(), "role.manage@Role:instance"),
+            (() => service.AssignRoleAsync(user, role).AsTask(), "role.assign@Role:instance"),
+            (() => service.RemoveRoleAsync(user, role).AsTask(), "role.assign@Role:instance"),
+            (() => service.SetLocalCredentialDisabledAsync(user, disabled: true).AsTask(), "credential.manage@User:instance"),
+        ];
+
+        foreach (var (act, permission) in requests)
+        {
+            world.Audit.Clear();
+            await act.Should().ThrowAsync<UnauthorizedAccessException>();
+            if (permission == "user.read")
+                world.Audit.Events.Should().BeEmpty();
+            else
+                world.Audit.Events.Should().ContainSingle().Which.Event.Fields["permission"].Should().Be(permission);
+            world.Audit.Unit.Operations.Should().BeEmpty();
+        }
     }
 
     [Fact]

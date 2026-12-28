@@ -313,7 +313,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
         {
             await collect().ConfigureAwait(false);
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or StrongAuthenticationException)
         {
             if (items.Count > start)
                 items.RemoveRange(start, items.Count - start);

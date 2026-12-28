@@ -510,7 +510,7 @@ public sealed class UserProvisioningServiceTests
             }).Build();
             Service = new UserProvisioningService(
                 new StubPrincipal(),
-                new SelectiveAuth(allowUserManage, allowRoleAssign),
+                TestEnforcer.Over(new StubPrincipal(), new SelectiveAuth(allowUserManage, allowRoleAssign), Audit),
                 Users,
                 Roles,
                 new StubRegistrations(),

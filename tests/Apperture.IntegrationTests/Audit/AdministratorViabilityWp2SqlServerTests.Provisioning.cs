@@ -81,9 +81,10 @@ public sealed partial class AdministratorViabilityWp2SqlServerTests
         RoleAuthorityWorld world, AppertureDbContext db, string actor, IAdministratorViabilityCoordinator coordinator, IAuditedUnitOfWork? unit = null)
     {
         var principal = new Principal(actor);
+        var writer = world.NewWriter(principal);
         return new UserProvisioningService(
             principal,
-            new AllowEverything(),
+            new AuthorizationEnforcer(principal, new AllowEverything(), RoleAuthorityWorld.CatalogRegistry, writer),
             new SqlUserRepository(db, NullLogger<SqlUserRepository>.Instance),
             new SqlRoleRepository(db),
             new SqlEntraInstanceRegistrationRepository(db),
@@ -94,7 +95,7 @@ public sealed partial class AdministratorViabilityWp2SqlServerTests
             new NoMail(),
             new AccountSecurityLinkBuilder(new ConfigurationBuilder().Build()),
             unit ?? NewUnit(db, principal),
-            world.NewWriter(principal),
+            writer,
             descriptorRegistry: RoleAuthorityWorld.CatalogRegistry,
             viability: coordinator);
     }

@@ -1,3 +1,4 @@
+using Apperture.UnitTests.Governance;
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Connector;
 using Apperture.Core.Application.Integration;
@@ -90,7 +91,7 @@ public sealed class ResourceContextOwnershipTestHarness : IAsyncDisposable
         ConnectorRegistry = new PermissiveConnectorDefinitionRegistry();
         Connections = new ConnectionManagementService(
             new AlwaysActor(),
-            new AlwaysAllow(),
+            TestEnforcer.Over(new AlwaysActor(), new AlwaysAllow()),
             ConnectionRepository,
             ConnectorRegistry,
             new NoOpConnectionVerificationService(),
@@ -100,7 +101,8 @@ public sealed class ResourceContextOwnershipTestHarness : IAsyncDisposable
             ResourceContexts,
             Db,
             ownershipGate,
-            AuditUnit);
+            AuditUnit,
+            new Apperture.UnitTests.Audit.RecordingAuditEventWriter());
 
         Eligibility = new BindingEligibilityService(ConnectionRepository, ConnectorRegistry);
         Bindings = new BindingService(

@@ -1,3 +1,4 @@
+using Apperture.UnitTests.Governance;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Apperture.ControlPlane.Security;
@@ -117,7 +118,7 @@ public sealed class ConnectionWorkspaceArchitectureTests
         repository.Setup(r => r.GetByIdAsync(shared.Id, It.IsAny<CancellationToken>())).ReturnsAsync(shared);
         repository.Setup(r => r.GetByIdAsync(owned.Id, It.IsAny<CancellationToken>())).ReturnsAsync(owned);
         var sut = new ConnectionManagementService(
-            principal.Object, auth.Object, repository.Object, null!, null!, null!, null!, null!, null!, null!);
+            principal.Object, TestEnforcer.Over(principal.Object, auth.Object), repository.Object, null!, null!, null!, null!, null!, null!, null!);
 
         (await sut.GetConnectionAsync(shared.Id)).Should().BeSameAs(shared);
         (await sut.GetConnectionAsync(owned.Id)).Should().BeSameAs(owned);

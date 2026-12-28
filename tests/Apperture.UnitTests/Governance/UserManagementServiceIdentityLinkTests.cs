@@ -352,7 +352,7 @@ public sealed class UserManagementServiceIdentityLinkTests
         return new(
             new StubPrincipalContext(),
             new StubPrincipalToUserResolver(),
-            new AllowUserManageAuth(),
+            TestEnforcer.Over(new StubPrincipalContext(), new AllowUserManageAuth(), audit),
             repo,
             new StubRoleRepository(0),
             new InMemoryResourceDescriptorRegistry(),

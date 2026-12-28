@@ -27,17 +27,17 @@ public sealed class ActorAuthorityResolver
     public async ValueTask<ActorAuthority> ResolveAsync(IActor actor, CancellationToken cancellationToken = default)
     {
         if (actor is null)
-            return ActorAuthority.None;
+            return ActorAuthority.NotAuthenticated;
 
         // Machine, System, RemoteInstance: deny by default
         if (actor.Kind != ActorKind.Human)
-            return ActorAuthority.None;
+            return ActorAuthority.UnsupportedActorKind;
 
         // Every human session, break-glass included, must first resolve to its user through the identity link
         // it was issued through. A session whose link is gone authorizes nothing.
         var userId = await _principalToUserResolver.ResolveUserIdAsync(actor, cancellationToken);
         if (userId is null)
-            return ActorAuthority.None;
+            return ActorAuthority.UnresolvedPrincipal;
 
         // Break-glass: a resolved session established via break-glass login grants all permission checks
         if (actor is HumanActor { IsBreakGlassSession: true })

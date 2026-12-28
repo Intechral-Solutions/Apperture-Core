@@ -99,6 +99,19 @@ public sealed class AuthorizationSwitchConsumerTests
     }
 
     [Fact]
+    public async Task The_capability_query_of_an_operator_who_may_do_nothing_records_no_denial()
+    {
+        var seam = new AuthorizationSeam();
+        var service = new OperatorCapabilitiesQueryService(
+            seam, seam.Evaluation, new AllowAllSchedules(), new AllowAllRecovery(), NullLogger<OperatorCapabilitiesQueryService>.Instance);
+
+        var capabilities = await service.GetCapabilitiesAsync(CancellationToken.None);
+
+        capabilities.CanSearchDirectory.Should().BeFalse();
+        seam.Events.Written.Should().BeEmpty("a page load asks about every capability, and asking is not an attempt");
+    }
+
+    [Fact]
     public async Task The_capability_query_never_asks_for_user_read_on_Role()
     {
         var evaluation = new OnlyTheseEvaluation();
@@ -151,7 +164,7 @@ public sealed class AuthorizationSwitchConsumerTests
     private static OperationalTeamManagementService Teams(OnlyTheseEvaluation evaluation)
     {
         var options = new DbContextOptionsBuilder<AppertureDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString("N")).Options;
-        return new OperationalTeamManagementService(new AppertureDbContext(options), new SignedInPrincipal(), evaluation, TimeProvider.System);
+        return new OperationalTeamManagementService(new AppertureDbContext(options), TestEnforcer.Over(new SignedInPrincipal(), evaluation), TimeProvider.System);
     }
 
     [Fact]

@@ -221,7 +221,7 @@ public sealed class UserManagementServiceRenameUsernameTests
             Service = new UserManagementService(
                 new StubPrincipal(),
                 new StubResolver(),
-                new UserManageOnlyAuth(allowUserManage),
+                TestEnforcer.Over(new StubPrincipal(), new UserManageOnlyAuth(allowUserManage)),
                 Users,
                 Roles,
                 new InMemoryResourceDescriptorRegistry(),

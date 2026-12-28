@@ -1,8 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Governance;
 using Apperture.IntegrationTests.Audit;
+using Apperture.Shared.Kernel;
 using FluentAssertions;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Abstractions;
 using static Apperture.IntegrationTests.Audit.RoleAuthorityWorld;
@@ -23,6 +28,8 @@ public sealed class RoleAuthorityHostHttpTests : IClassFixture<RoleAuthorityHost
     private const string Assigned = "governance.role.assignment.created";
     private const string Removed = "governance.role.assignment.removed";
     private const string BlockedLastAdmin = "auth_admin.blocked.last_platform_admin_removal";
+
+    private static readonly PermissionDescriptor TeamManage = Grant("operational_team.manage", "OperationalTeam");
 
     private readonly Hosts _hosts;
     private readonly ITestOutputHelper _output;
@@ -267,7 +274,7 @@ public sealed class RoleAuthorityHostHttpTests : IClassFixture<RoleAuthorityHost
 
     [Theory]
     [MemberData(nameof(BothModes))]
-    public async Task An_actor_without_the_permission_is_403_with_no_row_as_before(bool rcsi)
+    public async Task An_actor_without_the_permission_is_403_with_one_denial_row_and_page_loads_leave_none(bool rcsi)
     {
         var (world, host) = For(rcsi);
         var nobody = await world.NewPersonAsync("nobody");
@@ -275,10 +282,61 @@ public sealed class RoleAuthorityHostHttpTests : IClassFixture<RoleAuthorityHost
         var subset = await world.NewRoleAsync("subset", P);
 
         using var client = As(host, nobody);
+        (await client.GetAsync("api/control/capabilities")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("api/roles")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await world.DenialRowsAsync(nobody.Id)).Should().BeEmpty("a page load asks what it may show, and reading roles is a Standard permission");
+
         var response = await client.PostAsJsonAsync($"api/users/{user.Id}/roles", new { roleId = subset });
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await world.AuditRowsAsync(AssignmentRejected, user.Id)).Should().Be(0);
+        var denied = (await world.DenialRowsAsync(nobody.Id)).Should().ContainSingle().Subject;
+        using var details = JsonDocument.Parse(denied["Details"]!.ToString()!);
+        details.RootElement.GetProperty("permission").GetString().Should().Be("role.assign@Role:instance");
+        details.RootElement.GetProperty("sensitivity").GetString().Should().Be("critical");
+        details.RootElement.GetProperty("reason").GetString().Should().Be("not_granted");
+    }
+
+    // ---- IAM-10.3: a permission declared to need step-up, on a host that otherwise is the production one ----
+
+    [Theory]
+    [MemberData(nameof(BothModes))]
+    public async Task A_flagged_permission_is_refused_without_step_up_even_to_an_administrator_with_a_code_the_client_can_act_on(bool rcsi)
+    {
+        var (world, host) = For(rcsi);
+        var manager = await world.NewPersonAsync("teams", await world.NewRoleAsync("teams", TeamManage, RoleAssign));
+        var administrator = await world.NewPersonAsync("admin", AdminRoleId);
+        using var flagged = host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IPlatformPermissionSeeder>(new FlaggingSeeder("operational_team.manage"))));
+
+        foreach (var person in new[] { manager, administrator })
+        {
+            using var unflaggedClient = As(host, person);
+            (await unflaggedClient.GetAsync("api/operational-teams")).StatusCode.Should().Be(HttpStatusCode.OK, "nothing is flagged in the platform's own catalog");
+
+            using var client = flagged.CreateClient();
+            client.DefaultRequestHeaders.Add(ManagementTestAuthHandler.HeaderName, person.Username);
+            var response = await client.GetAsync("api/operational-teams");
+
+            response.StatusCode.Should().Be(HttpStatusCode.Conflict, "this host has no way to step up");
+            (await BodyAsync(response)).GetProperty("code").GetString().Should().Be("auth.strong_authentication.not_configured");
+            var denied = (await world.DenialRowsAsync(person.Id)).Should().ContainSingle().Subject;
+            using var details = JsonDocument.Parse(denied["Details"]!.ToString()!);
+            details.RootElement.GetProperty("permission").GetString().Should().Be("operational_team.manage@OperationalTeam:instance");
+            details.RootElement.GetProperty("reason").GetString().Should().Be("step_up_not_configured");
+        }
+    }
+
+    /// <summary>The platform's catalog with one permission declared to need step-up.</summary>
+    private sealed class FlaggingSeeder(string action) : IPlatformPermissionSeeder
+    {
+        public void Seed(IResourceDescriptorRegistry registry)
+        {
+            foreach (var (descriptor, family) in CatalogRegistry.GetResourceDescriptorsWithFamily())
+                registry.RegisterResource(descriptor, family);
+            foreach (var definition in CatalogRegistry.GetPermissionDefinitions())
+                registry.RegisterPermission(definition.Identity.Action == action ? definition with { RequiresStepUp = true } : definition);
+        }
     }
 
     [Theory]

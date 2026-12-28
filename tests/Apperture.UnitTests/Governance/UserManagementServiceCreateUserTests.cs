@@ -302,7 +302,7 @@ public sealed class UserManagementServiceCreateUserTests
             Service = new UserManagementService(
                 new StubPrincipal(),
                 new StubResolver(),
-                new SelectiveAuth(allowUserManage, allowRoleAssign),
+                TestEnforcer.Over(new StubPrincipal(), new SelectiveAuth(allowUserManage, allowRoleAssign), Audit),
                 Users,
                 Roles,
                 new InMemoryResourceDescriptorRegistry(),

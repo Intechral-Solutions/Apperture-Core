@@ -418,7 +418,7 @@ public sealed class UserManagementServiceRoleLifecycleTests
             var service = new UserManagementService(
                 new StubPrincipal(),
                 new StubResolver(),
-                new ConfigurableAuth(allowRoleManage, allowPermissionAssign, allowUserRead),
+                TestEnforcer.Over(new StubPrincipal(), new ConfigurableAuth(allowRoleManage, allowPermissionAssign, allowUserRead), audit),
                 users,
                 roles,
                 registry,

@@ -31,7 +31,7 @@ internal static class ConnectionSqlHarness
         AppertureDbContext db, IPrincipalContext principal, IAuditedUnitOfWork unit, IConnectionVerificationService? verification = null) =>
         new(
             principal,
-            new AllowAll(),
+            AllowingEnforcer(principal),
             new SqlConnectionRepository(db),
             new SingleDefinitionRegistry(),
             verification ?? new NoVerification(),

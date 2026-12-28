@@ -1,3 +1,4 @@
+using Apperture.Core.Application;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
 using Apperture.Persistence.SqlServer;
@@ -8,26 +9,33 @@ namespace Apperture.ControlPlane.Security;
 
 public sealed class OperationalTeamManagementService : IOperationalTeamManagementService
 {
+    /// <summary>
+    /// Team management has its own permission. <c>schedule.manage</c> no longer reaches it, and there is no period in which either
+    /// is accepted: the startup step grants the new permission to every role that held the old one.
+    /// </summary>
+    private static readonly AuthorizationRequirement ManageTeams = new(
+        new PermissionDescriptor(
+            ActionConstants.OperationalTeamManage,
+            new ResourceDescriptor(ResourceTypeConstants.OperationalTeam, ScopeKeyConstants.Instance)),
+        "Not authorized to manage operational teams.");
+
     private readonly AppertureDbContext _db;
-    private readonly IPrincipalContext _principalContext;
-    private readonly IAuthorizationEvaluationService _authorizationEvaluation;
+    private readonly IAuthorizationEnforcer _enforcer;
     private readonly TimeProvider _time;
 
     public OperationalTeamManagementService(
         AppertureDbContext db,
-        IPrincipalContext principalContext,
-        IAuthorizationEvaluationService authorizationEvaluation,
+        IAuthorizationEnforcer enforcer,
         TimeProvider time)
     {
         _db = db;
-        _principalContext = principalContext;
-        _authorizationEvaluation = authorizationEvaluation;
+        _enforcer = enforcer;
         _time = time;
     }
 
     public async ValueTask<IReadOnlyList<OperationalTeamListItem>> ListAsync(bool includeDisabled, CancellationToken cancellationToken = default)
     {
-        await RequireTeamManageAsync(cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(ManageTeams, cancellationToken).ConfigureAwait(false);
         var q = _db.OperationalTeams.AsNoTracking();
         if (!includeDisabled)
             q = q.Where(x => x.IsEnabled);
@@ -37,7 +45,7 @@ public sealed class OperationalTeamManagementService : IOperationalTeamManagemen
 
     public async ValueTask<OperationalTeamDetail?> GetAsync(string id, CancellationToken cancellationToken = default)
     {
-        await RequireTeamManageAsync(cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(ManageTeams, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(id))
             return null;
         var team = await _db.OperationalTeams.AsNoTracking()
@@ -57,7 +65,7 @@ public sealed class OperationalTeamManagementService : IOperationalTeamManagemen
 
     public async ValueTask<OperationalTeamDetail> CreateAsync(OperationalTeamCreateCommand command, CancellationToken cancellationToken = default)
     {
-        await RequireTeamManageAsync(cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(ManageTeams, cancellationToken).ConfigureAwait(false);
         var name = command.Name.Trim();
         if (name.Length == 0)
             throw new InvalidOperationException("Team name is required.");
@@ -78,7 +86,7 @@ public sealed class OperationalTeamManagementService : IOperationalTeamManagemen
 
     public async ValueTask<OperationalTeamDetail?> UpdateAsync(string id, OperationalTeamUpdateCommand command, CancellationToken cancellationToken = default)
     {
-        await RequireTeamManageAsync(cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(ManageTeams, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(id))
             return null;
         var row = await _db.OperationalTeams.FirstOrDefaultAsync(x => x.Id == id.Trim(), cancellationToken).ConfigureAwait(false);
@@ -98,7 +106,7 @@ public sealed class OperationalTeamManagementService : IOperationalTeamManagemen
 
     public async ValueTask<OperationalTeamDetail?> ReplaceMembersAsync(string id, IReadOnlyList<OperationalTeamMemberUpsertItem> members, CancellationToken cancellationToken = default)
     {
-        await RequireTeamManageAsync(cancellationToken).ConfigureAwait(false);
+        await _enforcer.RequireAsync(ManageTeams, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(id))
             return null;
         var teamId = id.Trim();
@@ -166,27 +174,6 @@ public sealed class OperationalTeamManagementService : IOperationalTeamManagemen
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         return ToDetail(team, refreshed);
-    }
-
-    /// <summary>
-    /// Team management has its own permission. <c>schedule.manage</c> no longer reaches it, and there is no period in which either
-    /// is accepted: the startup step grants the new permission to every role that held the old one.
-    /// </summary>
-    private async ValueTask RequireTeamManageAsync(CancellationToken cancellationToken)
-    {
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken).ConfigureAwait(false);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-        var allowed = await _authorizationEvaluation.EvaluateAsync(
-            new AuthorizationEvaluationContext(
-                actor,
-                new PermissionDescriptor(
-                    ActionConstants.OperationalTeamManage,
-                    new ResourceDescriptor(ResourceTypeConstants.OperationalTeam, ScopeKeyConstants.Instance)),
-                null),
-            cancellationToken).ConfigureAwait(false);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized to manage operational teams.");
     }
 
     private static OperationalTeamDetail ToDetail(OperationalTeamEntity team, IReadOnlyList<OperationalTeamMemberEntity> members) =>

@@ -843,7 +843,7 @@ public sealed class ResourceOwnershipMoveConcurrencySqlServerTests
 
             var connections = new ConnectionManagementService(
                 principal,
-                authzAllow,
+                new AuthorizationEnforcer(principal, new AlwaysAllowAuthorizationService(), new InMemoryResourceDescriptorRegistry(), new NoEvents()),
                 connectionRepository,
                 connectorRegistry,
                 new NoOpConnectionVerificationService(),
@@ -851,7 +851,8 @@ public sealed class ResourceOwnershipMoveConcurrencySqlServerTests
                 resourceContexts,
                 db,
                 gate,
-                new TransactionOnlyUnit(db));
+                new TransactionOnlyUnit(db),
+                new NoEvents());
 
             var bindings = new BindingService(
                 principal,
@@ -934,6 +935,23 @@ public sealed class ResourceOwnershipMoveConcurrencySqlServerTests
 
         public ValueTask<AuditRecord?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("Not exercised by these tests.");
+    }
+
+    private sealed class AlwaysAllowAuthorizationService : IAuthorizationService
+    {
+        public ValueTask<bool> EvaluateAsync(
+            IActor actor, PermissionDescriptor permission, ResourceDescriptor? resource, IGovernedResourceIdentity? resourceIdentity = null, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(true);
+    }
+
+    /// <summary>Nothing in these races is refused, so nothing may be written.</summary>
+    private sealed class NoEvents : IAuditEventWriter
+    {
+        public Task WriteAsync(Apperture.Core.Application.Audit.AuditEvent auditEvent, AuditActor actor, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException($"Unexpected audit row {auditEvent.Action}.");
+
+        public Task<bool> TryWriteAsync(Apperture.Core.Application.Audit.AuditEvent auditEvent, AuditActor actor, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException($"Unexpected audit row {auditEvent.Action}.");
     }
 
     /// <summary>

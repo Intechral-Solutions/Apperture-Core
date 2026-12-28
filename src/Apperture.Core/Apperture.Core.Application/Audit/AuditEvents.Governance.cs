@@ -106,6 +106,40 @@ public static partial class AuditEvents
             ("missingCount", missing is { Count: > 0 } ? missing.Count : null),
             ("missingPermissions", MissingIdentities(missing)));
 
+    /// <summary>
+    /// A request was refused because the caller does not have a permission it needs, or has not stepped up for it. Written only
+    /// by the enforcer, once for each refused request, and only for Elevated and Critical permissions.
+    /// </summary>
+    /// <param name="permission">The catalog's identity of the permission.</param>
+    /// <param name="sensitivity">Its declared sensitivity, or null when the catalog does not define it.</param>
+    /// <param name="reason">Why the check did not pass.</param>
+    public static AuditEvent AuthorizationDenied(
+        Apperture.Shared.Kernel.PermissionDescriptor permission,
+        Apperture.Core.Domain.Governance.PermissionSensitivity? sensitivity,
+        Apperture.Core.Domain.Governance.AuthorizationReason reason)
+    {
+        // A refusal must stay a refusal whatever the permission is called, so an identity over the bound is cut, not rejected.
+        var identity = PermissionSetChange.Identity(permission);
+        return Event(
+            AuditActionNames.AuthorizationDenied,
+            null,
+            AuditOutcomeCodes.Denied,
+            ("permission", identity.Length <= AuditDetailSchema.MaxIdLength ? identity : identity[..AuditDetailSchema.MaxIdLength]),
+            ("sensitivity", sensitivity is { } declared ? AuditSensitivities.Of(declared) : null),
+            ("reason", DenialReasonOf(reason)));
+    }
+
+    private static string DenialReasonOf(Apperture.Core.Domain.Governance.AuthorizationReason reason) => reason switch
+    {
+        Apperture.Core.Domain.Governance.AuthorizationReason.NotAuthenticated => "not_authenticated",
+        Apperture.Core.Domain.Governance.AuthorizationReason.UnresolvedPrincipal => "unresolved_principal",
+        Apperture.Core.Domain.Governance.AuthorizationReason.UnsupportedActorKind => "unsupported_actor_kind",
+        Apperture.Core.Domain.Governance.AuthorizationReason.NotGranted => "not_granted",
+        Apperture.Core.Domain.Governance.AuthorizationReason.StepUpRequired => "step_up_required",
+        Apperture.Core.Domain.Governance.AuthorizationReason.StepUpNotConfigured => "step_up_not_configured",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "A denial needs a reason that denies."),
+    };
+
     private static IReadOnlyList<string>? MissingIdentities(IReadOnlyList<Apperture.Shared.Kernel.PermissionDescriptor>? missing) =>
         missing is not { Count: > 0 }
             ? null

@@ -157,7 +157,7 @@ public sealed class RoleAuthorityRulesTests
     [Fact]
     public void No_authority_holds_nothing_and_is_refused_even_for_an_empty_role_of_the_administrator()
     {
-        var authority = ActorAuthority.None;
+        var authority = ActorAuthority.UnresolvedPrincipal;
 
         RoleAuthorityRules.NotHeld(authority, [Read]).Should().Equal(Read);
         RoleAuthorityRules.CheckEntitlement(authority, RoleOf(BootstrapConstants.PlatformAdminRoleId), removal: false)!
@@ -170,13 +170,13 @@ public sealed class RoleAuthorityRulesTests
         var snapshot = new AuthoritySnapshot([RoleOf("a", Read)], TargetRole: null, TargetAssignmentExists: false);
         var user = new UserId("user-1");
 
-        RoleAuthorityRules.AuthorityOf(null, user, snapshot, Scope).Should().BeSameAs(ActorAuthority.None);
-        RoleAuthorityRules.AuthorityOf(new OtherActor(ActorKind.Machine), user, snapshot, Scope).Should().BeSameAs(ActorAuthority.None);
-        RoleAuthorityRules.AuthorityOf(new HumanActor(new ActorId("user-1")), null, snapshot, Scope).Should().BeSameAs(ActorAuthority.None);
+        RoleAuthorityRules.AuthorityOf(null, user, snapshot, Scope).Should().BeSameAs(ActorAuthority.NotAuthenticated);
+        RoleAuthorityRules.AuthorityOf(new OtherActor(ActorKind.Machine), user, snapshot, Scope).Should().BeSameAs(ActorAuthority.UnsupportedActorKind);
+        RoleAuthorityRules.AuthorityOf(new HumanActor(new ActorId("user-1")), null, snapshot, Scope).Should().BeSameAs(ActorAuthority.UnresolvedPrincipal);
         RoleAuthorityRules.AuthorityOf(new HumanActor(new ActorId("user-1"), isBreakGlassSession: true), user, snapshot, Scope)
             .Should().BeSameAs(ActorAuthority.Unrestricted);
         RoleAuthorityRules.AuthorityOf(new HumanActor(new ActorId("user-1"), isBreakGlassSession: true), null, snapshot, Scope)
-            .Should().BeSameAs(ActorAuthority.None, "a marker session whose user does not resolve authorizes nothing");
+            .Should().BeSameAs(ActorAuthority.UnresolvedPrincipal, "a marker session whose user does not resolve authorizes nothing");
 
         var normal = RoleAuthorityRules.AuthorityOf(new HumanActor(new ActorId("user-1")), user, snapshot, Scope);
         normal.Holds(Read).Should().BeTrue();

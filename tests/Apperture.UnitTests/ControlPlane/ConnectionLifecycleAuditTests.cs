@@ -1,3 +1,4 @@
+using Apperture.UnitTests.Governance;
 using System.Text.Json;
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Audit;
@@ -35,6 +36,7 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
     private static readonly ConnectorDefinitionId Sql = new("Apperture.Platform.Sql");
     private static readonly string SecretRefGuid = Guid.NewGuid().ToString("D");
 
+    private readonly RecordingAuditEventWriter _events = new();
     private readonly FailingSaveInterceptor _failSaves = new();
     private readonly AppertureDbContext _db;
     private readonly RecordingAuditedUnitOfWork _unit = new();
@@ -96,7 +98,7 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
     private ConnectionManagementService NewService(IAuditedUnitOfWork? unit) =>
         new(
             _principal.Object,
-            _auth.Object,
+            TestEnforcer.Over(_principal.Object, _auth.Object, _events),
             _repository,
             _registry.Object,
             _verification.Object,
@@ -104,7 +106,8 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
             new ResourceContextService(new SqlResourceContextRepository(_db), TimeProvider.System),
             _db,
             new SqlResourceOwnershipMutationGate(_db),
-            unit);
+            unit,
+            _events);
 
     public ValueTask DisposeAsync() => _db.DisposeAsync();
 
@@ -427,6 +430,61 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
         await _sut.RetireConnectionAsync(created.Id);
 
         _unit.Staged.Should().HaveCount(2).And.OnlyContain(e => e.Related.ResourceContextId == ResourceContextIds.SharedValue);
+    }
+
+    /// <summary>The first check passes and the one against the locked row does not: the connection moved, or a grant was removed, in between.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_change_refused_against_the_locked_row_changes_nothing_and_is_recorded_once(bool update)
+    {
+        var created = await CreateAsync();
+        _unit.Operations.Clear();
+        _auth.SetupSequence(a => a.EvaluateAsync(It.IsAny<AuthorizationEvaluationContext>(), It.IsAny<CancellationToken>())).ReturnsAsync(true).ReturnsAsync(false);
+
+        await FluentActions.Awaiting(() => update
+                ? _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest("Renamed", null, null)).AsTask()
+                : _sut.RetireConnectionAsync(created.Id).AsTask())
+            .Should().ThrowAsync<UnauthorizedAccessException>();
+
+        _unit.Operations.Should().ContainSingle().Which.Completed.Should().BeFalse();
+        _unit.Operations[0].Staged.Should().BeEmpty();
+        var stored = await _repository.GetByIdAsync(created.Id);
+        (stored!.Name, stored.State).Should().Be((created.Name, ConnectionState.Active));
+        var denied = _events.Written.Should().ContainSingle().Subject.Event;
+        denied.Action.Should().Be("governance.authorization.denied");
+        denied.Fields["permission"].Should().Be(update ? "connection.update@Connection:instance" : "connection.delete@Connection:instance");
+    }
+
+    [Fact]
+    public async Task Refused_connection_requests_are_recorded_once_each_and_a_refused_read_is_not()
+    {
+        var created = await CreateAsync();
+        _auth.Setup(a => a.EvaluateAsync(It.IsAny<AuthorizationEvaluationContext>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        await FluentActions.Awaiting(() => _sut.GetConnectionAsync(created.Id).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        await FluentActions.Awaiting(() => _sut.ListConnectionsAsync().AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        await FluentActions.Awaiting(() => _sut.VerifyConnectionAsync(created.Id).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        _events.Written.Should().BeEmpty("connection.read is Standard, and it is what each of these was refused for");
+
+        await FluentActions.Awaiting(() => _sut.RetireConnectionAsync(created.Id).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        await FluentActions.Awaiting(() => _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest("x", null, null)).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        await FluentActions.Awaiting(() => CreateAsync().AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        _events.Written.Select(w => (string)w.Event.Fields["permission"]!).Should().Equal(
+            "connection.delete@Connection:instance", "connection.update@Connection:instance", "connection.create@Connection:instance");
+    }
+
+    [Fact]
+    public async Task A_caller_no_one_authenticated_is_refused_before_the_connection_is_looked_up()
+    {
+        _principal.Setup(p => p.GetCurrentActorAsync(It.IsAny<CancellationToken>())).ReturnsAsync((IActor?)null);
+        var missing = new ConnectionId("does-not-exist");
+
+        await FluentActions.Awaiting(() => _sut.GetConnectionAsync(missing).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        await FluentActions.Awaiting(() => _sut.UpdateConnectionAsync(missing, new UpdateConnectionRequest("x", null, null)).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        await FluentActions.Awaiting(() => _sut.RetireConnectionAsync(missing).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        await FluentActions.Awaiting(() => _sut.VerifyConnectionAsync(missing).AsTask()).Should().ThrowAsync<UnauthorizedAccessException>();
+        _events.Written.Should().HaveCount(2).And.OnlyContain(w => w.Actor == AuditActor.Anonymous && (string)w.Event.Fields["reason"]! == "not_authenticated");
     }
 
     [Fact]

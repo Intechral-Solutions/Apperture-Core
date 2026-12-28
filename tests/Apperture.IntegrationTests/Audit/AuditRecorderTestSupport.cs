@@ -82,6 +82,22 @@ internal static class AuditRecorderTestSupport
         VerificationLockWait = TimeSpan.FromMilliseconds(750),
     };
 
+    /// <summary>
+    /// The production enforcer over an authorization that allows everything, for the suites about recording a change. It refuses
+    /// nothing here, so a row written through it fails the test.
+    /// </summary>
+    public static IAuthorizationEnforcer AllowingEnforcer(IPrincipalContext principal) =>
+        new AuthorizationEnforcer(principal, new AllowAll(), RoleAuthorityWorld.CatalogRegistry, new NoDenialRows());
+
+    private sealed class NoDenialRows : IAuditEventWriter
+    {
+        public Task WriteAsync(Apperture.Core.Application.Audit.AuditEvent auditEvent, AuditActor actor, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException($"Unexpected audit row {auditEvent.Action}.");
+
+        public Task<bool> TryWriteAsync(Apperture.Core.Application.Audit.AuditEvent auditEvent, AuditActor actor, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException($"Unexpected audit row {auditEvent.Action}.");
+    }
+
     /// <summary>The production user administration service on a SQL context, with the given unit of work.</summary>
     public static UserManagementService RenameService(
         AppertureDbContext db,
@@ -95,7 +111,7 @@ internal static class AuditRecorderTestSupport
         new(
             principal,
             new NoResolver(),
-            new AllowAll(),
+            AllowingEnforcer(principal),
             new SqlUserRepository(db, NullLogger<SqlUserRepository>.Instance),
             new SqlRoleRepository(db),
             registry ?? new InMemoryResourceDescriptorRegistry(),

@@ -76,11 +76,7 @@ internal static class ProductionAuthorizationCheckCorpus
         new(Security + "OperatorCapabilitiesQueryService.cs", RoleManage, Role),
         new(Security + "UserManagementService.cs", UserRead, User),
         new(Security + "UserManagementService.cs", UserManage, User),
-        new(Security + "UserManagementService.cs", RoleAssign, Role),
         new(Security + "UserManagementService.cs", CredentialManage, User),
-        new(Security + "UserManagementService.cs", RoleManage, Role),
-        new(Security + "UserManagementService.cs", PermissionAssign, Role),
-        new(Security + "UserProvisioningService.cs", RoleAssign, Role),
         new(Security + "UserProvisioningService.cs", UserManage, User),
         // Asked of the held set directly, inside the audited unit, from the locked rows (the check before the unit is advisory).
         new(Security + "RoleAuthorityRules.cs", RoleManage, Role),

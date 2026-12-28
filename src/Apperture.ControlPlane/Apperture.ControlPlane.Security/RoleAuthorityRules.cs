@@ -29,8 +29,12 @@ internal static class RoleAuthorityRules
     public static ActorAuthority AuthorityOf(
         IActor? actor, UserId? resolvedUserId, AuthoritySnapshot snapshot, IScopeContainmentEvaluator scope)
     {
-        if (actor is not { Kind: ActorKind.Human } || resolvedUserId is null)
-            return ActorAuthority.None;
+        if (actor is null)
+            return ActorAuthority.NotAuthenticated;
+        if (actor.Kind != ActorKind.Human)
+            return ActorAuthority.UnsupportedActorKind;
+        if (resolvedUserId is null)
+            return ActorAuthority.UnresolvedPrincipal;
         if (actor is HumanActor { IsBreakGlassSession: true })
             return ActorAuthority.Unrestricted;
         return ActorAuthority.FromSet(EffectivePermissionSet.FromRoles(snapshot.ActorRoles, scope));

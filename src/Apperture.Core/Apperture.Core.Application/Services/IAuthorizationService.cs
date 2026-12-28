@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Governance;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.Core.Application.Services;
@@ -29,4 +30,22 @@ public interface IAuthorizationService
         ResourceDescriptor? resource,
         IGovernedResourceIdentity? resourceIdentity = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same check as <see cref="EvaluateAsync"/>, answered with its reason. <see cref="EvaluateAsync"/> is true exactly when this
+    /// decision is <see cref="AuthorizationOutcome.Allowed"/>. Neither records anything.
+    /// </summary>
+    /// <remarks>
+    /// The default gives an implementation that only answers yes or no a decision with the same meaning. The platform's own
+    /// service overrides it.
+    /// </remarks>
+    async ValueTask<AuthorizationDecision> DecideAsync(
+        IActor actor,
+        PermissionDescriptor permission,
+        ResourceDescriptor? resource,
+        IGovernedResourceIdentity? resourceIdentity = null,
+        CancellationToken cancellationToken = default) =>
+        await EvaluateAsync(actor, permission, resource, resourceIdentity, cancellationToken).ConfigureAwait(false)
+            ? AuthorizationDecision.Allow(permission)
+            : AuthorizationDecision.Deny(permission, AuthorizationReason.NotGranted);
 }
