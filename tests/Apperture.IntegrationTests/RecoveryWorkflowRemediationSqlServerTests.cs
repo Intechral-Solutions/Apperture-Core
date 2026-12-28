@@ -37,6 +37,7 @@ public sealed class RecoveryWorkflowRemediationSqlServerTests
     public async Task BlockedWorkflow_BecomesRetryableAfterModuleEnabled_DispatchesThroughTrustedPath()
     {
         var connectionString = SqlServerTestConfiguration.RequireConnectionString();
+        SqlServerTestConfiguration.EnsureTestDatabaseExists(connectionString);
 
         // A person asks for the retry, so the recorder needs their user.
         var principal = new MutablePrincipal();
