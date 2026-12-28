@@ -87,6 +87,12 @@
       "reason": "Entra options read from the database at runtime"
     },
     {
+      "id": "rt-step-handlers", "kind": "mapped",
+      "paths": ["**/DefaultWorkflowExecutor.cs", "**/StepHandler*.cs", "**/WorkflowStartRequestProcessor.cs", "**/OperationStartRequestProcessor.cs", "**/WorkerHostStepHandlerRegistration.cs", "**/WorkerHostStartupValidation.cs", "**/ModuleScopedStepHandlerRegistry.cs"],
+      "tests": ["MissingStepHandlerTests", "WorkerHostStepHandlerStartupTests", "MissingStepHandlerSqlServerTests", "StartRequestWorkerTests", "OperationStartRequestProcessorTests"],
+      "reason": "how a step finds its handler, what a run records when it has none, and the worker's refusal to start without it"
+    },
+    {
       "id": "sql-honesty-script", "kind": "mapped",
       "paths": ["scripts/dev/Test-SqlExecutionHonesty.ps1", "tests/Apperture.IntegrationTests/SqlExecutionHonesty/**"],
       "tests": ["SqlExecutionHonestyScriptTests", "AllowListFingerprintTests", "SqlHonestyCiGuardTests", "SqlSoftSkipGuardTests"],

@@ -1,5 +1,6 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Domain.Operations;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
 using Apperture.RuntimePlane.Abstractions;
@@ -74,10 +75,36 @@ internal static class WorkerHostStartupValidation
 
     public static void ValidateHandlerOwnership(IStepHandlerRegistry registry, IReadOnlyList<IModule> modules)
     {
-        // Currently enforced at registration time by ModuleScopedStepHandlerRegistry (no collisions, no cross-module).
-        // This hook exists to keep the guardrails centralized if/when we extend validation.
-        _ = registry;
-        _ = modules;
+        // Collisions and cross-module registrations are refused at registration time by ModuleScopedStepHandlerRegistry.
+        // Here: every step a module declares must have a handler, looked up exactly as the executor looks it up.
+        var missing = new List<string>();
+        foreach (var m in modules)
+        {
+            var moduleId = m.GetManifest().Id;
+            foreach (var d in DrainDefinitions(m).GetAwaiter().GetResult())
+            {
+                foreach (var stepName in d.StepNames)
+                {
+                    if (registry.Get(d.ModuleId, stepName) is null)
+                        missing.Add($"module '{moduleId}', workflow '{d.Id.Value}', step '{stepName}'");
+                }
+            }
+
+            foreach (var o in DrainOperations(m).GetAwaiter().GetResult())
+            {
+                // An operation runs one step, named after the operation.
+                if (registry.Get(o.ModuleId ?? "", o.Name) is null)
+                    missing.Add($"module '{moduleId}', operation '{o.Id.Value}', step '{o.Name}'");
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The worker cannot start because these declared steps have no registered handler: "
+                + string.Join("; ", missing)
+                + ". Register each handler in the module's RegisterStepHandlers.");
+        }
     }
 
     private static async Task<IReadOnlyList<WorkflowDefinition>> DrainDefinitions(IModule module)
@@ -85,6 +112,17 @@ internal static class WorkerHostStartupValidation
         var list = new List<WorkflowDefinition>();
         await foreach (var d in module.GetDefinitionsAsync(CancellationToken.None).ConfigureAwait(false))
             list.Add(d);
+        return list;
+    }
+
+    private static async Task<IReadOnlyList<OperationDefinition>> DrainOperations(IModule module)
+    {
+        var list = new List<OperationDefinition>();
+        if (module is not IOperationDefinitionProvider provider)
+            return list;
+
+        await foreach (var o in provider.GetOperationsAsync(CancellationToken.None).ConfigureAwait(false))
+            list.Add(o);
         return list;
     }
 }
