@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | implementing: code complete, validation incomplete (§4) |
+| Status | in review: local validation done except the complete solution suite (§4) |
 | Scope source | [Design gate](iam10-design-gate.md): P-28, P-29, P-30(a), P-31; acceptance A10.3.1 to A10.3.4 |
 
 ## 1. Scope and acceptance criteria
@@ -40,19 +40,37 @@
 
 Linux container runner (`scripts/dev/container/runner.sh`), disposable SQL Server; port 14333 is never used. Local iterations are not evidence.
 
-| Run | Result |
+| Run (runner id, attempt) | Result |
 |---|---|
-| Unit, governance and audit filter (local iteration) | 2,545 passed, 0 failed, 0 skipped |
-| SQL and host, both isolation modes | not yet run to completion; one attempt was interrupted when the workstation ran out of memory and counts as not passed |
-| `verify --suite solution` at the exact commit | pending |
+| All unit tests (`iam103-unitall`, 1) | 6,469: 6,465 passed, 0 failed, 4 skipped (three need Windows DPAPI, one is an opt-in timing diagnostic) |
+| Architecture tests (`iam103-arch`, 1) | 38 passed |
+| SQL and host, role authority, viability, ownership moves, removals, Entra governance (`iam103-sql`, 4) | 1,627: 1,566 passed, 61 failed. Every failure was `ConnectionLifecycleSqlServerTests`, whose harness did not pass the new audit writer; no other class failed |
+| SQL and host, every connection and ownership class, after the harness fix (`iam103-sql`, 5) | 655 passed, 0 failed |
+| SQL and host, the other classes near the change, and the SQL honesty check (`iam103-rest`, 1) | 424 passed, 0 failed; honesty check passed |
+| Unit, governance and audit filter, after six more tests (`iam103-dev`, 10) | 2,551 passed, 0 failed |
+| `verify --suite solution` | not run: it needs about 2 h 45 min on this workstation |
+
+An earlier SQL attempt (`iam103-sql`, 3) was interrupted when the workstation ran out of memory and counts as not passed. The class filters cover the SQL classes near the change, not the whole integration project.
 
 ## 5. Mutation evidence
 
-Pending: 16 mutations, one or more for each property in §1, in a disposable clone.
+21 mutations, each one edit in a disposable clone on a tree whose unit tests were green, with the file restored from the commit; the unit tests caught all 21.
+
+| ID | Mutation |
+|---|---|
+| M01 to M04 | The seam ignores the flag; a marker session satisfies it; another actor satisfies it; "not configured" is reported as "required" |
+| M05 | Every denial has the same reason |
+| M06 to M08 | A Standard denial is recorded; no denial is recorded; the in-unit check writes a row of its own |
+| M09, M17 to M21 | A denial decided under the locks is thrown without its row: assignment, permission replacement, creation, creation with grants, removal, initial role |
+| M10 | The locked re-check of a connection is dropped |
+| M11 | The definition lookup compares scopes |
+| M12, M16 | A missing step-up becomes the generic refusal; the host drops its code |
+| M13 | The directory-search capability asks for another permission |
+| M14, M15 | A platform permission is flagged; a service asks the role evaluator directly |
 
 ## 6. Evidence and checksums
 
-Pending.
+Runner records with checksums on the workstation, under the run ids above (`~/.local/state/apperture-runner/runs`). They are local iterations, which the runner never marks as evidence.
 
 ## 7. Independent review
 
