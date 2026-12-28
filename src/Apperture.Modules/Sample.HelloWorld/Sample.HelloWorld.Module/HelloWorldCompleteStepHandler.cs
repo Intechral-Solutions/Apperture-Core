@@ -1,7 +1,7 @@
 using System.Data;
-using System.Text.Json;
 using Apperture.Core.Application.Execution;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Sample.HelloWorld;
 
@@ -21,13 +21,12 @@ public sealed class HelloWorldCompleteStepHandler : IStepHandler
             "helloworld.complete.started",
             "HelloWorld Complete step executing.");
 
-        if (ShouldEmitDemoCompleted(parameters))
+        var inputs = parameters.ReadInputs<GreetInputs>();
+        if (inputs.EmitDemoPlatformEvent)
         {
-            parameters.TryGetValue("name", out var nameObj);
-            var name = nameObj as string;
-            var message = string.IsNullOrWhiteSpace(name)
+            var message = string.IsNullOrWhiteSpace(inputs.Name)
                 ? "HelloWorld demo platform event completed."
-                : $"HelloWorld demo completed for {name}.";
+                : $"HelloWorld demo completed for {inputs.Name}.";
 
             var emitResult = await context.Signals.Events.EmitAsync(
                 context.Signals.Correlation,
@@ -72,7 +71,13 @@ public sealed class HelloWorldCompleteStepHandler : IStepHandler
             try
             {
                 context.Signals.Telemetry.RecordCounter("helloworld.complete", 1);
-                return OperatorExecutionResult.SuccessSummaryOnly(new { message = "HelloWorld workflow completed.", step = "Complete" });
+                return OperatorExecutionResult.SuccessSummaryOnly(new
+                {
+                    message = string.IsNullOrWhiteSpace(inputs.Name)
+                        ? "HelloWorld workflow completed."
+                        : $"HelloWorld workflow completed for {inputs.Name}.",
+                    step = "Complete"
+                });
             }
             finally
             {
@@ -80,21 +85,4 @@ public sealed class HelloWorldCompleteStepHandler : IStepHandler
             }
         }
     }
-
-    private static bool ShouldEmitDemoCompleted(IReadOnlyDictionary<string, object?> parameters)
-    {
-        if (!parameters.TryGetValue("emitDemoPlatformEvent", out var flag))
-            return true;
-
-        return !IsExplicitlyFalse(flag);
-    }
-
-    private static bool IsExplicitlyFalse(object? value) =>
-        value switch
-        {
-            false => true,
-            JsonElement je when je.ValueKind == JsonValueKind.False => true,
-            string s when string.Equals(s, "false", StringComparison.OrdinalIgnoreCase) => true,
-            _ => false,
-        };
 }

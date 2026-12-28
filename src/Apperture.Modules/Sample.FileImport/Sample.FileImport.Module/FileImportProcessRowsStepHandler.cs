@@ -1,5 +1,6 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.FileImport.Contracts;
 
 namespace Sample.FileImport;
@@ -20,6 +21,7 @@ public sealed class FileImportProcessRowsStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
+        var inputs = parameters.ReadInputs<ImportInputs>();
         var runId = context.Signals.Correlation.RunId ?? context.RunId
             ?? throw OperatorExecutionResult.FailSummaryOnly(
                 "ProcessRows requires a run id to locate the open import batch.");
@@ -48,10 +50,10 @@ public sealed class FileImportProcessRowsStepHandler : IStepHandler
                 + (parsed.StructureError ?? "invalid structure"));
         }
 
-        var maxRows = FileImportParameterReader.ResolveMaxRows(parameters);
-        var failOnFirst = FileImportParameterReader.ResolveFailOnFirstError(parameters);
-        var retryMode = FileImportParameterReader.GetBool(parameters, FileImportOperationItemRetryHandler.RetryModeParameter) == true;
-        var retryRowNumber = FileImportParameterReader.GetInt(parameters, FileImportOperationItemRetryHandler.RetryRowNumberParameter);
+        var maxRows = inputs.MaxRowsPerImport;
+        var failOnFirst = inputs.FailOnFirstError;
+        var retryMode = inputs.RetryMode;
+        var retryRowNumber = inputs.RetryRowNumber;
         var now = DateTimeOffset.UtcNow;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -73,12 +75,8 @@ public sealed class FileImportProcessRowsStepHandler : IStepHandler
             var outcome = FileImportRowProcessor.ValidateAndMap(batch.BatchId, target, seen, now);
             _store.AppendRowOutcome(outcome);
 
-            var parentOperationItemId = FileImportParameterReader.GetString(
-                parameters,
-                FileImportOperationItemRetryHandler.ParentOperationItemIdParameter);
-            var retryAttemptId = FileImportParameterReader.GetString(
-                parameters,
-                FileImportOperationItemRetryHandler.RetryAttemptIdParameter);
+            var parentOperationItemId = inputs.ParentOperationItemId;
+            var retryAttemptId = inputs.RetryAttemptId;
 
             try
             {

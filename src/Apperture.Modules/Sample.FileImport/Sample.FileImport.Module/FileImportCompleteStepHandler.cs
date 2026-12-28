@@ -1,6 +1,7 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.FileImport.Contracts;
 
 namespace Sample.FileImport;
@@ -20,6 +21,7 @@ public sealed class FileImportCompleteStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
+        var inputs = parameters.ReadInputs<ImportInputs>();
         var runId = context.Signals.Correlation.RunId ?? context.RunId
             ?? throw OperatorExecutionResult.FailSummaryOnly(
                 "Complete requires a run id to locate the import batch.");
@@ -41,9 +43,9 @@ public sealed class FileImportCompleteStepHandler : IStepHandler
         var aggregator = FileImportOperationItemization.AggregateOutcomes(outcomes);
         var totals = aggregator.ToTotals();
 
-        var strictMode = FileImportParameterReader.ResolveStrictMode(parameters);
-        var failOnFirst = FileImportParameterReader.ResolveFailOnFirstError(parameters);
-        var maxRows = FileImportParameterReader.ResolveMaxRows(parameters);
+        var strictMode = inputs.StrictMode;
+        var failOnFirst = inputs.FailOnFirstError;
+        var maxRows = inputs.MaxRowsPerImport;
         var status = FileImportRowProcessor.ResolveBatchStatus(
             totals.SucceededCount,
             totals.FailedCount,

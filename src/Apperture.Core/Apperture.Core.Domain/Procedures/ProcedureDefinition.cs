@@ -1,9 +1,10 @@
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Core.Domain.Procedures;
 
 /// <summary>
-/// Module-declared operator procedure (stable id, launch target, parameter schema).
+/// Module-declared operator procedure (stable id, launch target, launch inputs).
 /// </summary>
 public sealed record ProcedureDefinition(
     string Id,
@@ -13,5 +14,5 @@ public sealed record ProcedureDefinition(
     string? Category,
     ProcedureLaunchKind LaunchKind,
     string TargetDefinitionId,
-    string? ParameterSchema,
+    InputSpecification? Inputs,
     IReadOnlyList<PermissionDescriptor>? RequiredPermissions);

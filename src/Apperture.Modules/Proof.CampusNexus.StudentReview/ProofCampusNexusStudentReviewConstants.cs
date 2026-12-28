@@ -14,11 +14,3 @@ public static class ProofCampusNexusStudentReviewConstants
 
     public const string ProcedureSyncRecentStudents = "Proof.CampusNexus.StudentReview.procedures.syncRecentStudents";
 }
-
-/// <summary>Reserved workflow step parameter keys injected by the worker (not accepted from API for security — overwritten server-side).</summary>
-public static class ProofStudentReviewExecutionKeys
-{
-    public const string RunId = "__appertureRunId";
-
-    public const string WorkflowInstanceId = "__appertureWorkflowInstanceId";
-}

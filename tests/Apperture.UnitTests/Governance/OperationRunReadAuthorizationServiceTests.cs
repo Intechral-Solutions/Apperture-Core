@@ -25,7 +25,7 @@ public sealed class OperationRunReadAuthorizationServiceTests
             "DoWork",
             "Sample.HelloWorld",
             OperationCategory.Command,
-            ParameterSchema: null,
+            Inputs: null,
             RequiredPermissions: new[] { required }));
 
         var svc = new OperationRunReadAuthorizationService(principal, auth, operations, execEvaluator);
@@ -46,7 +46,7 @@ public sealed class OperationRunReadAuthorizationServiceTests
             "DoWork",
             "Sample.HelloWorld",
             OperationCategory.Command,
-            ParameterSchema: null,
+            Inputs: null,
             RequiredPermissions: Array.Empty<PermissionDescriptor>()));
 
         var svc = new OperationRunReadAuthorizationService(principal, auth, operations, execEvaluator);

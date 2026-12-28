@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Apperture.Core.Application;
 using Apperture.Core.Application.ControlFacade;
 using Apperture.Core.Application.Execution;
@@ -13,6 +12,7 @@ using Apperture.Persistence.SqlServer.Options;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,11 +27,6 @@ public sealed class OperationStartRequestProcessor
 {
     private const string SupportingFailureMessage = "Execution failed. See failure summary for operator-safe diagnostics.";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly AppertureDbContext _db;
     private readonly IWorkflowExecutor _executor;
     private readonly IOperationRegistryService _operationRegistry;
@@ -43,6 +38,7 @@ public sealed class OperationStartRequestProcessor
 
     private readonly IntegrationExecutionOptions? _integrationExecution;
     private readonly ExecutionLifecyclePlatformEventEmitter? _lifecycleEmitter;
+    private readonly IProcedureRegistryService? _procedures;
 
     public OperationStartRequestProcessor(
         AppertureDbContext db,
@@ -54,7 +50,8 @@ public sealed class OperationStartRequestProcessor
         IModuleRegistryService? moduleRegistry = null,
         IAuditService? audit = null,
         IOptions<IntegrationExecutionOptions>? integrationExecution = null,
-        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null)
+        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null,
+        IProcedureRegistryService? procedures = null)
     {
         _db = db;
         _executor = executor;
@@ -66,6 +63,7 @@ public sealed class OperationStartRequestProcessor
         _audit = audit;
         _integrationExecution = integrationExecution?.Value;
         _lifecycleEmitter = lifecycleEmitter;
+        _procedures = procedures;
     }
 
     public async Task<bool> TryClaimAsync(string runId, CancellationToken cancellationToken = default)
@@ -253,7 +251,8 @@ WHERE RunId = {runId} AND (
                 _db.OperationStepInstances.Add(activeStep);
                 await _db.SaveChangesAsync(cancellationToken);
 
-                var parameters = DeserializeParameters(request.ParametersJson);
+                var inputs = await LaunchInputs.ForOperationAsync(_procedures, definition, request.ProcedureId, cancellationToken);
+                var parameters = InputReading.ReadAcceptedRequest(request.ParametersJson, inputs);
 
                 // Reuse the existing workflow step executor pipeline to invoke exactly one module step handler.
                 var fakeWorkflowDefinition = new WorkflowDefinition(
@@ -477,6 +476,7 @@ WHERE RunId = {runId} AND (
             OperatorExecutionFailureException => "operator_execution_failure",
             DefinitionNotExecutableException => "definition_not_executable",
             StepHandlerNotFoundException => StepHandlerNotFoundException.FailureCode,
+            InputReadException => InputReadException.FailureCode,
             _ => "unhandled_exception",
         };
 
@@ -622,18 +622,6 @@ WHERE RunId = {runId} AND (
             operationDefinitionId,
             ExecutionDefinitionKind.Operation,
             $"Unknown operation definition id '{operationDefinitionId}'.");
-    }
-
-    private static IReadOnlyDictionary<string, object?>? DeserializeParameters(string? parametersJson)
-    {
-        if (string.IsNullOrWhiteSpace(parametersJson))
-            return null;
-
-        var raw = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(parametersJson, JsonOptions);
-        if (raw is null || raw.Count == 0)
-            return null;
-
-        return raw.ToDictionary(kvp => kvp.Key, kvp => (object?)kvp.Value);
     }
 
     private static string Truncate(string? s, int maxLen)

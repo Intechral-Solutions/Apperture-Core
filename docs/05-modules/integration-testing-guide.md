@@ -34,6 +34,10 @@ execution.OperationGroups.Single().Status.Should().Be(OperationGroupStatuses.Com
 execution.PublishedEvents.Should().ContainSingle();
 ```
 
+## Inputs behave as in production
+
+The host checks and types values as a launch does. A launch that production would refuse throws `InvalidOperationException` with the same message, and defaults are filled in. A step that looks up a name its procedure or operation does not declare throws `UndeclaredInputException`, because no operator could supply that value: add it to the input class, or read it from the step context (`context.RunId`, `context.CorrelationId`).
+
 ## Identity and execution origin
 
 Provide a custom identity when you need stable run metadata:

@@ -100,7 +100,7 @@ public sealed class ProcedureRegistryService : IProcedureRegistryService
                         p.Category,
                         p.LaunchKind,
                         p.TargetDefinitionId,
-                        p.ParameterSchema,
+                        p.Inputs,
                         p.RequiredPermissions);
 
                     Validate(def);

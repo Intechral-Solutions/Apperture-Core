@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Apperture.Core.Application;
 using Apperture.Core.Application.ControlFacade;
 using Apperture.Core.Application.Execution;
@@ -12,6 +11,7 @@ using Apperture.Persistence.SqlServer.Options;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -26,11 +26,6 @@ public sealed class WorkflowStartRequestProcessor
 {
     private const string SupportingFailureMessage = "Execution failed. See failure summary for operator-safe diagnostics.";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly AppertureDbContext _db;
     private readonly IWorkflowExecutor _executor;
     private readonly IWorkflowDefinitionResolver _definitionResolver;
@@ -41,6 +36,7 @@ public sealed class WorkflowStartRequestProcessor
     private readonly WorkflowStartRequestLeaseOptions _leaseOptions;
     private readonly IntegrationExecutionOptions? _integrationExecution;
     private readonly ExecutionLifecyclePlatformEventEmitter? _lifecycleEmitter;
+    private readonly IProcedureRegistryService? _procedures;
 
     public WorkflowStartRequestProcessor(
         AppertureDbContext db,
@@ -52,7 +48,8 @@ public sealed class WorkflowStartRequestProcessor
         IModuleRegistryService? moduleRegistry = null,
         IAuditService? audit = null,
         IOptions<IntegrationExecutionOptions>? integrationExecution = null,
-        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null)
+        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null,
+        IProcedureRegistryService? procedures = null)
     {
         _db = db;
         _executor = executor;
@@ -64,6 +61,7 @@ public sealed class WorkflowStartRequestProcessor
         _audit = audit;
         _integrationExecution = integrationExecution?.Value;
         _lifecycleEmitter = lifecycleEmitter;
+        _procedures = procedures;
     }
 
     public async Task<bool> TryClaimAsync(string runId, CancellationToken cancellationToken = default)
@@ -282,8 +280,9 @@ WHERE RunId = {runId} AND (
                 // New run, resume, and stale reclaim all re-enter here; definition must be executable.
                 // Within this invocation, steps execute without re-resolution until terminal/park/lease loss.
                 var definition = await ResolveDefinitionOrThrowAsync(request.WorkflowDefinitionId, cancellationToken);
+                var inputs = await LaunchInputs.ForWorkflowAsync(_procedures, request.WorkflowDefinitionId, request.ProcedureId, cancellationToken);
                 var parameters = MergeWorkflowStepParameters(
-                    DeserializeParameters(request.ParametersJson),
+                    InputReading.ReadAcceptedRequest(request.ParametersJson, inputs),
                     run.Id,
                     instance.Id);
 
@@ -539,6 +538,7 @@ WHERE RunId = {runId} AND (
             OperatorExecutionFailureException => "operator_execution_failure",
             DefinitionNotExecutableException => "definition_not_executable",
             StepHandlerNotFoundException => StepHandlerNotFoundException.FailureCode,
+            InputReadException => InputReadException.FailureCode,
             _ => "unhandled_exception",
         };
 
@@ -787,19 +787,6 @@ WHERE RunId = {runId} AND (
             CorrelationId: request.CorrelationId,
             CausationId: PlatformEventScopeCorrelation.CausationFromRunId(run.Id),
             ResourceContextId: run.ResourceContextId);
-    }
-
-    private static IReadOnlyDictionary<string, object?>? DeserializeParameters(string? parametersJson)
-    {
-        if (string.IsNullOrWhiteSpace(parametersJson))
-            return null;
-
-        // Use JsonElement values to avoid fragile object typing.
-        var raw = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(parametersJson, JsonOptions);
-        if (raw is null || raw.Count == 0)
-            return null;
-
-        return raw.ToDictionary(kvp => kvp.Key, kvp => (object?)kvp.Value);
     }
 
     /// <summary>

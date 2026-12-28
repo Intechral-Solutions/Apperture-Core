@@ -32,10 +32,7 @@ public sealed class ApiPollingModuleContractTests
 
         var procedure = manifest.Procedures.Should().NotBeNull().And.ContainSingle().Subject;
         procedure.Id.Should().Be("Sample.ApiPolling.procedures.poll");
-        procedure.ParameterSchema.Should().Contain("snapshotId");
-        procedure.ParameterSchema.Should().Contain("resetState");
-        procedure.ParameterSchema.Should().Contain("strictMode");
-        procedure.ParameterSchema.Should().Contain("failOnRecordError");
+        procedure.Inputs!.Fields.Where(f => !f.PlatformSupplied).Select(f => f.Name).Should().Equal("snapshotId", "resetState", "strictMode", "failOnRecordError", "includeDeleted", "pageSize", "maxRecordsPerSync");
         procedure.TargetDefinitionId.Should().Be(ApiPollingModule.DefinitionId.Value);
     }
 

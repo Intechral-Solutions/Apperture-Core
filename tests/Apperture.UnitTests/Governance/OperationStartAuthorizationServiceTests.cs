@@ -25,7 +25,7 @@ public sealed class OperationStartAuthorizationServiceTests
             "DoWork",
             "Sample.HelloWorld",
             OperationCategory.Command,
-            ParameterSchema: null,
+            Inputs: null,
             RequiredPermissions: Array.Empty<PermissionDescriptor>()));
 
         var svc = new OperationStartAuthorizationService(principal, evaluation, operations, execEvaluator);
@@ -53,7 +53,7 @@ public sealed class OperationStartAuthorizationServiceTests
             "DoWork",
             "Sample.HelloWorld",
             OperationCategory.Command,
-            ParameterSchema: null,
+            Inputs: null,
             RequiredPermissions: required));
 
         var svc = new OperationStartAuthorizationService(principal, evaluation, operations, execEvaluator);

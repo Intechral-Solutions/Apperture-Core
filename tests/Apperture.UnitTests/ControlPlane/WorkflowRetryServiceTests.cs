@@ -2,13 +2,16 @@ using Apperture.ControlPlane.Security;
 using Apperture.RuntimePlane.Dispatch.SqlServer;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Workflow;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
 using Apperture.UnitTests.Audit;
+using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Sample.HelloWorld;
 using Xunit;
 
 namespace Apperture.UnitTests.ControlPlane;
@@ -211,10 +214,65 @@ public sealed class WorkflowRetryServiceTests
         result!.IsBlocked.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task RequestRetryAsync_WhenTheSavedInputsNoLongerFit_IsRefusedNamingEveryField_NoNewRun()
+    {
+        var db = NewDb();
+        SeedTerminalRun(db, "r1", "i1", "failed");
+        SeedGreetRequest(db, """{"simulateFailure":"perhaps"}""");
+        await db.SaveChangesAsync();
+        var unit = new RecordingAuditedUnitOfWork();
+        var service = CreateService(db, allowAuthz: true, unit, TestLaunchInputs.For(new HelloWorldModule()));
+
+        Func<Task> act = async () => await service.RequestRetryAsync(new OperationRunId("r1"));
+
+        (await act.Should().ThrowAsync<InvalidOperationException>())
+            .WithMessage("*saved inputs no longer fit*name is required*simulateFailure*");
+        (await db.OperationRuns.CountAsync()).Should().Be(1);
+        unit.Staged.Should().BeEmpty("a refused retry records no request");
+    }
+
+    [Fact]
+    public async Task RequestRetryAsync_RereadsValuesSavedAsText_AndDropsANameThatIsNoLongerAnInput()
+    {
+        var db = NewDb();
+        SeedTerminalRun(db, "r1", "i1", "failed");
+        SeedGreetRequest(db, """{"name":"Ada","simulateFailure":"false","removedSince":1}""");
+        await db.SaveChangesAsync();
+        var service = CreateService(db, allowAuthz: true, inputs: TestLaunchInputs.For(new HelloWorldModule()));
+
+        var result = await service.RequestRetryAsync(new OperationRunId("r1"));
+
+        var saved = (await db.WorkflowStartRequests.SingleAsync(x => x.RunId == result!.RunId!.Value)).ParametersJson;
+        saved.Should().Contain("\"name\":\"Ada\"").And.Contain("\"simulateFailure\":false").And.NotContain("removedSince");
+    }
+
+    /// <summary>A schedule asks nobody for values, so its runs may lack a required one and must stay retryable.</summary>
+    [Fact]
+    public async Task RequestRetryAsync_AScheduledRunWithoutValues_MayBeRetried()
+    {
+        var db = NewDb();
+        SeedTerminalRun(db, "r1", "i1", "failed");
+        db.OperationRuns.Local.Single().ExecutionOrigin = RunExecutionOriginNames.Schedule;
+        SeedGreetRequest(db, null);
+        await db.SaveChangesAsync();
+        var service = CreateService(db, allowAuthz: true, inputs: TestLaunchInputs.For(new HelloWorldModule()));
+
+        (await service.RequestRetryAsync(new OperationRunId("r1")))!.RunId.Should().NotBeNull();
+    }
+
+    private static void SeedGreetRequest(AppertureDbContext db, string? parametersJson)
+    {
+        var request = SeedStartRequest(db, "r1", "i1", "failed");
+        request.ProcedureId = "Sample.HelloWorld.procedures.greet";
+        request.ParametersJson = parametersJson;
+    }
+
     private static WorkflowRetryService CreateService(
         AppertureDbContext db,
         bool allowAuthz,
-        RecordingAuditedUnitOfWork? unit = null)
+        RecordingAuditedUnitOfWork? unit = null,
+        ILaunchInputCheckService? inputs = null)
     {
         var definitionResolver = new StubDefinitionResolver(new WorkflowDefinition(
             WorkflowId,
@@ -223,7 +281,7 @@ public sealed class WorkflowRetryServiceTests
             new[] { "Step1", "Step2" }));
         var dispatch = new WorkflowStartDispatchService(definitionResolver, new SqlWorkflowPersistence(db), db);
         IWorkflowRunRetryAuthorizationService authz = allowAuthz ? new AllowRetryAuthz() : new DenyRetryAuthz();
-        return CreateService(db, dispatch, authz, unit ?? new RecordingAuditedUnitOfWork(), new RecordingAuditEventWriter());
+        return CreateService(db, dispatch, authz, unit ?? new RecordingAuditedUnitOfWork(), new RecordingAuditEventWriter(), inputs);
     }
 
     private static WorkflowRetryService CreateService(
@@ -231,8 +289,9 @@ public sealed class WorkflowRetryServiceTests
         IWorkflowStartDispatchService dispatch,
         IWorkflowRunRetryAuthorizationService authz,
         RecordingAuditedUnitOfWork unit,
-        RecordingAuditEventWriter events) =>
-        new(db, authz, dispatch, unit, events, new SignedIn());
+        RecordingAuditEventWriter events,
+        ILaunchInputCheckService? inputs = null) =>
+        new(db, authz, dispatch, unit, events, new SignedIn(), inputs ?? TestLaunchInputs.For());
 
     private static void SeedTerminalRun(AppertureDbContext db, string runId, string instanceId, string status, string? resourceContextId = null)
     {

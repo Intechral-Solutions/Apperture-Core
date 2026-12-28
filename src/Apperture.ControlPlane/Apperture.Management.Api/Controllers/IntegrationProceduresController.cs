@@ -67,8 +67,11 @@ public sealed class IntegrationProceduresController : ControllerBase
     {
         try
         {
+            if (!IntegrationProcedureLaunchBody.TryReadParameters(body?.Parameters, out var parameters))
+                return LaunchError(IntegrationProcedureLaunchErrorCode.InvalidParameters, "Parameters must be an object that names each value.");
+
             var request = new IntegrationProcedureLaunchRequest(
-                IntegrationProcedureLaunchBody.CoerceParameters(body?.Parameters),
+                parameters,
                 body?.IdempotencyKey,
                 body?.CorrelationId);
             var outcome = await _procedures.LaunchAsync(

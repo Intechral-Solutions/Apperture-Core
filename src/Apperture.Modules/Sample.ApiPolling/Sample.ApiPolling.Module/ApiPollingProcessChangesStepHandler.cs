@@ -1,5 +1,6 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
@@ -21,6 +22,7 @@ public sealed class ApiPollingProcessChangesStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
+        var inputs = parameters.ReadInputs<PollInputs>();
         var runId = context.Signals.Correlation.RunId ?? context.RunId
             ?? throw OperatorExecutionResult.FailSummaryOnly(
                 "ProcessChanges requires a run id to locate the open sync batch.");
@@ -36,18 +38,14 @@ public sealed class ApiPollingProcessChangesStepHandler : IStepHandler
                 "ProcessChanges found polled records but no classifications. Compare must run first.");
         }
 
-        var strictMode = ApiPollingParameterReader.ResolveStrictMode(parameters);
-        var failOnRecordError = ApiPollingParameterReader.ResolveFailOnRecordError(parameters);
-        var includeDeleted = ApiPollingParameterReader.ResolveIncludeDeleted(parameters);
-        var pageSize = ApiPollingParameterReader.ResolvePageSize(parameters);
-        var maxRecords = ApiPollingParameterReader.ResolveMaxRecords(parameters);
-        var retryMode = ApiPollingParameterReader.ResolveRetryMode(parameters);
-        var parentOperationItemId = ApiPollingParameterReader.GetString(
-            parameters,
-            ApiPollingOperationItemRetryHandler.ParentOperationItemIdParameter);
-        var retryAttemptId = ApiPollingParameterReader.GetString(
-            parameters,
-            ApiPollingOperationItemRetryHandler.RetryAttemptIdParameter);
+        var strictMode = inputs.StrictMode;
+        var failOnRecordError = inputs.FailOnRecordError;
+        var includeDeleted = inputs.IncludeDeleted;
+        var pageSize = inputs.PageSize;
+        var maxRecords = inputs.MaxRecordsPerSync;
+        var retryMode = inputs.RetryMode;
+        var parentOperationItemId = inputs.ParentOperationItemId;
+        var retryAttemptId = inputs.RetryAttemptId;
 
         var newCount = classifications.Count(c => c.ChangeKind == ApiPollingChangeKinds.New);
         var updatedCount = classifications.Count(c => c.ChangeKind == ApiPollingChangeKinds.Updated);

@@ -1,6 +1,6 @@
-using System.Text.Json;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Operations;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ControlPlane.Security;
 
@@ -70,75 +70,25 @@ public sealed class OperationDefinitionQueryService : IOperationDefinitionQueryS
             Description: null,
             Category: definition.Category.ToString(),
             CanStart: canStart,
-            InputSchema: ParseSchema(definition.ParameterSchema));
+            InputSchema: ToInputSchema(definition.Inputs));
     }
 
-    private static OperationInputSchema? ParseSchema(string? parameterSchema)
+    private static OperationInputSchema? ToInputSchema(InputSpecification? inputs)
     {
-        if (string.IsNullOrWhiteSpace(parameterSchema))
-            return null;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(parameterSchema);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
-                return null;
-            if (!doc.RootElement.TryGetProperty("fields", out var fieldsElement) || fieldsElement.ValueKind != JsonValueKind.Array)
-                return null;
-
-            var fields = new List<OperationInputFieldDto>();
-            var order = 0;
-            foreach (var item in fieldsElement.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object)
-                    continue;
-
-                var key = item.TryGetProperty("key", out var keyEl) ? keyEl.GetString() : null;
-                if (string.IsNullOrWhiteSpace(key))
-                    continue;
-
-                var type = item.TryGetProperty("type", out var typeEl) ? typeEl.GetString() : null;
-                var label = item.TryGetProperty("label", out var labelEl) ? labelEl.GetString() : null;
-                var helpText = item.TryGetProperty("helpText", out var helpEl) ? helpEl.GetString() : null;
-                var required = item.TryGetProperty("required", out var reqEl) && reqEl.ValueKind == JsonValueKind.True;
-                var defaultValue = item.TryGetProperty("defaultValue", out var defEl) ? defEl.ToString() : null;
-                var parsedOrder = item.TryGetProperty("order", out var orderEl) && orderEl.TryGetInt32(out var o) ? o : order++;
-                decimal? min = item.TryGetProperty("min", out var minEl) && minEl.TryGetDecimal(out var minVal) ? minVal : null;
-                decimal? max = item.TryGetProperty("max", out var maxEl) && maxEl.TryGetDecimal(out var maxVal) ? maxVal : null;
-                int? maxLength = item.TryGetProperty("maxLength", out var lenEl) && lenEl.TryGetInt32(out var l) ? l : null;
-
-                IReadOnlyList<string>? allowedValues = null;
-                if (item.TryGetProperty("allowedValues", out var valuesEl) && valuesEl.ValueKind == JsonValueKind.Array)
-                {
-                    allowedValues = valuesEl.EnumerateArray()
-                        .Where(v => v.ValueKind == JsonValueKind.String)
-                        .Select(v => v.GetString()!)
-                        .ToList();
-                }
-
-                fields.Add(new OperationInputFieldDto(
-                    key,
-                    string.IsNullOrWhiteSpace(type) ? "string" : type!,
-                    string.IsNullOrWhiteSpace(label) ? key : label!,
-                    helpText,
-                    required,
-                    defaultValue,
-                    parsedOrder,
-                    allowedValues,
-                    min,
-                    max,
-                    maxLength));
-            }
-
-            if (fields.Count == 0)
-                return null;
-
-            return new OperationInputSchema(fields.OrderBy(f => f.Order).ToList());
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        var fields = inputs.OperatorFields()
+            .Select((f, order) => new OperationInputFieldDto(
+                f.Name,
+                f.ApiType(),
+                string.IsNullOrWhiteSpace(f.Label) ? f.Name : f.Label,
+                f.ApiHelp(),
+                f.Required,
+                f.Default is string text ? text : f.ApiDefaultJson()?.Trim('"'),
+                order,
+                f.ApiChoices(),
+                LaunchFieldTokens.ApiLimit(f.Min),
+                LaunchFieldTokens.ApiLimit(f.Max),
+                f.MaxLength))
+            .ToList();
+        return fields.Count == 0 ? null : new OperationInputSchema(fields);
     }
 }
-

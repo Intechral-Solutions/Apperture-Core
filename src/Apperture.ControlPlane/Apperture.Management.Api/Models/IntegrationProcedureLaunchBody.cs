@@ -13,35 +13,22 @@ public sealed class IntegrationProcedureLaunchBody
 
     public string? CorrelationId { get; init; }
 
-    public static IReadOnlyDictionary<string, object?>? CoerceParameters(JsonElement? parameters)
+    /// <summary>
+    /// The values by name, each still as JSON, so that nothing is rounded or guessed before the declared type is known. False
+    /// when the body holds something other than an object.
+    /// </summary>
+    public static bool TryReadParameters(JsonElement? parameters, out IReadOnlyDictionary<string, object?>? values)
     {
-        if (parameters is null)
-            return null;
+        values = null;
+        if (parameters is not { } json || json.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return true;
+        if (json.ValueKind != JsonValueKind.Object)
+            return false;
 
-        var el = parameters.Value;
-        if (el.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-            return null;
-        if (el.ValueKind != JsonValueKind.Object)
-            return null;
-
-        var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-        foreach (var prop in el.EnumerateObject())
-        {
-            dict[prop.Name] = prop.Value.ValueKind switch
-            {
-                JsonValueKind.String => prop.Value.GetString(),
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                JsonValueKind.Null => null,
-                JsonValueKind.Number => prop.Value.TryGetInt64(out var l)
-                    ? l
-                    : prop.Value.TryGetDouble(out var d)
-                        ? d
-                        : prop.Value.GetRawText(),
-                _ => prop.Value.GetRawText()
-            };
-        }
-
-        return dict;
+        var read = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var property in json.EnumerateObject())
+            read[property.Name] = property.Value.Clone();
+        values = read;
+        return true;
     }
 }

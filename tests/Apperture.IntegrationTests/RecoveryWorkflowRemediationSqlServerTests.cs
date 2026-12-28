@@ -148,7 +148,8 @@ public sealed class RecoveryWorkflowRemediationSqlServerTests
                 dispatch,
                 scope.ServiceProvider.GetRequiredService<IAuditedUnitOfWork>(),
                 scope.ServiceProvider.GetRequiredService<IAuditEventWriter>(),
-                principal);
+                principal,
+                new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
 
             var resultBlocked = await retryService.RequestRetryAsync(new OperationRunId(runId));
             resultBlocked.Should().NotBeNull();
@@ -190,7 +191,8 @@ public sealed class RecoveryWorkflowRemediationSqlServerTests
                 dispatch,
                 scope.ServiceProvider.GetRequiredService<IAuditedUnitOfWork>(),
                 scope.ServiceProvider.GetRequiredService<IAuditEventWriter>(),
-                principal);
+                principal,
+                new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
 
             var resultDispatched = await retryService.RequestRetryAsync(new OperationRunId(runId));
             resultDispatched.Should().NotBeNull();

@@ -1,4 +1,5 @@
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Core.Domain.Operations;
 
@@ -10,5 +11,5 @@ public sealed record OperationDefinition(
     string Name,
     string? ModuleId,
     OperationCategory Category,
-    string? ParameterSchema,
+    InputSpecification? Inputs,
     IReadOnlyList<PermissionDescriptor> RequiredPermissions);

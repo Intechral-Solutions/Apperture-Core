@@ -654,7 +654,8 @@ public sealed class IntegrationProcedureTestHostToolkitContractMatrixTests
                     Category: "Toolkit",
                     ProcedureLaunchKind.Workflow,
                     WorkflowDefinitionId.Value,
-                    """{"fields":[{"key":"mode","type":"string","required":true}]}"""),
+                    // Its steps take lists of test records, which no input type describes.
+                    Inputs: null),
             ]
         };
 

@@ -10,6 +10,7 @@ using Apperture.ModuleSdk.Abstractions;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
 using Apperture.UnitTests.Audit;
+using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Moq;
 using Xunit;
@@ -72,7 +73,7 @@ public sealed class IntegrationProcedureServiceTests
             null,
             ProcedureLaunchKind.Workflow,
             "Sample.HelloWorld.HelloWorld",
-            """{"fields":[{"key":"name","type":"string","required":true}]}""",
+            new InputSpecification("test", 1, [new InputField { Name = "name", Type = InputType.Text, Required = true }]),
             null);
 
         var procedures = new Mock<IProcedureRegistryService>();
@@ -336,6 +337,69 @@ public sealed class IntegrationProcedureServiceTests
         recorded.Fields["parameterCount"].Should().Be(1);
         ((IReadOnlyList<string>)recorded.Fields["parameterNames"]!).Should().Equal("message");
         System.Text.Json.JsonSerializer.Serialize(recorded.Fields).Should().NotContain("secret-looking value");
+    }
+
+    [Theory]
+    [InlineData("""{"message":5}""", "message must be text")]
+    [InlineData("""{"message":" "}""", "message is required")]
+    [InlineData("""{"message":"hi","successMode":"loud"}""", "must be one of: withheld")]
+    [InlineData("""{"message":"hi","mesage":"x"}""", "'mesage' is not an input")]
+    public async Task LaunchAsync_WithBadValues_IsRefusedBeforeAnythingIsStarted(string json, string reason)
+    {
+        var (outcome, dispatched) = await LaunchPingAsync(json);
+
+        var failed = outcome.Should().BeOfType<IntegrationProcedureLaunchOutcome.Failed>().Subject;
+        failed.Code.Should().Be(IntegrationProcedureLaunchErrorCode.InvalidParameters);
+        failed.Message.Should().Contain(reason);
+        dispatched.Should().BeNull("no run may exist for a refused launch");
+    }
+
+    [Fact]
+    public async Task LaunchAsync_PassesOnTheValuesAsRead()
+    {
+        var (outcome, dispatched) = await LaunchPingAsync("""{"message":"hi","name":null,"successMode":"WITHHELD"}""");
+
+        outcome.Should().BeOfType<IntegrationProcedureLaunchOutcome.Succeeded>();
+        dispatched!.Parameters.Should().BeEquivalentTo(new Dictionary<string, object?> { ["message"] = "hi", ["successMode"] = "withheld" });
+    }
+
+    /// <summary>Launches the shipped Operation ping procedure with values as they arrive in a request.</summary>
+    private static async Task<(IntegrationProcedureLaunchOutcome Outcome, StartOperationRequest? Dispatched)> LaunchPingAsync(string json)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var integrations = new Mock<IIntegrationManagementService>();
+        integrations.Setup(s => s.GetIntegrationAsync(It.IsAny<IntegrationId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DomainIntegration(new IntegrationId(IntegrationKey), "Test", ModuleId, null, IntegrationState.Active, null, now, now));
+        var readiness = new Mock<IIntegrationReadinessService>();
+        SetupProcedureReadiness(readiness, new IntegrationReadinessProjection(IntegrationKey, ModuleId, true, 0, 0, Array.Empty<IntegrationReadinessIssue>()));
+
+        StartOperationRequest? dispatched = null;
+        var dispatch = new Mock<IOperationStartDispatchService>();
+        dispatch.Setup(s => s.StartAsync(It.IsAny<StartOperationRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<StartOperationRequest, CancellationToken>((request, _) => dispatched = request)
+            .ReturnsAsync(new OperationStartDispatchResult(
+                new OperationRunId("run-op"),
+                new OperationInstanceId("op-inst"),
+                new Apperture.Core.Domain.Operations.OperationId("Sample.HelloWorld.DoWork"),
+                "requested"));
+
+        IModule[] modules = [new Sample.HelloWorld.HelloWorldModule()];
+        var sut = new IntegrationProcedureService(
+            integrations.Object,
+            readiness.Object,
+            new ProcedureRegistryService(modules),
+            Mock.Of<IWorkflowDefinitionResolver>(),
+            new OperationRegistryService(modules),
+            Mock.Of<IPrincipalContext>(),
+            Mock.Of<IExecutablePermissionEvaluator>(),
+            Mock.Of<IWorkflowStartAuthorizationService>(),
+            Mock.Of<IOperationStartAuthorizationService>(),
+            TestExecutionStarts.Create(operations: dispatch.Object));
+
+        var values = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(json);
+        var outcome = await sut.LaunchAsync(
+            IntegrationKey, "Sample.HelloWorld.procedures.opPing", new IntegrationProcedureLaunchRequest(values, null, null));
+        return (outcome, dispatched);
     }
 
     private static void SetupProcedureReadiness(

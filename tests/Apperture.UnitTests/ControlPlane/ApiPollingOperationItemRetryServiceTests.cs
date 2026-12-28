@@ -6,6 +6,7 @@ using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Dispatch.SqlServer;
 using Apperture.UnitTests.Audit;
+using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Sample.ApiPolling;
@@ -95,7 +96,8 @@ public sealed class ApiPollingOperationItemRetryServiceTests
             [new ApiPollingOperationItemRetryHandler(), new FileImportOperationItemRetryHandler()],
             new AllowRetryAuthz(),
             dispatch,
-            new RecordingAuditedUnitOfWork());
+            new RecordingAuditedUnitOfWork(),
+            TestLaunchInputs.For(new ApiPollingModule(), new FileImportModule()));
     }
 
     private static async Task<(OperationItem item, OperationGroup group)> SeedFailedApiPollingItemAsync(

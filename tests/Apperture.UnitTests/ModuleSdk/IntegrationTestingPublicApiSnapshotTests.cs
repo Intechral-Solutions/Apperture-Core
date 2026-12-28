@@ -16,6 +16,7 @@ public sealed class IntegrationTestingPublicApiSnapshotTests
         nameof(CapturedOperationalLog),
         nameof(IntegrationConfigurationTestContext),
         nameof(SecretLeakageAssertions),
+        nameof(UndeclaredInputException),
     ];
 
     [Fact]

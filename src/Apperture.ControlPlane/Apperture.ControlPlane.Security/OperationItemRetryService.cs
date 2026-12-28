@@ -6,6 +6,7 @@ using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Apperture.ControlPlane.Security;
@@ -102,6 +103,7 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
     private readonly IWorkflowRunRetryAuthorizationService _retryAuthz;
     private readonly IWorkflowStartDispatchService _dispatch;
     private readonly IAuditedUnitOfWork _unit;
+    private readonly ILaunchInputCheckService _inputs;
 
     public OperationItemRetryService(
         AppertureDbContext db,
@@ -111,7 +113,8 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
         IEnumerable<IOperationItemRetryHandler> handlers,
         IWorkflowRunRetryAuthorizationService retryAuthz,
         IWorkflowStartDispatchService dispatch,
-        IAuditedUnitOfWork unit)
+        IAuditedUnitOfWork unit,
+        ILaunchInputCheckService inputs)
     {
         _db = db;
         _items = items;
@@ -121,6 +124,7 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
         _retryAuthz = retryAuthz;
         _dispatch = dispatch;
         _unit = unit;
+        _inputs = inputs;
     }
 
     public Task<OperationItemRetryAttemptDto?> RequestRetryAsync(
@@ -325,16 +329,36 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
             return Map(blocked, ex.Message);
         }
 
+        var procedureId = plan.ProcedureId ?? group.ProcedureId;
+        var check = await _inputs.CheckWorkflowAsync(
+            plan.WorkflowDefinitionId.Value,
+            procedureId,
+            plan.Parameters,
+            InputCheckOptions.PlatformStart,
+            cancellationToken).ConfigureAwait(false);
+        if (!check.IsValid)
+        {
+            var message = "The item cannot be retried because its inputs do not fit the procedure. " + check.Message;
+            var blocked = await _attempts.MarkBlockedAsync(
+                new MarkOperationItemRetryAttemptBlockedRequest(
+                    requested.OperationItemRetryAttemptId,
+                    OperationItemRetryErrorCodes.InvalidInputs,
+                    message),
+                cancellationToken).ConfigureAwait(false);
+            await StageBlockedAsync(transaction, run, blocked, bulkRequestId, cancellationToken).ConfigureAwait(false);
+            return Map(blocked, message);
+        }
+
         var dispatchKey = BuildDispatchIdempotencyKey(item.OperationItemId, idempotencyKey);
         var dispatchResult = await _dispatch.StartAsync(
             new StartWorkflowRequest(
                 plan.WorkflowDefinitionId,
-                plan.Parameters,
+                check.Values,
                 dispatchKey,
                 CorrelationId: $"opitem-retry:{item.OperationItemId}:{requested.AttemptIndex}",
                 RetryOfRunId: run.Id,
                 IntegrationId: plan.IntegrationId ?? group.IntegrationId,
-                ProcedureId: plan.ProcedureId ?? group.ProcedureId,
+                ProcedureId: procedureId,
                 ExecutionOrigin: RunExecutionOriginNames.Manual,
                 RequestedBy: actorId),
             cancellationToken).ConfigureAwait(false);

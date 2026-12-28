@@ -6,6 +6,7 @@ using Apperture.Management.Api.Controllers;
 using Apperture.Management.Api.Models;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.UnitTests.Audit;
+using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
@@ -35,6 +36,7 @@ public sealed class WorkflowsControllerTests
     {
         var controller = new WorkflowsController(
             CreateAllowAllAuthService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(_ => throw new InvalidOperationException("dispatch should not be called")));
         var resolvedSecret = new ResolvedSecret(
             new SecretRef("x", null),
@@ -56,6 +58,7 @@ public sealed class WorkflowsControllerTests
     {
         var controller = new WorkflowsController(
             CreateAllowAllAuthService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(req => new WorkflowStartDispatchResult(
                 new OperationRunId("run-1"),
                 new WorkflowInstanceId("inst-1"),
@@ -78,6 +81,7 @@ public sealed class WorkflowsControllerTests
     {
         var controller = new WorkflowsController(
             CreateAllowAllAuthService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(req => new WorkflowStartDispatchResult(
                 new OperationRunId("run-1"),
                 new WorkflowInstanceId("inst-1"),
@@ -94,6 +98,7 @@ public sealed class WorkflowsControllerTests
     {
         var controller = new WorkflowsController(
             CreateAllowAllAuthService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(req => new WorkflowStartDispatchResult(
                 new OperationRunId("run-1"),
                 new WorkflowInstanceId("inst-1"),

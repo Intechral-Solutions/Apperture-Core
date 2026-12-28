@@ -47,6 +47,7 @@ public sealed class ModuleTestHarness
     internal static ModuleTestHarness Create(IModule module, ModuleTestHarnessOptions options)
     {
         ModuleSignalManifestValidator.ThrowIfInvalid([module]);
+        ModuleInputValidator.ThrowIfInvalid([module]);
         var manifest = module.GetManifest();
         var registry = ModuleSignalRegistry.FromModules([module]);
         var platformEvents = new RecordingModulePlatformEventEmitter(registry, options.PlatformEventsEnabled);
@@ -54,8 +55,12 @@ public sealed class ModuleTestHarness
         return new ModuleTestHarness(module, manifest, registry, platformEvents, telemetry, options);
     }
 
-    /// <summary>Re-validates manifest signals (e.g. after mutating test doubles).</summary>
-    public void AssertManifestValid() => ModuleSignalManifestValidator.ThrowIfInvalid([Module]);
+    /// <summary>Re-validates manifest signals and inputs (e.g. after mutating test doubles).</summary>
+    public void AssertManifestValid()
+    {
+        ModuleSignalManifestValidator.ThrowIfInvalid([Module]);
+        ModuleInputValidator.ThrowIfInvalid([Module]);
+    }
 
     /// <summary>Builds a step context wired to harness recorders and correlation options.</summary>
     public HarnessStepExecutionContext CreateStepContext(string stepName)

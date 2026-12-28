@@ -931,6 +931,36 @@ public sealed class ManagementHostGovernanceHttpTests
         doc.RootElement.GetProperty("code").GetString().Should().Be("invalid_parameters");
     }
 
+    /// <summary>Every kind of bad value is refused by name, and nothing is written.</summary>
+    [Theory]
+    [InlineData("""{"parameters":{"name":5}}""", "name must be text")]
+    [InlineData("""{"parameters":{"name":"Ada","simulateFailure":"perhaps"}}""", "must be true or false")]
+    [InlineData("""{"parameters":{"name":"Ada","failureMode":"loud"}}""", "must be one of")]
+    [InlineData("""{"parameters":{"name":"Ada","nmae":"x"}}""", "nmae")]
+    [InlineData("""{"parameters":["Ada"]}""", "object")]
+    public async Task Post_integration_procedure_launch_with_bad_values_returns_400_and_writes_no_run(string body, string reason)
+    {
+        AssertSqlAvailable();
+        using var client = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalProcedureLauncher);
+        var before = await CountRunsAsync();
+
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        var response = await client.PostAsync(
+            $"/api/integrations/{ManagementGovernanceTestConstants.SeededIntegrationId}/procedures/{GreetProcedureId}/launch", content);
+
+        var json = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, json);
+        json.Should().Contain("invalid_parameters").And.Contain(reason);
+        (await CountRunsAsync()).Should().Be(before);
+    }
+
+    private async Task<int> CountRunsAsync()
+    {
+        await using var scope = _fixture.Factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
+        return await db.OperationRuns.CountAsync() + await db.WorkflowStartRequests.CountAsync();
+    }
+
     [Fact]
     public async Task Post_integration_procedure_launch_operation_invalid_parameters_returns_400()
     {

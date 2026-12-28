@@ -9,6 +9,7 @@ using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Dispatch.SqlServer;
 using Apperture.Shared.Kernel;
 using Apperture.UnitTests.Audit;
+using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -342,7 +343,8 @@ public sealed class BulkOperationItemRetryServiceTests
             [new FileImportOperationItemRetryHandler()],
             allowAuthz ? new AllowRetryAuthz() : new DenyRetryAuthz(),
             dispatch,
-            unit ?? new RecordingAuditedUnitOfWork());
+            unit ?? new RecordingAuditedUnitOfWork(),
+            TestLaunchInputs.For(new FileImportModule()));
     }
 
     private static async Task<(OperationItem item, OperationGroup group)> SeedFailedAsync(

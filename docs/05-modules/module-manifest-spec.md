@@ -154,48 +154,26 @@ Each **ModuleProcedureDeclaration**:
 | **Category** | No | Grouping in Integration UI |
 | **LaunchKind** | Yes | `ProcedureLaunchKind.Workflow` or `Operation` |
 | **TargetDefinitionId** | Yes | Workflow or operation definition id |
-| **ParameterSchema** | No | JSON schema for operator forms (see below) |
+| **Inputs** | No | What the operator is asked for (see below) |
 | **RequiredPermissions** | No | Optional override; platform may merge with target definition permissions |
 
 Procedures are registered via `IProcedureRegistryService` from enabled module manifests and launched per integration through Management API/UI.
 
 ---
 
-## ParameterSchema (operations and procedures)
+## Inputs (operations and procedures)
 
-Used on **OperationDefinition.ParameterSchema** (code) and **ModuleProcedureDeclaration.ParameterSchema** (manifest). Not on `WorkflowDefinition`.
+`OperationDefinition.Inputs` and `ModuleProcedureDeclaration.Inputs` hold an `InputSpecification`, normally built from a class with `InputSpecification.For<TInputs>()`. `WorkflowDefinition` has none. How to write the class is in the [module authoring guide](module-authoring-guide.md#launch-inputs-operations-and-procedures).
 
-JSON shape:
+| Rule | Detail |
+|------|--------|
+| One description | The form, the launch check, a retry and the worker use the same `InputSpecification` |
+| Precedence | A procedure's inputs apply to its runs. An operation started without them uses its own |
+| `null` | Nothing is declared: values pass unchecked with their natural JSON types |
+| Startup | `ModuleInputValidator` stops the worker and the management host on a faulty description: unsupported type, duplicate or blank name, invalid default, impossible limit, empty choice list |
+| Saved form | `ToJson()` and `InputSpecification.FromJson(...)` give back the same description |
 
-```json
-{
-  "fields": [
-    {
-      "key": "message",
-      "type": "string",
-      "required": false,
-      "label": "Message",
-      "helpText": "Shown on the start form.",
-      "defaultValue": null,
-      "order": 0,
-      "allowedValues": null,
-      "min": null,
-      "max": null,
-      "maxLength": null
-    }
-  ]
-}
-```
-
-| Field key | Supported `type` values |
-|-----------|-------------------------|
-| `key` | Required identifier |
-| `type` | `string`, `int`, `decimal`, `bool`, `datetime`, `enum`, `json` |
-| `label`, `helpText`, `required`, `defaultValue`, `order` | Form metadata |
-| `allowedValues` | Enum-like constraints |
-| `min`, `max`, `maxLength` | Numeric/string bounds |
-
-Server validation: `OrchestrationParameterSchemaValidator` on start/procedure launch. UI: Execute page and Integration Detail (`ProcedureParameterForm`).
+The model needs only the .NET base libraries, so a tool can read and check a module's inputs without a host or a database.
 
 ---
 

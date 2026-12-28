@@ -6,6 +6,7 @@ using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.FileImport.Contracts;
 
 namespace Sample.FileImport;
@@ -75,7 +76,7 @@ public sealed class FileImportModule : IModule, IModuleStepHandlerRegistrar, IIn
                 Category: "Demo",
                 ProcedureLaunchKind.Workflow,
                 DefinitionId.Value,
-                """{"fields":[{"key":"fixtureId","type":"string","required":true,"label":"Fixture id","help":"One of: customers-valid, customers-mixed, customers-invalid-structure, customers-all-bad."},{"key":"strictMode","type":"boolean","required":false,"label":"Strict mode","help":"Optional override of strictModeDefault. When true, any row failure yields import.failed."}]}"""),
+                InputSpecification.For<ImportInputs>()),
         ],
     };
 

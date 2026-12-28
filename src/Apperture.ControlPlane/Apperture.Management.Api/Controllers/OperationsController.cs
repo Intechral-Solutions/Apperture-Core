@@ -6,6 +6,7 @@ using Apperture.Core.Domain.Workflow;
 using Apperture.Core.Application.Services;
 using Apperture.Management.Api.Models;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Apperture.Management.Api.Controllers;
@@ -19,20 +20,20 @@ public sealed class OperationsController : ControllerBase
         "299 - \"Direct operation starts are deprecated; use integration procedure launch APIs.\"";
     private readonly IOperationDefinitionQueryService _definitions;
     private readonly IOperationStartAuthorizationService _startAuth;
-    private readonly IOperationInputValidationService _inputValidation;
+    private readonly ILaunchInputCheckService _inputs;
     private readonly IAuditedExecutionStartService _starts;
     private readonly IRunQueryService _runs;
 
     public OperationsController(
         IOperationDefinitionQueryService definitions,
         IOperationStartAuthorizationService startAuth,
-        IOperationInputValidationService inputValidation,
+        ILaunchInputCheckService inputs,
         IAuditedExecutionStartService starts,
         IRunQueryService runs)
     {
         _definitions = definitions;
         _startAuth = startAuth;
-        _inputValidation = inputValidation;
+        _inputs = inputs;
         _starts = starts;
         _runs = runs;
     }
@@ -162,7 +163,10 @@ public sealed class OperationsController : ControllerBase
         try
         {
             OrchestrationSafeValidator.ValidateParameters(parameters);
-            await _inputValidation.ValidateAsync(new OperationId(operationDefinitionId), parameters, cancellationToken);
+            var check = await _inputs.CheckOperationAsync(operationDefinitionId, body.ProcedureId, parameters, InputCheckOptions.Launch, cancellationToken);
+            if (!check.IsValid)
+                return BadRequest(new { error = check.Message });
+            parameters = check.Values;
         }
         catch (ArgumentException ex)
         {

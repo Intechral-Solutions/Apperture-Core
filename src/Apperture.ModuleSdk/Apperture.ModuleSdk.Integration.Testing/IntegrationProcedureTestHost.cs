@@ -7,6 +7,7 @@ using Apperture.Core.Domain.Procedures;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ModuleSdk.Integration.Testing;
 
@@ -82,6 +83,14 @@ public sealed record IntegrationProcedureExecution(
     IReadOnlyList<OperationGroup> OperationGroups,
     IReadOnlyList<OperationItem> OperationItems);
 
+/// <summary>
+/// Runs a module's procedures without a worker, a database or a management host.
+/// </summary>
+/// <remarks>
+/// Declared inputs behave as they do in production: values are checked and typed as at launch, and a launch that would be refused
+/// throws. A step that looks up a name its procedure or operation does not declare also throws
+/// (<see cref="UndeclaredInputException"/>), because an operator could never supply that value.
+/// </remarks>
 public sealed class IntegrationProcedureTestHost
 {
     private readonly IModule _module;
@@ -121,12 +130,13 @@ public sealed class IntegrationProcedureTestHost
         {
             ProcedureLaunchKind.Workflow => await ExecuteWorkflowAsync(
                 new WorkflowDefinitionId(procedure.TargetDefinitionId),
-                input,
+                Accept(procedure.Inputs, input, InputCheckOptions.Launch, identity),
                 identity,
                 timeProvider,
                 cancellationToken).ConfigureAwait(false),
             ProcedureLaunchKind.Operation => await ExecuteOperationAsync(
                 new OperationId(procedure.TargetDefinitionId),
+                procedure.Inputs,
                 input,
                 identity,
                 timeProvider,
@@ -143,7 +153,13 @@ public sealed class IntegrationProcedureTestHost
         CancellationToken cancellationToken = default)
     {
         identity ??= IntegrationExecutionIdentity.Create(_module.GetManifest().Id, procedureId: null);
-        return ExecuteWorkflowAsync(new WorkflowDefinitionId(workflowDefinitionId), input, identity, timeProvider ?? new TestTimeProvider(), cancellationToken);
+        return ExecuteWorkflowAsync(
+            new WorkflowDefinitionId(workflowDefinitionId),
+            // No procedure is named, so nothing says what the values should be. This is how the worker treats such a run too.
+            Accept(null, input, InputCheckOptions.Launch, identity),
+            identity,
+            timeProvider ?? new TestTimeProvider(),
+            cancellationToken);
     }
 
     public async Task<IntegrationProcedureExecution> ExecuteRetryAsync(
@@ -175,10 +191,14 @@ public sealed class IntegrationProcedureTestHost
             startPlan.IntegrationId ?? group.IntegrationId,
             runId: Guid.NewGuid().ToString("N")[..24],
             correlationId: retryAttemptId);
+        var procedure = _module.GetManifest().Procedures?.FirstOrDefault(p =>
+            p.LaunchKind == ProcedureLaunchKind.Workflow
+            && string.Equals(p.Id, startPlan.ProcedureId, StringComparison.Ordinal)
+            && string.Equals(p.TargetDefinitionId, startPlan.WorkflowDefinitionId.Value, StringComparison.Ordinal));
 
         return await ExecuteWorkflowAsync(
             startPlan.WorkflowDefinitionId,
-            startPlan.Parameters,
+            Accept(procedure?.Inputs, startPlan.Parameters, InputCheckOptions.PlatformStart, identity),
             identity,
             timeProvider ?? new TestTimeProvider(),
             cancellationToken).ConfigureAwait(false);
@@ -186,7 +206,7 @@ public sealed class IntegrationProcedureTestHost
 
     private async Task<IntegrationProcedureExecution> ExecuteWorkflowAsync(
         WorkflowDefinitionId workflowDefinitionId,
-        IReadOnlyDictionary<string, object?>? input,
+        IReadOnlyDictionary<string, object?> parameters,
         IntegrationExecutionIdentity identity,
         TestTimeProvider timeProvider,
         CancellationToken cancellationToken)
@@ -198,7 +218,6 @@ public sealed class IntegrationProcedureTestHost
 
         var registry = BuildRegistry();
         var recorder = new TestExecutionRecorder(_module.GetManifest(), identity, timeProvider, ResolveSlot);
-        var parameters = SeedParameters(input, identity);
 
         object? lastResult = null;
         try
@@ -227,7 +246,7 @@ public sealed class IntegrationProcedureTestHost
                 ProcedureExecutionOutcome.Failed("operator_execution_failed", ex.Summary),
                 ex.Diagnostics);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not UndeclaredInputException)
         {
             return recorder.BuildExecution(
                 ProcedureExecutionOutcome.Failed("unexpected_exception", ex.Message),
@@ -237,6 +256,7 @@ public sealed class IntegrationProcedureTestHost
 
     private async Task<IntegrationProcedureExecution> ExecuteOperationAsync(
         OperationId operationId,
+        InputSpecification? procedureInputs,
         IReadOnlyDictionary<string, object?>? input,
         IntegrationExecutionIdentity identity,
         TestTimeProvider timeProvider,
@@ -251,7 +271,7 @@ public sealed class IntegrationProcedureTestHost
 
         var registry = BuildRegistry();
         var recorder = new TestExecutionRecorder(_module.GetManifest(), identity, timeProvider, ResolveSlot);
-        var parameters = SeedParameters(input, identity);
+        var parameters = Accept(procedureInputs ?? definition.Inputs, input, InputCheckOptions.Launch, identity);
 
         try
         {
@@ -270,7 +290,7 @@ public sealed class IntegrationProcedureTestHost
                 ProcedureExecutionOutcome.Failed("operator_execution_failed", ex.Summary),
                 ex.Diagnostics);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not UndeclaredInputException)
         {
             return recorder.BuildExecution(
                 ProcedureExecutionOutcome.Failed("unexpected_exception", ex.Message),
@@ -302,18 +322,27 @@ public sealed class IntegrationProcedureTestHost
         return value;
     }
 
-    private static Dictionary<string, object?> SeedParameters(
-        IReadOnlyDictionary<string, object?>? input,
+    /// <summary>The values as steps receive them, or an exception when production would refuse to start the run.</summary>
+    private static IReadOnlyDictionary<string, object?> Accept(
+        InputSpecification? inputs,
+        IReadOnlyDictionary<string, object?>? values,
+        InputCheckOptions options,
         IntegrationExecutionIdentity identity)
     {
-        var parameters = input is null
-            ? new Dictionary<string, object?>(StringComparer.Ordinal)
-            : new Dictionary<string, object?>(input, StringComparer.Ordinal);
+        var accepted = values;
+        if (inputs is not null)
+        {
+            var result = inputs.Check(values, options);
+            if (!result.IsValid)
+                throw new InvalidOperationException($"The launch of '{identity.ProcedureId}' would be refused. {result.Message}");
+            accepted = result.Values;
+        }
 
-        parameters["__appertureRunId"] = identity.RunId;
-        if (!string.IsNullOrWhiteSpace(identity.CorrelationId))
-            parameters["correlationId"] = identity.CorrelationId;
-        return parameters;
+        var parameters = new Dictionary<string, object?>(accepted ?? new Dictionary<string, object?>(), StringComparer.Ordinal)
+        {
+            ["__appertureRunId"] = identity.RunId,
+        };
+        return inputs is null ? parameters : new DeclaredInputs(inputs, parameters);
     }
 
     private sealed class StepRegistry : IStepHandlerRegistry

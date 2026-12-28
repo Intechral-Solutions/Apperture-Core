@@ -74,6 +74,7 @@ public sealed class StartRequestWorker : BackgroundService
                 var audit = scope.ServiceProvider.GetService<IAuditService>();
                 var integrationExecution = scope.ServiceProvider.GetService<IOptions<IntegrationExecutionOptions>>();
                 var lifecycleEmitter = scope.ServiceProvider.GetService<ExecutionLifecyclePlatformEventEmitter>();
+                var procedures = scope.ServiceProvider.GetRequiredService<IProcedureRegistryService>();
                 var processor = new WorkflowStartRequestProcessor(
                     db,
                     executor,
@@ -84,7 +85,8 @@ public sealed class StartRequestWorker : BackgroundService
                     moduleRegistry,
                     audit,
                     integrationExecution,
-                    lifecycleEmitter);
+                    lifecycleEmitter,
+                    procedures);
                 var operationRegistry = scope.ServiceProvider.GetRequiredService<IOperationRegistryService>();
                 var operationProcessor = new OperationStartRequestProcessor(
                     db,
@@ -96,7 +98,8 @@ public sealed class StartRequestWorker : BackgroundService
                     moduleRegistry,
                     audit,
                     integrationExecution,
-                    lifecycleEmitter);
+                    lifecycleEmitter,
+                    procedures);
 
                 // Best-effort: attempt a small batch each poll.
                 var now = DateTimeOffset.UtcNow;

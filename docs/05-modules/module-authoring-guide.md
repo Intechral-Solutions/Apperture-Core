@@ -329,19 +329,58 @@ Enforced at startup by `ModuleSignalManifestValidator`:
 
 Full type format: `ModulePlatformEventTypes.Format(manifest.Id, signalName)` (module id segments lowercased in the type string).
 
-### ParameterSchema (operations and procedures)
+### Launch inputs (operations and procedures)
 
-JSON object with a `fields` array. Supported per-field keys for platform forms and server validation:
+Describe what a procedure asks for once, as a class. The launch form, the server check and the running step all use that class:
 
-| Key | Notes |
-|-----|-------|
-| `key` | Required |
-| `type` | `string`, `int`, `decimal`, `bool`, `datetime`, `enum`, `json` |
-| `label`, `helpText`, `required`, `defaultValue`, `order` | Optional |
-| `allowedValues` | For enum-like constraints |
-| `min`, `max`, `maxLength` | Numeric/string bounds |
+```csharp
+[InputSpec("My.Module.import")]
+public sealed class ImportInputs
+{
+    [Input(Help = "Shown in the result of the run.")]
+    public string Name { get; init; } = "";          // required: the author chose no value
 
-`WorkflowDefinition` does **not** carry `ParameterSchema`. Use a **procedure** wrapper or raw JSON on the Execute page for workflow parameters.
+    [InputRange(1, 5000)]
+    public int MaxRows { get; init; } = 500;         // optional, 500 when left out
+
+    [InputChoices("skip", "stop")]
+    public string? OnError { get; init; }            // optional, no default
+
+    [Input(PlatformSupplied = true)]
+    public int? RetryRowNumber { get; init; }        // set by a retry, never by an operator
+}
+```
+
+Declare it with `InputSpecification.For<ImportInputs>()` on the `ModuleProcedureDeclaration` (or on the `OperationDefinition`), and read it in a step:
+
+```csharp
+var inputs = parameters.ReadInputs<ImportInputs>();
+```
+
+| Property | Becomes |
+|----------|---------|
+| `string` | Short text. `[Input(LongText = true)]` for several lines, `[InputChoices(...)]` for a list |
+| `long`, `int`, `short`, `byte` | Whole number. A smaller type also sets its own limits |
+| `decimal` | Exact decimal. `double` and `float` are refused, because they round |
+| `bool` | Yes or no |
+| `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan` | Date (`2026-01-31`), time (`14:30`), date and time with its offset, duration (`01:30:00`) |
+| an `enum` | A choice of its members |
+
+- **Required or not.** An input is required when it is marked `required`, or when it cannot be null and still has its starting value (`0` or `""`). A nullable property, a `bool`, `[Input(Optional = true)]`, or a starting value of your own makes it optional. Your own starting value is the default.
+- **Names.** The request uses the property name in camelCase. `[Input(Name = "...")]` changes it.
+- **Limits.** `[InputRange]` for numbers, dates and times (give decimals and dates as text), `[InputLength]` for text.
+- **Class shape.** A public constructor without arguments, and public setters (`init` is fine). A class without any attribute works too.
+
+What Apperture does with it:
+
+1. **At startup** both hosts refuse a faulty description and name the module, procedure and input.
+2. **At launch** values are read as their declared type. A wrong type, a missing required value, a value outside its limits and an unknown name are all reported together, and no run is created.
+3. **In the worker** the step receives the typed values. Values are never rounded.
+4. **On retry** the saved values are checked again. When they no longer fit, the retry is refused and names the inputs.
+
+A step that runs for several procedures should read a smaller class that holds only the inputs they all declare. The module test host fails a test whose step looks up a name that nothing declares.
+
+`WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, and a procedure that declares `null`, get their values unchecked, with their natural JSON types. Runs started by a schedule receive no values yet, so a step that a schedule can start must cope with missing ones.
 
 ---
 
@@ -423,7 +462,7 @@ Implement `IOperationDefinitionProvider` and yield `OperationDefinition` records
 
 1. **`OperationDefinition.Id`** — stable external identity (API routes, persisted references).
 2. **`OperationDefinition.Name`** — single handler step name (must match a registered handler).
-3. **`ParameterSchema`** — optional JSON for Execute/Integration forms and API validation.
+3. **`Inputs`** — optional [launch inputs](#launch-inputs-operations-and-procedures), used when the operation is started without a procedure that declares its own.
 
 Operation execution is **one step only**; use workflows for multi-step durable work.
 
@@ -436,7 +475,7 @@ Operation execution is **one step only**; use workflows for multi-step durable w
 | `Id` | Stable procedure id |
 | `LaunchKind` | `Workflow` or `Operation` |
 | `TargetDefinitionId` | Workflow or operation definition id |
-| `ParameterSchema` | Form metadata for Integration Detail and `/execute` |
+| `Inputs` | What the operator is asked for; see [launch inputs](#launch-inputs-operations-and-procedures) |
 
 Operators launch procedures from Integration Detail or [Execute](../01-architecture/control-panel-ui.md) (`/execute`); the platform validates integration readiness and permissions before dispatch.
 

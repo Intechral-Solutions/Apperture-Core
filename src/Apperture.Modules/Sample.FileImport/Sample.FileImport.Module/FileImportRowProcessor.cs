@@ -1,67 +1,8 @@
 using System.Globalization;
 using System.Net.Mail;
-using System.Text.Json;
 using Sample.FileImport.Contracts;
 
 namespace Sample.FileImport;
-
-public static class FileImportParameterReader
-{
-    public static string? GetString(IReadOnlyDictionary<string, object?> parameters, string key)
-    {
-        if (!parameters.TryGetValue(key, out var value) || value is null)
-            return null;
-
-        return value switch
-        {
-            string s => s,
-            JsonElement je when je.ValueKind == JsonValueKind.String => je.GetString(),
-            _ => value.ToString(),
-        };
-    }
-
-    public static bool? GetBool(IReadOnlyDictionary<string, object?> parameters, string key)
-    {
-        if (!parameters.TryGetValue(key, out var value) || value is null)
-            return null;
-
-        return value switch
-        {
-            bool b => b,
-            JsonElement je when je.ValueKind == JsonValueKind.True => true,
-            JsonElement je when je.ValueKind == JsonValueKind.False => false,
-            string s when bool.TryParse(s, out var parsed) => parsed,
-            _ => null,
-        };
-    }
-
-    public static int? GetInt(IReadOnlyDictionary<string, object?> parameters, string key)
-    {
-        if (!parameters.TryGetValue(key, out var value) || value is null)
-            return null;
-
-        return value switch
-        {
-            int i => i,
-            long l => checked((int)l),
-            JsonElement je when je.ValueKind == JsonValueKind.Number && je.TryGetInt32(out var n) => n,
-            string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
-            _ => null,
-        };
-    }
-
-    public static bool ResolveStrictMode(IReadOnlyDictionary<string, object?> parameters) =>
-        GetBool(parameters, "strictMode") ?? FileImportSettingDefaults.StrictModeDefault;
-
-    public static bool ResolveFailOnFirstError(IReadOnlyDictionary<string, object?> parameters) =>
-        GetBool(parameters, "failOnFirstError") ?? FileImportSettingDefaults.FailOnFirstError;
-
-    public static int ResolveMaxRows(IReadOnlyDictionary<string, object?> parameters)
-    {
-        var max = GetInt(parameters, "maxRowsPerImport") ?? FileImportSettingDefaults.MaxRowsPerImport;
-        return max <= 0 ? FileImportSettingDefaults.MaxRowsPerImport : max;
-    }
-}
 
 public static class FileImportRowProcessor
 {

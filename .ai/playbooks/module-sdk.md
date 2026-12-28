@@ -67,8 +67,8 @@ See [module-manifest-spec.md](../../docs/05-modules/module-manifest-spec.md) and
 ## Workflow and step execution
 
 - Workflows: linear step lists on `WorkflowDefinition`; handlers registered per `(moduleId, stepName)`.
-- Operations: single step; `OperationDefinition.Name` = handler name; `ParameterSchema` on operation definition.
-- Procedures: manifest entries launching workflow/operation per integration with `ParameterSchema`.
+- Operations: single step; `OperationDefinition.Name` = handler name; `Inputs` on operation definition.
+- Procedures: manifest entries launching workflow/operation per integration with `Inputs` (`InputSpecification.For<TInputs>()`); steps read them with `parameters.ReadInputs<TInputs>()`, never by name.
 - Outcomes: prefer `OperatorExecutionResult` for operator-visible success/failure ([ADR-0022/0023](../../docs/02-decisions/)).
 
 ## Deployment

@@ -507,7 +507,8 @@ public sealed class OperatorActionAuditSqlServerTests : IAsyncLifetime
                 new WorkflowStartDispatchService(new FixedWorkflowResolver(null), new SqlWorkflowPersistence(db), db),
                 NewUnit(db, new Principal(user)),
                 NewEvents(user),
-                new Principal(user));
+                new Principal(user),
+                new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
             result = await service.RequestRetryAsync(new OperationRunId("run-r4"));
         }
 
@@ -1136,7 +1137,8 @@ public sealed class OperatorActionAuditSqlServerTests : IAsyncLifetime
                 new FixedWorkflowResolver(new WorkflowDefinition(new WorkflowDefinitionId("Test.Module.RetryWorkflow"), "Retry", "Test.Module", ["Step1"])),
                 new SqlWorkflowPersistence(db),
                 db),
-            NewUnit(db, new Principal(user)));
+            NewUnit(db, new Principal(user)),
+            new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
     }
 
     private sealed class AllowOperationCancel : IOperationRunCancelAuthorizationService

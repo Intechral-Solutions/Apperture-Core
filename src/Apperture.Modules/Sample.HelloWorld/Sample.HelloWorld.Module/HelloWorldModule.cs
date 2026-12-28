@@ -7,6 +7,7 @@ using Apperture.Core.Domain.Governance;
 using Apperture.Core.Domain.Operations;
 using Apperture.Core.Domain.Procedures;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Sample.HelloWorld;
 
@@ -50,7 +51,7 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
                 Category: "Demo",
                 ProcedureLaunchKind.Workflow,
                 DefinitionId.Value,
-                """{"fields":[{"key":"name","type":"string","required":true,"label":"Name","help":"Shown in the DoWork step output."}]}"""),
+                InputSpecification.For<GreetInputs>()),
             new ModuleProcedureDeclaration(
                 "Sample.HelloWorld.procedures.opPing",
                 "Operation ping",
@@ -58,7 +59,7 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
                 Category: "Demo",
                 ProcedureLaunchKind.Operation,
                 OperationDefId.Value,
-                """{"fields":[{"key":"message","type":"string","required":true,"label":"Message","help":"Persisted on the operation start request."}]}""")
+                InputSpecification.For<PingInputs>())
         ]
     };
 
@@ -85,7 +86,7 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
             "DoWork",
             ModuleId,
             OperationCategory.Command,
-            ParameterSchema: """{"fields":[{"key":"message","type":"string","required":false}]}""",
+            Inputs: InputSpecification.For<DoWorkInputs>(),
             RequiredPermissions:
             [
                 new PermissionDescriptor(

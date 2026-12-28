@@ -29,6 +29,7 @@ public static class OperationItemRetryErrorCodes
     public const string ModuleUnsupported = "module_retry_unsupported";
     public const string DefinitionUnavailable = "definition_not_executable";
     public const string IntegrationNotRunnable = "integration_not_runnable";
+    public const string InvalidInputs = "invalid_inputs";
 
     // SDK-4B reconciliation
     public const string ChildRunCancelled = "child_run_cancelled";

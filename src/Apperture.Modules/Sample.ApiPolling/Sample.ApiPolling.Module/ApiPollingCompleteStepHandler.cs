@@ -1,6 +1,7 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
@@ -20,6 +21,7 @@ public sealed class ApiPollingCompleteStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
+        var inputs = parameters.ReadInputs<PollInputs>();
         var runId = context.Signals.Correlation.RunId ?? context.RunId
             ?? throw OperatorExecutionResult.FailSummaryOnly(
                 "Complete requires a run id to locate the sync batch.");
@@ -48,11 +50,11 @@ public sealed class ApiPollingCompleteStepHandler : IStepHandler
         var skipped = totals.SkippedCount;
         var succeeded = totals.SucceededCount;
 
-        var strictMode = ApiPollingParameterReader.ResolveStrictMode(parameters);
-        var failOnRecordError = ApiPollingParameterReader.ResolveFailOnRecordError(parameters);
-        var includeDeleted = ApiPollingParameterReader.ResolveIncludeDeleted(parameters);
-        var pageSize = ApiPollingParameterReader.ResolvePageSize(parameters);
-        var maxRecords = ApiPollingParameterReader.ResolveMaxRecords(parameters);
+        var strictMode = inputs.StrictMode;
+        var failOnRecordError = inputs.FailOnRecordError;
+        var includeDeleted = inputs.IncludeDeleted;
+        var pageSize = inputs.PageSize;
+        var maxRecords = inputs.MaxRecordsPerSync;
         var status = ApiPollingClassifier.ResolveBatchStatus(succeeded, failed, skipped, strictMode);
         var groupStatus = ApiPollingOperationItemization.MapGroupStatus(status);
 
