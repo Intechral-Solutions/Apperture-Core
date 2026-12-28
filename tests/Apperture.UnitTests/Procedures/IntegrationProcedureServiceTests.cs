@@ -274,6 +274,7 @@ public sealed class IntegrationProcedureServiceTests
 
         var procedures = new Mock<IProcedureRegistryService>();
         procedures.Setup(s => s.GetProcedureAsync(procedure.Id, It.IsAny<CancellationToken>())).ReturnsAsync(procedure);
+        procedures.Setup(s => s.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([procedure]);
 
         var operations = new Mock<IOperationRegistryService>();
         operations.Setup(s => s.GetOperationAsync(It.IsAny<Apperture.Core.Domain.Operations.OperationId>(), It.IsAny<CancellationToken>()))
@@ -363,15 +364,45 @@ public sealed class IntegrationProcedureServiceTests
         dispatched!.Parameters.Should().BeEquivalentTo(new Dictionary<string, object?> { ["message"] = "hi", ["successMode"] = "withheld" });
     }
 
+    [Theory]
+    [InlineData("""{}""", "count is required")]
+    [InlineData("""{"count":"many"}""", "count must be a whole number")]
+    [InlineData("""{"count":99}""", "count must be 9 or less")]
+    [InlineData("""{"count":1,"cuont":1}""", "'cuont' is not an input")]
+    [InlineData("""{"count":1,"retryOf":"x"}""", "'retryOf' is set by Apperture")]
+    public async Task A_procedure_without_inputs_uses_those_of_its_operation(string json, string reason)
+    {
+        var (sut, dispatched) = CreateOverModule(new OperationInputsModule());
+
+        var detail = await sut.GetProcedureAsync(IntegrationKey, OperationInputsModule.ProcedureId);
+        var outcome = await sut.LaunchAsync(IntegrationKey, OperationInputsModule.ProcedureId, new IntegrationProcedureLaunchRequest(Values(json), null, null));
+
+        detail!.ParameterFields.Select(f => f.Key).Should().Equal("count");
+        outcome.Should().BeOfType<IntegrationProcedureLaunchOutcome.Failed>().Which.Message.Should().Contain(reason);
+        dispatched().Should().BeNull("no run may exist for a refused launch");
+    }
+
+    private static Dictionary<string, object?>? Values(string json) =>
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(json);
+
     /// <summary>Launches the shipped Operation ping procedure with values as they arrive in a request.</summary>
     private static async Task<(IntegrationProcedureLaunchOutcome Outcome, StartOperationRequest? Dispatched)> LaunchPingAsync(string json)
     {
+        var (sut, dispatched) = CreateOverModule(new global::Sample.HelloWorld.HelloWorldModule());
+        var outcome = await sut.LaunchAsync(
+            IntegrationKey, "Sample.HelloWorld.procedures.opPing", new IntegrationProcedureLaunchRequest(Values(json), null, null));
+        return (outcome, dispatched());
+    }
+
+    private static (IntegrationProcedureService Sut, Func<StartOperationRequest?> Dispatched) CreateOverModule(IModule module)
+    {
+        var moduleId = module.GetManifest().Id;
         var now = DateTimeOffset.UtcNow;
         var integrations = new Mock<IIntegrationManagementService>();
         integrations.Setup(s => s.GetIntegrationAsync(It.IsAny<IntegrationId>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DomainIntegration(new IntegrationId(IntegrationKey), "Test", ModuleId, null, IntegrationState.Active, null, now, now));
+            .ReturnsAsync(new DomainIntegration(new IntegrationId(IntegrationKey), "Test", moduleId, null, IntegrationState.Active, null, now, now));
         var readiness = new Mock<IIntegrationReadinessService>();
-        SetupProcedureReadiness(readiness, new IntegrationReadinessProjection(IntegrationKey, ModuleId, true, 0, 0, Array.Empty<IntegrationReadinessIssue>()));
+        SetupProcedureReadiness(readiness, new IntegrationReadinessProjection(IntegrationKey, moduleId, true, 0, 0, Array.Empty<IntegrationReadinessIssue>()));
 
         StartOperationRequest? dispatched = null;
         var dispatch = new Mock<IOperationStartDispatchService>();
@@ -383,7 +414,7 @@ public sealed class IntegrationProcedureServiceTests
                 new Apperture.Core.Domain.Operations.OperationId("Sample.HelloWorld.DoWork"),
                 "requested"));
 
-        IModule[] modules = [new global::Sample.HelloWorld.HelloWorldModule()];
+        IModule[] modules = [module];
         var sut = new IntegrationProcedureService(
             integrations.Object,
             readiness.Object,
@@ -396,10 +427,39 @@ public sealed class IntegrationProcedureServiceTests
             Mock.Of<IOperationStartAuthorizationService>(),
             TestExecutionStarts.Create(operations: dispatch.Object));
 
-        var values = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(json);
-        var outcome = await sut.LaunchAsync(
-            IntegrationKey, "Sample.HelloWorld.procedures.opPing", new IntegrationProcedureLaunchRequest(values, null, null));
-        return (outcome, dispatched);
+        return (sut, () => dispatched);
+    }
+
+    /// <summary>The procedure declares nothing itself; its operation does.</summary>
+    private sealed class OperationInputsModule : Apperture.ModuleSdk.ModuleBase, IOperationDefinitionProvider
+    {
+        public const string ProcedureId = "Test.Inputs.procedures.run";
+
+        public override ModuleManifest GetManifest() => new("Test.Inputs", "Test inputs", "1.0.0", "Test")
+        {
+            Procedures = [new ModuleProcedureDeclaration(ProcedureId, "Run", null, null, ProcedureLaunchKind.Operation, "Test.Inputs.Act", null)],
+        };
+
+        public override async IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public async IAsyncEnumerable<OperationDefinition> GetOperationsAsync(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield return new OperationDefinition(
+                new Apperture.Core.Domain.Operations.OperationId("Test.Inputs.Act"), "Act", "Test.Inputs", OperationCategory.Command,
+                new InputSpecification("test", 1,
+                [
+                    new InputField { Name = "count", Type = InputType.WholeNumber, Required = true, Max = 9L },
+                    new InputField { Name = "retryOf", Type = InputType.Text, PlatformSupplied = true },
+                ]),
+                []);
+        }
     }
 
     private static void SetupProcedureReadiness(

@@ -360,7 +360,7 @@ var inputs = parameters.ReadInputs<ImportInputs>();
 | Property | Becomes |
 |----------|---------|
 | `string` | Short text. `[Input(LongText = true)]` for several lines, `[InputChoices(...)]` for a list |
-| `long`, `int`, `short`, `byte` | Whole number. A smaller type also sets its own limits |
+| `long`, `int`, `short`, `byte` | Whole number. A smaller type also sets its own limits, and a wider `[InputRange]` is a fault |
 | `decimal` | Exact decimal. `double` and `float` are refused, because they round |
 | `bool` | Yes or no |
 | `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan` | Date (`2026-01-31`), time (`14:30`), date and time with its offset, duration (`01:30:00`) |
@@ -369,7 +369,7 @@ var inputs = parameters.ReadInputs<ImportInputs>();
 - **Required or not.** An input is required when it is marked `required`, or when it cannot be null and still has its starting value (`0` or `""`). A nullable property, a `bool`, `[Input(Optional = true)]`, or a starting value of your own makes it optional. Your own starting value is the default.
 - **Names.** The request uses the property name in camelCase. `[Input(Name = "...")]` changes it.
 - **Limits.** `[InputRange]` for numbers, dates and times (give decimals and dates as text), `[InputLength]` for text.
-- **Class shape.** A public constructor without arguments, and public setters (`init` is fine). A class without any attribute works too.
+- **Class shape.** A public constructor without arguments, and public getters and setters (`init` is fine). A class without any attribute works too.
 
 What Apperture does with it:
 
@@ -380,7 +380,7 @@ What Apperture does with it:
 
 A step that runs for several procedures should read a smaller class that holds only the inputs they all declare. The module test host fails a test whose step looks up a name that nothing declares.
 
-`WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, and a procedure that declares `null`, get their values unchecked, with their natural JSON types. Runs started by a schedule receive no values yet, so a step that a schedule can start must cope with missing ones.
+`WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, or by a procedure that declares `null`, gets its values unchecked, with their natural JSON types. Only the names that Apperture sets itself for one of that workflow's procedures are refused. A procedure that declares `null` and starts an operation uses the operation's own inputs. A start that names a procedure which does not start that workflow or operation is refused. A retry whose saved procedure no longer exists is repeated unchecked. Runs started by a schedule receive no values yet, so a step that a schedule can start must cope with missing ones.
 
 ---
 

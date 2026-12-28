@@ -55,6 +55,17 @@ internal static class InputClassReader
 
     private static IEnumerable<PropertyInfo> InputProperties(Type type, List<InputProblem> faults)
     {
+        // A marked property that is not public would otherwise be left out without a word.
+        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            foreach (var property in current.GetProperties(Hidden).Where(p => p.IsDefined(typeof(InputAttribute), inherit: false)))
+            {
+                if (property.GetAccessors().All(a => a.IsStatic))
+                    faults.Add(new InputProblem(NameOf(property), $"Input '{NameOf(property)}' cannot be used, because its property is not a public instance property."));
+            }
+        }
+
         // Base classes first, then the order in the source file.
         var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.GetIndexParameters().Length == 0)
@@ -63,7 +74,9 @@ internal static class InputClassReader
 
         foreach (var property in properties)
         {
-            if (property.SetMethod is { IsPublic: true })
+            if (property.SetMethod is { IsPublic: true } && property.GetMethod is null)
+                faults.Add(new InputProblem(NameOf(property), $"Input '{NameOf(property)}' cannot be described, because its property has no getter to read its starting value from."));
+            else if (property.SetMethod is { IsPublic: true })
                 yield return property;
             else if (property.IsDefined(typeof(InputAttribute)))
                 faults.Add(new InputProblem(NameOf(property), $"Input '{NameOf(property)}' cannot be filled in, because its property has no public setter."));
@@ -99,9 +112,19 @@ internal static class InputClassReader
             faults.Add(new InputProblem(name, $"Input '{name}' is marked both required and optional."));
 
         // An untouched starting value (0, or an empty text) is not a default: the author did not choose it, so the operator must.
-        var start = mandatory ? null : Canonical(property.GetValue(sample));
+        object? startingValue = null;
+        try
+        {
+            startingValue = mandatory ? null : property.GetValue(sample);
+        }
+        catch (TargetInvocationException ex)
+        {
+            faults.Add(new InputProblem(name, $"Input '{name}' cannot be described, because reading its starting value failed: {ex.InnerException?.Message}"));
+        }
+
+        var start = Canonical(startingValue);
         var untouched = start is string { Length: 0 }
-            || (start is not null && !canBeNull && valueType.IsValueType && Equals(property.GetValue(sample), Activator.CreateInstance(valueType)));
+            || (start is not null && !canBeNull && valueType.IsValueType && Equals(startingValue, Activator.CreateInstance(valueType)));
         var optional = canBeNull || input?.Optional == true || type == InputType.YesNo;
         var @default = untouched && (!optional || start is string) ? null : start;
 
@@ -113,8 +136,8 @@ internal static class InputClassReader
             Help = input?.Help,
             Required = mandatory || (!optional && @default is null),
             Default = @default,
-            Min = Limit(name, type, range?.Min, "smallest", faults) ?? NarrowestWhole(valueType, "MinValue"),
-            Max = Limit(name, type, range?.Max, "largest", faults) ?? NarrowestWhole(valueType, "MaxValue"),
+            Min = Limit(name, valueType, type, range?.Min, "smallest", faults) ?? NarrowestWhole(valueType, "MinValue"),
+            Max = Limit(name, valueType, type, range?.Max, "largest", faults) ?? NarrowestWhole(valueType, "MaxValue"),
             MinLength = length is { Min: not 0 } ? length.Min : null,
             MaxLength = length?.Max,
             Choices = valueType.IsEnum
@@ -160,7 +183,7 @@ internal static class InputClassReader
             ? Convert.ToInt64(type.GetField(field)!.GetValue(null), CultureInfo.InvariantCulture)
             : null;
 
-    private static object? Limit(string name, InputType type, string? text, string which, List<InputProblem> faults)
+    private static object? Limit(string name, Type valueType, InputType type, string? text, string which, List<InputProblem> faults)
     {
         if (text is null)
             return null;
@@ -171,7 +194,12 @@ internal static class InputClassReader
         }
 
         if (InputValueConverter.TryConvert(type, text, out var value, out var problem) && value is not null)
+        {
+            if (value is long whole && (whole < (long?)NarrowestWhole(valueType, "MinValue") || whole > (long?)NarrowestWhole(valueType, "MaxValue")))
+                faults.Add(new InputProblem(name, $"Input '{name}' has a {which} value of {whole}, which its type {valueType.Name} cannot hold. Use a larger type, such as long."));
             return value;
+        }
+
         faults.Add(new InputProblem(name, $"Input '{name}' has a {which} value of '{text}', which {problem ?? "must not be blank."}"));
         return null;
     }

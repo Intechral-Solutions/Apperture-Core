@@ -88,9 +88,8 @@
 
         if (string.Equals(f.Type, "int", StringComparison.OrdinalIgnoreCase) && long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var i))
             Values[f.Key] = i;
-        else if (decimal.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var d))
-            Values[f.Key] = d;
         else
+            // Sent as typed: reading it here would round a long decimal before the server could refuse it.
             Values[f.Key] = text;
         _ = NotifyChangedAsync();
     }

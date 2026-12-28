@@ -154,7 +154,7 @@ public sealed class Ctx2HistoricalProvenanceTests
             new StubExecutor(),
             new UnresolvableDefinitionResolver(),
             "worker",
-            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }),
+            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }), procedures: null,
             audit: audit);
 
         (await processor.TryClaimAsync(run.Id)).Should().BeTrue();
@@ -173,7 +173,7 @@ public sealed class Ctx2HistoricalProvenanceTests
             new StubExecutor(),
             new StubDefinitionResolver(new WorkflowDefinition(WorkflowId, "HelloWorld", "Sample.HelloWorld", new[] { "Step1" })),
             "worker",
-            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }),
+            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }), procedures: null,
             audit: directAudit);
 
         var ex = new DefinitionNotExecutableException(WorkflowId.Value, ExecutionDefinitionKind.Workflow, "not effectively active");

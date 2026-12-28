@@ -168,9 +168,9 @@ Procedures are registered via `IProcedureRegistryService` from enabled module ma
 | Rule | Detail |
 |------|--------|
 | One description | The form, the launch check, a retry and the worker use the same `InputSpecification` |
-| Precedence | A procedure's inputs apply to its runs. An operation started without them uses its own |
-| `null` | Nothing is declared: values pass unchecked with their natural JSON types |
-| Startup | `ModuleInputValidator` stops the worker and the management host on a faulty description: unsupported type, duplicate or blank name, invalid default, impossible limit, empty choice list |
+| Precedence | A procedure's inputs apply to its runs. An operation started without a procedure, or by one that declares `null`, uses its own |
+| `null` | When neither the procedure nor its operation declares inputs, values pass unchecked with their natural JSON types. Names that Apperture sets itself are still refused |
+| Startup | `ModuleInputValidator` stops the worker and the management host on a faulty description: unsupported type, duplicate or blank name, invalid default, impossible limit or one the property cannot hold, empty choice list, property that cannot be read and set publicly |
 | Saved form | `ToJson()` and `InputSpecification.FromJson(...)` give back the same description |
 
 The wider plan is in [operator input conventions](operator-input-conventions.md).

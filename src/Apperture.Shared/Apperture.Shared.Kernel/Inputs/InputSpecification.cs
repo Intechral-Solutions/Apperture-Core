@@ -76,7 +76,7 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
             if (field is null && options.RefuseUnknown)
                 problems.Add(new InputProblem(name, $"'{name}' is not an input that is accepted here."));
             else if (field is { PlatformSupplied: true } && options.RefusePlatformSupplied)
-                problems.Add(new InputProblem(name, $"'{name}' is set by Apperture and cannot be given at launch."));
+                problems.Add(InputProblem.SetByApperture(name));
         }
 
         foreach (var field in Fields)

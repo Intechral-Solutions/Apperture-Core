@@ -7,6 +7,37 @@ namespace Apperture.UnitTests.Inputs;
 /// <summary>What a launch refuses, and what is let through when Apperture repeats or starts a run itself.</summary>
 public sealed class InputCheckTests
 {
+    [Theory]
+    [InlineData(InputType.Text)]
+    [InlineData(InputType.LongText)]
+    [InlineData(InputType.WholeNumber)]
+    [InlineData(InputType.Decimal)]
+    [InlineData(InputType.YesNo)]
+    [InlineData(InputType.Date)]
+    [InlineData(InputType.Time)]
+    [InlineData(InputType.DateTime)]
+    [InlineData(InputType.Duration)]
+    [InlineData(InputType.Choice)]
+    public void No_message_repeats_the_value_that_was_refused(InputType type)
+    {
+        const string marker = "private-marker";
+        var spec = new InputSpecification("test", 1,
+        [
+            new InputField
+            {
+                Name = "a",
+                Type = type,
+                MaxLength = type is InputType.Text or InputType.LongText ? 3 : null,
+                Choices = type == InputType.Choice ? [new InputChoice("x")] : [],
+            },
+        ]);
+
+        var check = spec.Check(new Dictionary<string, object?> { ["a"] = marker, ["b"] = marker }, InputCheckOptions.Launch);
+
+        check.Problems.Should().HaveCount(2);
+        check.Message.Should().NotContain(marker);
+    }
+
     private static readonly InputSpecification Spec = new("test", 1,
     [
         new InputField { Name = "name", Type = InputType.Text, Label = "Full name", Required = true, MaxLength = 5 },

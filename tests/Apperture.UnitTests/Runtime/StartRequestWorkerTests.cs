@@ -32,7 +32,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new NoOpExecutor();
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
         (await processor.TryClaimAsync("r1")).Should().BeFalse();
@@ -55,7 +55,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new NoOpExecutor();
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "new-worker", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "new-worker", DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
 
@@ -82,7 +82,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new NoOpExecutor();
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "other-worker", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "other-worker", DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("r1")).Should().BeFalse();
     }
@@ -119,7 +119,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new NoOpExecutor();
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
         await processor.ProcessClaimedAsync("r1");
@@ -172,7 +172,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new ThrowingExecutor();
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
         await processor.ProcessClaimedAsync("r1");
@@ -226,7 +226,7 @@ public sealed class StartRequestWorkerTests
         });
         await db.SaveChangesAsync();
 
-        var processor = new WorkflowStartRequestProcessor(db, new DeclaredFailureExecutor(), DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, new DeclaredFailureExecutor(), DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
         await processor.ProcessClaimedAsync("r1");
@@ -251,7 +251,7 @@ public sealed class StartRequestWorkerTests
             new DeclaredSuccessExecutor(),
             DefaultDefinitionResolver(),
             "test-worker",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             logger);
 
         (await processor.TryClaimAsync("r-succ-declared")).Should().BeTrue();
@@ -275,7 +275,7 @@ public sealed class StartRequestWorkerTests
             new NoOpExecutor(),
             DefaultDefinitionResolver(),
             "test-worker",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             logger);
 
         (await processor.TryClaimAsync("r-succ-legacy")).Should().BeTrue();
@@ -299,7 +299,7 @@ public sealed class StartRequestWorkerTests
             new DeclaredFailureExecutor(),
             DefaultDefinitionResolver(),
             "test-worker",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             logger);
 
         (await processor.TryClaimAsync("r-fail-declared")).Should().BeTrue();
@@ -323,7 +323,7 @@ public sealed class StartRequestWorkerTests
             new ThrowingExecutor(),
             DefaultDefinitionResolver(),
             "test-worker",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             logger);
 
         (await processor.TryClaimAsync("r-fail-legacy")).Should().BeTrue();
@@ -362,7 +362,7 @@ public sealed class StartRequestWorkerTests
             new NoOpExecutor(),
             definitionResolver,
             "test-worker",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             moduleRegistry: moduleRegistry);
 
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
@@ -417,7 +417,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new NoOpExecutor();
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "test-worker", DefaultLeaseOptions(), procedures: null);
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
 
         var before = (await db.WorkflowStartRequests.SingleAsync(x => x.RunId == "r1")).ClaimedAt;
@@ -463,7 +463,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new OwnershipStealingExecutor(db);
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions(), procedures: null);
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
 
         await processor.ProcessClaimedAsync("r1");
@@ -487,7 +487,7 @@ public sealed class StartRequestWorkerTests
         await db.SaveChangesAsync();
 
         var executor = new ParkAfterFirstStepExecutor(db);
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
         await processor.ProcessClaimedAsync("r1");
@@ -583,10 +583,10 @@ public sealed class StartRequestWorkerTests
         });
         await db.SaveChangesAsync();
 
-        var processorB = new WorkflowStartRequestProcessor(db, new NoOpExecutor(), DefaultDefinitionResolver(), "worker-b", DefaultLeaseOptions());
+        var processorB = new WorkflowStartRequestProcessor(db, new NoOpExecutor(), DefaultDefinitionResolver(), "worker-b", DefaultLeaseOptions(), procedures: null);
         (await processorB.TryClaimAsync("r1")).Should().BeTrue();
 
-        var processorA = new WorkflowStartRequestProcessor(db, new NoOpExecutor(), DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions());
+        var processorA = new WorkflowStartRequestProcessor(db, new NoOpExecutor(), DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions(), procedures: null);
         await processorA.ProcessClaimedAsync("r1");
 
         var instance = await db.WorkflowInstances.SingleAsync(x => x.Id == "i1");

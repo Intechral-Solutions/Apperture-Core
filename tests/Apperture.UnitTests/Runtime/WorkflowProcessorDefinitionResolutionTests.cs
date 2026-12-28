@@ -44,7 +44,7 @@ public sealed class WorkflowProcessorDefinitionResolutionTests
             executor,
             definitionResolver,
             "worker",
-            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }),
+            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }), procedures: null,
             moduleRegistry: stubRegistry);
 
         var act = async () => await InvokeResolve(processor, "Sample.HelloWorld.HelloWorld");
@@ -69,7 +69,7 @@ public sealed class WorkflowProcessorDefinitionResolutionTests
             executor,
             definitionResolver,
             "worker",
-            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }),
+            Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }), procedures: null,
             audit: audit);
 
         var ex = new DefinitionNotExecutableException("wf.def", ExecutionDefinitionKind.Workflow, "not effectively active");

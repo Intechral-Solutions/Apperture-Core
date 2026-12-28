@@ -30,7 +30,23 @@ public static class LaunchInputs
         (await FindAsync(procedures, ProcedureLaunchKind.Operation, operation.Id.Value, procedureId, cancellationToken).ConfigureAwait(false))?.Inputs
         ?? operation.Inputs;
 
-    private static async ValueTask<ProcedureDefinition?> FindAsync(
+    /// <summary>The inputs a launch of this procedure asks for: its own, or else those of the operation it starts.</summary>
+    public static async ValueTask<InputSpecification?> ForProcedureAsync(
+        ProcedureDefinition procedure,
+        IOperationRegistryService operations,
+        CancellationToken cancellationToken = default)
+    {
+        if (procedure.Inputs is not null || procedure.LaunchKind != ProcedureLaunchKind.Operation)
+            return procedure.Inputs;
+
+        var operation = await operations.GetOperationAsync(new OperationId(procedure.TargetDefinitionId), cancellationToken).ConfigureAwait(false);
+        return operation?.Inputs;
+    }
+
+    /// <summary>
+    /// The named procedure, or null when no procedure of that name starts this target. Names must match exactly, capitals included.
+    /// </summary>
+    public static async ValueTask<ProcedureDefinition?> FindAsync(
         IProcedureRegistryService? procedures,
         ProcedureLaunchKind kind,
         string targetDefinitionId,

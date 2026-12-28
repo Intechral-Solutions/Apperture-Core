@@ -28,7 +28,7 @@ public sealed class WorkflowCancelTests
         await db.SaveChangesAsync();
 
         var executor = new CountingExecutor();
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions(), procedures: null);
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
 
         await processor.ProcessClaimedAsync("r1");
@@ -56,7 +56,7 @@ public sealed class WorkflowCancelTests
         await db.SaveChangesAsync();
 
         var executor = new CancelAfterFirstStepExecutor(db);
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions(), procedures: null);
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
 
         await processor.ProcessClaimedAsync("r1");
@@ -75,7 +75,7 @@ public sealed class WorkflowCancelTests
         await db.SaveChangesAsync();
 
         var executor = new CancelOnLastStepExecutor(db);
-        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions());
+        var processor = new WorkflowStartRequestProcessor(db, executor, DefaultDefinitionResolver(), "worker-a", DefaultLeaseOptions(), procedures: null);
         (await processor.TryClaimAsync("r1")).Should().BeTrue();
 
         await processor.ProcessClaimedAsync("r1");

@@ -46,12 +46,12 @@ public sealed class OperationStartRequestProcessor
         IOperationRegistryService operationRegistry,
         string workerId,
         IOptions<OperationStartRequestLeaseOptions> leaseOptions,
+        IProcedureRegistryService? procedures,
         ILogger? logger = null,
         IModuleRegistryService? moduleRegistry = null,
         IAuditService? audit = null,
         IOptions<IntegrationExecutionOptions>? integrationExecution = null,
-        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null,
-        IProcedureRegistryService? procedures = null)
+        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null)
     {
         _db = db;
         _executor = executor;

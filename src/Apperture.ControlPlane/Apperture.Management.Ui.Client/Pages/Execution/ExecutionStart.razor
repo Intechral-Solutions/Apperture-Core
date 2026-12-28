@@ -643,7 +643,6 @@
                 dict[field.Key] = field.Type.ToLowerInvariant() switch
                 {
                     "int" => long.Parse(raw, CultureInfo.InvariantCulture),
-                    "decimal" => decimal.Parse(raw, CultureInfo.InvariantCulture),
                     "bool" => bool.Parse(raw),
                     _ => raw
                 };

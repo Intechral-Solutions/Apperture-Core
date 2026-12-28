@@ -44,6 +44,9 @@ public sealed class ProcedureParameterFormTests : BunitContext
     [Theory]
     [InlineData("int", "9007199254740993", 9007199254740993L)]
     [InlineData("int", "abc", "abc")]
+    [InlineData("int", "0.12345678901234567890123456789012345", "0.12345678901234567890123456789012345")]
+    [InlineData("decimal", "0.12345678901234567890123456789012345", "0.12345678901234567890123456789012345")]
+    [InlineData("decimal", "0.10", "0.10")]
     public void A_typed_number_is_kept_as_it_was_typed(string type, string typed, object expected)
     {
         var values = new Dictionary<string, object?>();

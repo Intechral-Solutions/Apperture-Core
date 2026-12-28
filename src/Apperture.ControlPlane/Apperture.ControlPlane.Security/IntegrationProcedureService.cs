@@ -26,6 +26,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
     private readonly IWorkflowStartAuthorizationService _workflowStartAuth;
     private readonly IOperationStartAuthorizationService _operationStartAuth;
     private readonly IAuditedExecutionStartService _starts;
+    private readonly LaunchInputCheckService _inputs;
 
     public IntegrationProcedureService(
         IIntegrationManagementService integrations,
@@ -49,6 +50,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         _workflowStartAuth = workflowStartAuth;
         _operationStartAuth = operationStartAuth;
         _starts = starts;
+        _inputs = new LaunchInputCheckService(procedures, operations);
     }
 
     /// <inheritdoc />
@@ -103,7 +105,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         var permOk = await HasProcedurePermissionsAsync(procedure, cancellationToken).ConfigureAwait(false);
         var executionStartOk = !targetOk || await HasExecutionStartPermissionAsync(procedure, cancellationToken).ConfigureAwait(false);
         var blocked = BuildBlockedCodes(integrationBlockedReason, targetOk, permOk, executionStartOk, procedure.LaunchKind);
-        var fields = ToParameterFields(procedure.Inputs);
+        var fields = ToParameterFields(await LaunchInputs.ForProcedureAsync(procedure, _operations, cancellationToken).ConfigureAwait(false));
         return new IntegrationProcedureDetailDto(
             procedure.Id,
             procedure.DisplayName,
@@ -173,19 +175,17 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
                 ex.Message);
         }
 
-        IReadOnlyDictionary<string, object?>? parameters = request.Parameters;
-        if (procedure.Inputs is not null)
+        var check = procedure.LaunchKind == ProcedureLaunchKind.Operation
+            ? await _inputs.CheckOperationAsync(procedure.TargetDefinitionId, procedure.Id, request.Parameters, InputCheckOptions.Launch, cancellationToken).ConfigureAwait(false)
+            : await _inputs.CheckWorkflowAsync(procedure.TargetDefinitionId, procedure.Id, request.Parameters, InputCheckOptions.Launch, cancellationToken).ConfigureAwait(false);
+        if (!check.IsValid)
         {
-            var check = procedure.Inputs.Check(parameters, InputCheckOptions.Launch);
-            if (!check.IsValid)
-            {
-                return new IntegrationProcedureLaunchOutcome.Failed(
-                    IntegrationProcedureLaunchErrorCode.InvalidParameters,
-                    check.Message);
-            }
-
-            parameters = check.Values;
+            return new IntegrationProcedureLaunchOutcome.Failed(
+                IntegrationProcedureLaunchErrorCode.InvalidParameters,
+                check.Message);
         }
+
+        var parameters = check.Values;
 
         try
         {

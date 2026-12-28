@@ -50,6 +50,7 @@ Inputs that steps read but no form offered before:
 - The sample forms show the inputs above. Yes-or-no inputs are checkboxes, and fixture and snapshot ids are lists.
 - An unknown name is refused. It used to be ignored.
 - `$top` outside 1 to 100 is refused at launch. It used to be adjusted.
+- A direct start that names a procedure which does not start that target is refused. It used to run.
 - A retry whose saved values no longer fit is refused and names the inputs.
 - Greet's result names the person: "HelloWorld workflow completed for Ada."
 
@@ -77,10 +78,25 @@ worker ignores the description (workflow, operation) · launch accepts unknown n
 
 ## 6. Independent review
 
-Not done yet.
+| Round | Reviewer | Commit | Verdict |
+|---|---|---|---|
+| 1 | Separate agent, own clone and builds | `2bc9068e` | Reject: F-01 and F-02 block |
+
+| ID | Finding | Handling |
+|---|---|---|
+| F-01 Medium | A direct start that names no procedure, or a wrong one, skipped every check, including the names only Apperture may set | A name that does not start the target is refused, for workflows and operations. Without a procedure, the names Apperture sets are refused. Other values of a workflow start without a procedure still pass unchecked: that is the agreed design, and the raw start screen uses it |
+| F-02 Medium | A procedure that declares nothing over an operation that does was launched and shown without inputs, while the worker used the operation's | The procedure screen and launch use the same lookup as the worker |
+| F-03 Medium | A limit wider than the property was accepted | Fault at startup |
+| F-04 Low | The form rounded long decimals before sending them | Sent as typed, on both start screens. Only the procedure form has a component test |
+| F-05 Low | A property without a getter, with a failing getter, or marked but not public was not named | Three named faults |
+| F-06 Low | Nothing noticed when the worker left out the procedure registry | The argument is now required, so leaving it out does not compile |
+| F-07 Low | Nothing noticed a refusal message that repeats the value | Test for every type |
+| F-08 Informational | A procedure launch whose values are not an object gets its 400 before the permission check; the audit row of a direct start counts defaults too | No action |
 
 ## 7. Remaining risks
 
+- A workflow can still be started directly without naming a procedure, and then only the names Apperture sets are refused. The address is deprecated.
+- A retry whose saved procedure no longer exists, or starts something else, is repeated unchecked, as before.
 - Runs started by a schedule still receive no values, so a scheduled Greet has no name. That is INP-1.2.
 - A saved File import or API polling request that holds `0` for a maximum now fails with a clear message. It used to fall back to the default.
 - Dates and times are typed as text until the form gets its own controls.

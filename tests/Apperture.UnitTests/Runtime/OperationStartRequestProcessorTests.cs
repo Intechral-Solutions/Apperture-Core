@@ -37,7 +37,7 @@ public sealed class OperationStartRequestProcessorTests
                 Inputs: null,
                 RequiredPermissions: Array.Empty<PermissionDescriptor>())),
             "worker-a",
-            DefaultLeaseOptions());
+            DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("run-1")).Should().BeTrue();
         await processor.ProcessClaimedAsync("run-1");
@@ -83,7 +83,7 @@ public sealed class OperationStartRequestProcessorTests
                 Inputs: null,
                 RequiredPermissions: Array.Empty<PermissionDescriptor>())),
             "worker-a",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             logger);
 
         (await processor.TryClaimAsync("run-signal-1")).Should().BeTrue();
@@ -122,7 +122,7 @@ public sealed class OperationStartRequestProcessorTests
             new NoOpExecutor(),
             nullOpRegistry,
             "worker-a",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             moduleRegistry: moduleRegistry);
 
         (await processor.TryClaimAsync("run-1")).Should().BeTrue();
@@ -167,7 +167,7 @@ public sealed class OperationStartRequestProcessorTests
                 Inputs: null,
                 RequiredPermissions: Array.Empty<PermissionDescriptor>())),
             "worker-a",
-            DefaultLeaseOptions());
+            DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("run-2")).Should().BeTrue();
         await processor.ProcessClaimedAsync("run-2");
@@ -200,7 +200,7 @@ public sealed class OperationStartRequestProcessorTests
                 Inputs: null,
                 RequiredPermissions: Array.Empty<PermissionDescriptor>())),
             "worker-a",
-            DefaultLeaseOptions());
+            DefaultLeaseOptions(), procedures: null);
 
         (await processor.TryClaimAsync("run-3")).Should().BeTrue();
         await processor.ProcessClaimedAsync("run-3");
@@ -230,7 +230,7 @@ public sealed class OperationStartRequestProcessorTests
                 Inputs: null,
                 RequiredPermissions: Array.Empty<PermissionDescriptor>())),
             "worker-a",
-            DefaultLeaseOptions(),
+            DefaultLeaseOptions(), procedures: null,
             logger);
 
         (await processor.TryClaimAsync("run-4")).Should().BeTrue();

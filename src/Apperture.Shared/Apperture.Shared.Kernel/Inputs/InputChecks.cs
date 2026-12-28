@@ -1,7 +1,11 @@
 namespace Apperture.Shared.Kernel.Inputs;
 
 /// <summary>Something wrong with one input: a value that was given, or its definition. The message can be shown as it is.</summary>
-public sealed record InputProblem(string Field, string Message);
+public sealed record InputProblem(string Field, string Message)
+{
+    /// <summary>A launch gave a value that only Apperture may set.</summary>
+    public static InputProblem SetByApperture(string name) => new(name, $"'{name}' is set by Apperture and cannot be given at launch.");
+}
 
 /// <summary>What to check, which depends on where the values came from.</summary>
 public sealed record InputCheckOptions

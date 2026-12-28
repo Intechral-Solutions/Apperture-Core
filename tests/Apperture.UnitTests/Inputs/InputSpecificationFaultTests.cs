@@ -71,6 +71,12 @@ public sealed class InputSpecificationFaultTests
         { typeof(EnumChoices), "but its enum already does" },
         { typeof(RequiredAndOptional), "marked both required and optional" },
         { typeof(NoSetter), "has no public setter" },
+        { typeof(NoGetter), "Input 'value' cannot be described, because its property has no getter" },
+        { typeof(ThrowingGetter), "Input 'value' cannot be described, because reading its starting value failed: no luck" },
+        { typeof(NotPublic), "Input 'value' cannot be used, because its property is not a public instance property" },
+        { typeof(InheritsNotPublic), "Input 'value' cannot be used, because its property is not a public instance property" },
+        { typeof(LimitTooLarge), "largest value of 5000000000, which its type Int32 cannot hold" },
+        { typeof(LimitTooSmall), "smallest value of -1, which its type Byte cannot hold" },
         { typeof(RangeOnText), "smallest value, which this type of input does not support" },
         { typeof(UnreadableRange), "has a smallest value of 'soon', which must be written as" },
         { typeof(NoEmptyConstructor), "must be a class with a public constructor that takes no arguments" },
@@ -135,6 +141,49 @@ public sealed class InputSpecificationFaultTests
     {
         [Input]
         public string Value { get; } = "";
+    }
+
+    private sealed class NoGetter
+    {
+        private string? _value;
+
+        public string? Value
+        {
+            set => _value = value;
+        }
+
+        public override string ToString() => _value ?? "";
+    }
+
+    private sealed class ThrowingGetter
+    {
+        public string? Value
+        {
+            get => throw new InvalidOperationException("no luck");
+            init { }
+        }
+    }
+
+    private class NotPublic
+    {
+        [Input]
+        private string? Value { get; init; }
+
+        public override string ToString() => Value ?? "";
+    }
+
+    private sealed class InheritsNotPublic : NotPublic;
+
+    private sealed class LimitTooLarge
+    {
+        [InputRange(0, 5_000_000_000)]
+        public int? Value { get; init; }
+    }
+
+    private sealed class LimitTooSmall
+    {
+        [InputRange(-1, 5)]
+        public byte? Value { get; init; }
     }
 
     private sealed class RangeOnText

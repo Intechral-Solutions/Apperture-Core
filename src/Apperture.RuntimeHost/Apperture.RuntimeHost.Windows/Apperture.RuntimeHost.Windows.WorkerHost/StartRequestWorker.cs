@@ -81,12 +81,12 @@ public sealed class StartRequestWorker : BackgroundService
                     definitionResolver,
                     _workerId,
                     _leaseOptions,
+                    procedures,
                     _logger,
                     moduleRegistry,
                     audit,
                     integrationExecution,
-                    lifecycleEmitter,
-                    procedures);
+                    lifecycleEmitter);
                 var operationRegistry = scope.ServiceProvider.GetRequiredService<IOperationRegistryService>();
                 var operationProcessor = new OperationStartRequestProcessor(
                     db,
@@ -94,12 +94,12 @@ public sealed class StartRequestWorker : BackgroundService
                     operationRegistry,
                     _workerId,
                     _operationLeaseOptions,
+                    procedures,
                     _logger,
                     moduleRegistry,
                     audit,
                     integrationExecution,
-                    lifecycleEmitter,
-                    procedures);
+                    lifecycleEmitter);
 
                 // Best-effort: attempt a small batch each poll.
                 var now = DateTimeOffset.UtcNow;

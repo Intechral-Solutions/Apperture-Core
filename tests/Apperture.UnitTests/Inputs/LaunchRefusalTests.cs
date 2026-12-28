@@ -5,10 +5,12 @@ using Apperture.Management.Api.Controllers;
 using Apperture.Management.Api.Models;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Apperture.UnitTests.Audit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
+using Sample.FileImport;
 using Sample.HelloWorld;
 using Xunit;
 
@@ -50,6 +52,59 @@ public sealed class LaunchRefusalTests
 
         Error(result).Should().Contain(reason);
         dispatched.Should().BeNull("no run may exist for a refused launch");
+    }
+
+    [Theory]
+    [InlineData("no.such.procedure")]
+    [InlineData("Sample.HelloWorld.procedures.GREET")]
+    [InlineData(Ping)]
+    public async Task A_workflow_start_that_names_another_procedure_is_refused(string procedureId)
+    {
+        var (result, dispatched) = await StartWorkflowAsync(procedureId, """{"name":"Ada"}""");
+
+        Error(result).Should().Contain($"Procedure '{procedureId}' does not start 'Sample.HelloWorld.HelloWorld'");
+        dispatched.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("no.such.procedure")]
+    [InlineData(Greet)]
+    public async Task An_operation_start_that_names_another_procedure_is_refused(string procedureId)
+    {
+        var (result, dispatched) = await StartOperationAsync(procedureId, """{"message":"hello"}""");
+
+        Error(result).Should().Contain($"Procedure '{procedureId}' does not start 'Sample.HelloWorld.DoWork'");
+        dispatched.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("retryMode")]
+    [InlineData("RETRYMODE")]
+    public async Task A_workflow_start_without_a_procedure_cannot_give_values_that_Apperture_sets(string name)
+    {
+        var checks = TestLaunchInputs.For(new FileImportModule());
+
+        var forged = await checks.CheckWorkflowAsync(
+            "Sample.FileImport.Import", null, Parameters($$"""{"fixtureId":"x","{{name}}":true,"parentOperationItemId":"not-mine"}"""), InputCheckOptions.Launch);
+        var plain = await checks.CheckWorkflowAsync(
+            "Sample.FileImport.Import", null, Parameters("""{"fixtureId":"x"}"""), InputCheckOptions.Launch);
+
+        forged.Problems.Select(p => p.Field).Should().BeEquivalentTo([name, "parentOperationItemId"]);
+        plain.IsValid.Should().BeTrue("nothing describes the values of such a start, so the others pass as they are");
+    }
+
+    [Fact]
+    public async Task A_saved_run_whose_procedure_is_gone_can_still_be_repeated()
+    {
+        var checks = TestLaunchInputs.For(new FileImportModule());
+
+        foreach (var options in new[] { InputCheckOptions.Retry, InputCheckOptions.PlatformStart })
+        {
+            var check = await checks.CheckWorkflowAsync(
+                "Sample.FileImport.Import", "a.removed.procedure", Parameters("""{"retryMode":true}"""), options);
+            check.IsValid.Should().BeTrue();
+            check.Values.Should().ContainKey("retryMode");
+        }
     }
 
     [Fact]
