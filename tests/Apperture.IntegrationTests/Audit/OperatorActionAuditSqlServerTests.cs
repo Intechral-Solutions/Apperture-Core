@@ -1120,7 +1120,8 @@ public sealed class OperatorActionAuditSqlServerTests : IAsyncLifetime
         new(NewUnit(db, new Principal(user)), NewEvents(user), Workflows(db), Operations(db), new Principal(user), db);
 
     private WorkflowRetryService RetryService(AppertureDbContext db, string user) =>
-        new(db, new AllowRetry(), Workflows(db), NewUnit(db, new Principal(user)), NewEvents(user), new Principal(user));
+        new(db, new AllowRetry(), Workflows(db), NewUnit(db, new Principal(user)), NewEvents(user), new Principal(user),
+            new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
 
     private OperationItemRetryService ItemRetryService(AppertureDbContext db, string user, TestHandler handler)
     {
