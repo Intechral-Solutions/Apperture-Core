@@ -75,11 +75,30 @@ Runner records with checksums on the workstation, under the run ids above (`~/.l
 
 ## 7. Independent review
 
-Pending.
+| Round | Reviewer | Exact commit | Verdict | Findings |
+|---|---|---|---|---|
+| 1 | A separate reviewing agent, on its own clone and build | `95e696b1a49971176e9606d3132edaa83b911562` | Accept with bounded obligations | F1 to F3 Low, F4 to F9 informational; no route to wider access or past step-up found |
+
+The reviewer's own runs at that commit: 6,487 unit tests passed and 4 skipped; 3,548 of 3,549 SQL and host tests passed, both isolation modes; the honesty check passed. The one failure, `RecoveryWorkflowRemediationSqlServerTests`, needs a database another class creates; it fails the same way alone at the base commit. The reviewer added 11 mutations of their own; two escaped (F3).
+
+| ID | Finding | Disposition |
+|---|---|---|
+| F1 | A batch refused for its initial role left one row per person | Fixed: the refusal ends the batch, every person is reported, one row. `A_caller_who_may_not_assign_the_role_is_refused_once_for_the_whole_batch_…` fails on the old behaviour |
+| F2 | The API contract said reads write no row; the Elevated team list does | Contract corrected; the page loads are listed in §8 |
+| F3 | Nothing protected the two listings that hide what needs step-up | A case each in `InventoryQueryServiceTests` and `ComponentUsageTests` |
+| F4 | The transitions index contradicted itself | Corrected |
+| F5 to F8 | Stated in §8, no change | |
+| F9 | The held-set guard matched one variable name | The guard now matches any `.Allows(` |
+
+Closure verification: pending.
 
 ## 8. Remaining risks and owner decisions
 
 - Services not moved to the enforcer refuse correctly but leave no denial row. They move when they are next changed (P-31: no mass migration).
+- `operational_team.manage` is Elevated and also guards the team list, which five interface pages load. A user who opens one without the permission leaves a row each time. Owner's choice whether the list should get a Standard read permission later.
+- A module that flags `workflow.execute` makes every check of that action need step-up, other modules' included, because a flag cannot depend on the scope asked. Relevant once a module declares step-up.
+- A denial of a machine actor, or of a session whose user row no longer exists, cannot be attributed: it is logged, not stored. Nothing in production creates either.
+- Counting a deleted role's assignments happens after the commit (existing behaviour); a caller who loses authority in between is refused, and now recorded, for a change that was made.
 - The denial row has no throttle, as the gate rules. A caller who repeats a refused request writes a row each time.
 - `connection.read` is Standard. If it were reclassified, the inventory and component listings, which try the connection list and hide what is refused, would start to write rows.
 - The action name `governance.authorization.denied` is new vocabulary and is permanent once stored.

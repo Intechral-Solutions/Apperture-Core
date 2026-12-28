@@ -47,11 +47,12 @@ public sealed class AuthorizationSeamGuardTests
     public void The_held_set_is_exercised_directly_only_by_the_locked_role_decisions()
     {
         var uses = Source.Value
-            .Select(f => (f.File, Count: Regex.Matches(f.Text, @"\bauthority\.Allows\(").Count))
+            .Select(f => (f.File, Count: Regex.Matches(f.Text, @"\.Allows\(").Count))
             .Where(f => f.Count > 0).ToDictionary(f => f.File, f => f.Count);
 
         uses.Should().BeEquivalentTo(new Dictionary<string, int>
         {
+            ["ActorAuthority.cs"] = 1,
             ["RbacAuthorizationPolicyEvaluator.cs"] = 1,
             ["UserManagementService.cs"] = 5,
             ["UserProvisioningService.cs"] = 1,
