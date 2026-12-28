@@ -87,7 +87,10 @@ internal static class AuditRecorderTestSupport
     /// nothing here, so a row written through it fails the test.
     /// </summary>
     public static IAuthorizationEnforcer AllowingEnforcer(IPrincipalContext principal) =>
-        new AuthorizationEnforcer(principal, new AllowAll(), RoleAuthorityWorld.CatalogRegistry, new NoDenialRows());
+        new AuthorizationEnforcer(principal, new AllowAll(), RoleAuthorityWorld.CatalogRegistry, NothingRefused);
+
+    /// <summary>The refusal writer of a suite in which nothing is refused.</summary>
+    public static IAuditEventWriter NothingRefused { get; } = new NoDenialRows();
 
     private sealed class NoDenialRows : IAuditEventWriter
     {

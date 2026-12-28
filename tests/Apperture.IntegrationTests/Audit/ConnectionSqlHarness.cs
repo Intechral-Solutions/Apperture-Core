@@ -39,7 +39,8 @@ internal static class ConnectionSqlHarness
             new ResourceContextService(new SqlResourceContextRepository(db), TimeProvider.System),
             db,
             new SqlResourceOwnershipMutationGate(db),
-            unit);
+            unit,
+            NothingRefused);
 
     internal static SqlSecretStore SecretStore(AppertureDbContext db) =>
         new(db, new PassThroughProtector(), new DefaultSecretAuditActorProvider());
