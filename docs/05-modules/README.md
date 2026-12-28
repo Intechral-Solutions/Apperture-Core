@@ -4,6 +4,7 @@
 |----------|-------------|
 | [module-authoring-guide.md](module-authoring-guide.md) | Full module developer guide (Epic 104A) |
 | [module-manifest-spec.md](module-manifest-spec.md) | Manifest schema: permissions, signals, procedures, governance (Epic 104B) |
+| [operator-input-conventions.md](operator-input-conventions.md) | How modules ask operators for values: the approved RC1 direction, and what is built |
 | [execution-contract-handler-patterns.md](execution-contract-handler-patterns.md) | Copyable execution + signals handler patterns |
 | [module-types.md](module-types.md) | Module type taxonomy — placeholder until scaffolding ships |
 

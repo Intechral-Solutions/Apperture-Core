@@ -2,8 +2,9 @@
 
 | | |
 |---|---|
-| Status | `implemented, not reviewed`: local test runs are green. The update from master, the independent review and the full `verify` run are still to do |
+| Status | `implemented, not reviewed`: local test runs are green after bringing in `master` at `afcf4b74`. The independent review and one complete green run of the final commit are still to do |
 | Owner / implementer | Product owner / Claude |
+| Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the approved [operator input conventions](../../../05-modules/operator-input-conventions.md), added here because the gate asks for them with this package |
 | How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
 
 ## 1. Scope and acceptance criteria
@@ -25,7 +26,7 @@
 
 ## 2. Identity
 
-Base `9a659d7f`. Branch `feat/inp-1.1a-typed-launch-inputs`, full clone. The reviewed commit and tree are filled in at review.
+Base `9a659d7f`, then `master` at `afcf4b74` merged in as `ca55334c`; the only conflict was a row in the transitions index. Branch `feat/inp-1.1a-typed-launch-inputs`, full clone. The reviewed commit and tree are filled in at review.
 
 ## 3. Changes
 
@@ -54,17 +55,16 @@ Inputs that steps read but no form offered before:
 
 ## 4. Local runs
 
-These are `local` runs of the development runner, which its rules do not count as evidence. Commits `c44ac876` to `31c512ee` differ only in tests.
+These are `local` runs of the development runner, which its rules do not count as evidence. They are of `ca55334c`, after the merge.
 
 | Suite | Result |
 |---|---|
-| Unit | 6,586 passed, 4 skipped (none of the skips is new) |
+| Unit | 6,669 passed, 4 skipped (none of the skips is new) |
 | Architecture | 39 passed |
 | Management UI components | 540 passed |
-| SQL: typed inputs, governance HTTP, operator action audit, schedule dispatch, missing handler, recovery | 115 of 116 passed |
-| SQL: recovery (after its fix), operation items, API polling, module seams, request trust | 79 passed |
+| SQL: typed inputs, governance HTTP, operator action audit, schedule dispatch, missing handler, recovery, operation items, API polling, module seams, request trust | 194 passed |
 
-The one failure, `RecoveryWorkflowRemediationSqlServerTests`, failed the same way on the base commit: it relied on another test class having created the shared database. It now creates its own.
+Before the merge `RecoveryWorkflowRemediationSqlServerTests` failed when run without the full suite, on the base commit too: it relied on another test class having created the shared database. It now creates its own.
 
 ## 5. Regression and mutation evidence
 

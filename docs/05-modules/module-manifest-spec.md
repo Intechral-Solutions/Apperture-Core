@@ -173,6 +173,8 @@ Procedures are registered via `IProcedureRegistryService` from enabled module ma
 | Startup | `ModuleInputValidator` stops the worker and the management host on a faulty description: unsupported type, duplicate or blank name, invalid default, impossible limit, empty choice list |
 | Saved form | `ToJson()` and `InputSpecification.FromJson(...)` give back the same description |
 
+The wider plan is in [operator input conventions](operator-input-conventions.md).
+
 The model needs only the .NET base libraries, so a tool can read and check a module's inputs without a host or a database.
 
 ---
