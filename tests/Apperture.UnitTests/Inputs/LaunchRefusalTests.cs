@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Apperture.ControlPlane.Security;
+using Apperture.Core.Application.Services;
 using Apperture.Management.Api.Controllers;
 using Apperture.Management.Api.Models;
 using Apperture.RuntimePlane.Abstractions;

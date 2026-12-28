@@ -383,7 +383,7 @@ public sealed class IntegrationProcedureServiceTests
                 new Apperture.Core.Domain.Operations.OperationId("Sample.HelloWorld.DoWork"),
                 "requested"));
 
-        IModule[] modules = [new Sample.HelloWorld.HelloWorldModule()];
+        IModule[] modules = [new global::Sample.HelloWorld.HelloWorldModule()];
         var sut = new IntegrationProcedureService(
             integrations.Object,
             readiness.Object,
