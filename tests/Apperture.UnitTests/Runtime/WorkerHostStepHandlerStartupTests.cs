@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Domain.Operations;
 using Apperture.ModuleSdk;
@@ -5,6 +6,7 @@ using Apperture.ModuleSdk.Abstractions;
 using Apperture.RuntimeHost.Windows.WorkerHost;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
+using Apperture.UnitTests.Audit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,6 +24,9 @@ namespace Apperture.UnitTests.Runtime;
 /// <summary>The worker refuses to start, before any other hosted service runs, when a module declares a step it has no handler for.</summary>
 public sealed class WorkerHostStepHandlerStartupTests
 {
+    private static readonly Regex CheckedRegistration = new(@"\.AddWorkerHostStepHandlers\(\s*\)");
+    private static readonly Regex OwnRegistration = new(@"(Add|TryAdd|Replace|ServiceDescriptor\.)\w*\s*<\s*IStepHandlerRegistry\b|new\s+StepHandlerRegistry\b");
+
     [Fact]
     public async Task Host_does_not_start_and_names_every_missing_handler()
     {
@@ -62,6 +67,49 @@ public sealed class WorkerHostStepHandlerStartupTests
         host.Services.GetRequiredService<IStepHandlerRegistry>().Get("Test.One", "Act").Should().NotBeNull();
         await host.StopAsync();
     }
+
+    [Fact]
+    public async Task An_operation_handler_is_looked_up_by_the_module_id_on_the_operation_as_the_executor_does()
+    {
+        // The handler sits under the module's own id. The operation names another id, so the executor would find nothing.
+        using var host = BuildHost(new StartRecorder(), new TestModule("Test.One", ["A"], ["Act"], ["A", "Act"], operationModuleId: "Test.Other"));
+
+        var start = () => host.StartAsync();
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Contain("module 'Test.One', operation 'Test.One.Act', step 'Act'");
+    }
+
+    [Fact]
+    public async Task A_workflow_that_names_another_module_is_refused_so_its_handlers_cannot_be_looked_up_under_the_wrong_id()
+    {
+        using var host = BuildHost(new StartRecorder(), new TestModule("Test.One", ["A"], [], ["A"], workflowModuleId: "Test.Other"));
+
+        var start = () => host.StartAsync();
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("declares ModuleId 'Test.Other'");
+    }
+
+    [Fact]
+    public void The_worker_host_composes_its_step_handlers_through_the_checked_registration_only()
+    {
+        var program = RepositorySource.Find("Apperture.RuntimeHost/Apperture.RuntimeHost.Windows/Apperture.RuntimeHost.Windows.WorkerHost/Program.cs");
+
+        program.Should().NotBeNull();
+        CheckedRegistration.Count(program!.Code).Should().Be(1, "the startup check comes with this registration");
+        OwnRegistration.IsMatch(program.Code).Should().BeFalse("a registry registered here would replace the checked one");
+    }
+
+    [Theory]
+    [InlineData("services.AddSingleton<IStepHandlerRegistry>(sp => registry);")]
+    [InlineData("services.AddSingleton<IStepHandlerRegistry, StepHandlerRegistry>();")]
+    [InlineData("services.Replace(ServiceDescriptor.Singleton<IStepHandlerRegistry>(registry));")]
+    [InlineData("var registry = new StepHandlerRegistry();")]
+    public void Self_test_the_guard_catches_a_registry_of_its_own(string code) => OwnRegistration.IsMatch(code).Should().BeTrue();
+
+    [Fact]
+    public void Self_test_the_guard_ignores_a_use_of_the_registry() =>
+        OwnRegistration.IsMatch("sp.GetRequiredService<IStepHandlerRegistry>()").Should().BeFalse();
 
     [Fact]
     public void Every_module_the_worker_ships_with_is_complete()
@@ -105,7 +153,7 @@ public sealed class WorkerHostStepHandlerStartupTests
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class TestModule(string id, string[] workflowSteps, string[] operations, string[] handlers)
+    private sealed class TestModule(string id, string[] workflowSteps, string[] operations, string[] handlers, string? workflowModuleId = null, string? operationModuleId = null)
         : ModuleBase, IOperationDefinitionProvider, IModuleStepHandlerRegistrar
     {
         public override ModuleManifest GetManifest() => new(id, id, "1.0.0", "Test module");
@@ -114,7 +162,7 @@ public sealed class WorkerHostStepHandlerStartupTests
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
-            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", id, workflowSteps);
+            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps);
         }
 
         public async IAsyncEnumerable<OperationDefinition> GetOperationsAsync(
@@ -122,7 +170,7 @@ public sealed class WorkerHostStepHandlerStartupTests
         {
             await Task.CompletedTask;
             foreach (var name in operations)
-                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, id, OperationCategory.Command, null, []);
+                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, operationModuleId ?? id, OperationCategory.Command, null, []);
         }
 
         public void RegisterStepHandlers(IStepHandlerRegistry registry)

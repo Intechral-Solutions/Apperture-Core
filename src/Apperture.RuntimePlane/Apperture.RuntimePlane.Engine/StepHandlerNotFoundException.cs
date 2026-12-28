@@ -6,7 +6,7 @@ namespace Apperture.RuntimePlane.Engine;
 /// </summary>
 public sealed class StepHandlerNotFoundException : InvalidOperationException
 {
-    /// <summary>The failure code recorded for a run that ended because a step had no handler.</summary>
+    /// <summary>The failure code in the optional run-failed platform event. The run record holds the message, not this code.</summary>
     public const string FailureCode = "step_handler_missing";
 
     public StepHandlerNotFoundException(string moduleId, string stepName)

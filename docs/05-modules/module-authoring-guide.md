@@ -415,7 +415,7 @@ Handlers are typically constructed with `new`. You may pass dependencies via han
 
 > **Planned:** DI-backed handler factory (Epic 103A — document only; handlers must still use context-only signals).
 
-Startup checks: `WorkerHostStartupValidation` validates the module list and signal manifests, and that every workflow step and every operation of every registered module (enabled or not) has a handler. If one is missing, the worker does not start and the error names each module, definition and step. If a step without a handler is reached at run time anyway, the step and the run fail with the failure code `step_handler_missing`. A handler that ran and returned `null` still completes.
+Startup checks: `WorkerHostStartupValidation` validates the module list and signal manifests, and that every workflow step and every operation of every registered module (enabled or not) has a handler. If one is missing, the worker does not start and the error names each module, definition and step. If a step without a handler is reached at run time anyway, the run is recorded as failed, with an error text that names the step and the module. The code `step_handler_missing` appears only in the run-failed platform event, which is sent only when lifecycle platform events are turned on (they are off by default); it is not stored on the run. A handler that ran and returned `null` still completes.
 
 ### Operations (MVP contract)
 
