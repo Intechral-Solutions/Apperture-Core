@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `accepted with obligations, not merged`: the independent review accepted `ffbe81ac`. One complete green run and one green browser run of the final commit are still to do |
+| Status | `accepted with obligations, not merged`: the independent review accepted `ffbe81ac`. One complete green run of the final commit is still to do |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the approved [operator input conventions](../../../05-modules/operator-input-conventions.md), added here because the gate asks for them with this package |
 | How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
@@ -56,7 +56,7 @@ Inputs that steps read but no form offered before:
 
 ## 4. Local runs
 
-These are `local` runs of the development runner, which its rules do not count as evidence. They are of `ac15241f`, which holds the fixes from the first review; the browser run is of `2fe015d1`, before those fixes.
+These are `local` runs of the development runner, which its rules do not count as evidence. They are of `ac15241f`, which holds the fixes from the first review; the browser run is of `a4f7c56f`, also after them.
 
 | Suite | Result |
 |---|---|
@@ -95,7 +95,7 @@ worker ignores the description (workflow, operation) · launch accepts unknown n
 | F-07 Low | Nothing noticed a refusal message that repeats the value | Test for every type |
 | F-08 Informational | A procedure launch whose values are not an object gets its 400 before the permission check; the audit row of a direct start counts defaults too | No action |
 
-**Open obligations.** One complete green run of the final commit, and one green browser run of the fixed code, because both launch screens changed after the recorded one. The hosted `build-and-test` and `browser-security` checks give both.
+**Open obligations.** One complete green run of the final commit, and one green browser run of the fixed code, because both launch screens changed after the run the reviewer saw. The browser suite has since passed on `a4f7c56f`, in a local run. The hosted `build-and-test` and `browser-security` checks give both for the final commit.
 
 The reviewer accepted the first two risks below as recorded limits.
 
