@@ -56,13 +56,14 @@ Inputs that steps read but no form offered before:
 
 ## 4. Local runs
 
-These are `local` runs of the development runner, which its rules do not count as evidence. They are of `ca55334c`, after the merge; the browser run is of `2fe015d1`, which adds only documents.
+These are `local` runs of the development runner, which its rules do not count as evidence. They are of `ac15241f`, which holds the fixes from the first review; the browser run is of `2fe015d1`, before those fixes.
 
 | Suite | Result |
 |---|---|
-| Unit | 6,669 passed, 4 skipped (none of the skips is new) |
+| Unit | 6,698 passed, 4 skipped (none of the skips is new) |
 | Architecture | 39 passed |
-| Management UI components | 540 passed |
+| Management UI components | 543 passed |
+| Management UI shared code | 1,458 passed |
 | SQL: typed inputs, governance HTTP, operator action audit, schedule dispatch, missing handler, recovery, operation items, API polling, module seams, request trust | 194 passed |
 | Browser, whole suite | 396 passed, 5 skipped (this package does not change that project) |
 
