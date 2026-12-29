@@ -3,6 +3,7 @@ using Apperture.ControlPlane.Security;
 using Apperture.ModuleSdk;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.ModuleSdk.Integration.Testing;
 using Apperture.ModuleSdk.Testing;
 using Apperture.Core.Domain.Procedures;
 using Apperture.RuntimeHost.Windows.WorkerHost;
@@ -76,10 +77,12 @@ public sealed class IntegrationConfigurationTests
         var startWorker = () => worker.StartAsync();
         var startManagement = () => new ServiceCollection().AddKnownModules([module]);
         var harness = () => ModuleTestHarness.ForModule(module).Build();
+        var procedureHost = () => IntegrationProcedureTestHost.For(module);
 
         (await startWorker.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("module 'Test.One'").And.Contain(message);
         startManagement.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("module 'Test.One'").And.Contain(message);
         harness.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(message);
+        procedureHost.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(message);
     }
 
     [Fact]

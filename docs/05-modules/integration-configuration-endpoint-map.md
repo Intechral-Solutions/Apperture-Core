@@ -20,10 +20,10 @@ All routes require authentication. Most read routes require `integration.read` o
 
 | Step | Method | Route | Purpose |
 | --- | --- | --- | --- |
-| Declarations | `GET` | `/api/integrations/{id}/configuration/declarations` | Module-authored settings, connection requirements, procedure requirement sets |
-| Settings list | `GET` | `/api/integrations/{id}/settings` | Resolved integration-scoped settings (secrets presence-only) |
-| Setting get | `GET` | `/api/integrations/{id}/settings/{key}` | Single resolved setting |
-| Setting set | `PUT` | `/api/integrations/{id}/settings/{key}` | Scalar/multi value update; secret replace/clear via `secretOperation` |
+| Declarations | `GET` | `/api/integrations/{id}/configuration/declarations` | The settings and connections that the module describes, and what each procedure needs |
+| Settings list | `GET` | `/api/integrations/{id}/settings` | The settings of the integration's module and Apperture's own, with saved values or defaults. Secrets show only whether they are set. `problem` says why a saved value cannot be used |
+| Setting get | `GET` | `/api/integrations/{id}/settings/{key}` | One setting. **404** for a setting of another module |
+| Setting set | `PUT` | `/api/integrations/{id}/settings/{key}` | Save a value after checking its type, limits and choices. **400** when it is not allowed, or for a setting of another module; secret replace/clear via `secretOperation` |
 | Setting reset | `DELETE` | `/api/integrations/{id}/settings/{key}` | Remove integration DB override |
 | Setting options | `GET` | `/api/integrations/{id}/settings/{key}/options` | Provider-backed allowed values |
 | Bindings list | `GET` | `/api/integrations/{id}/bindings` | Active slot bindings |
