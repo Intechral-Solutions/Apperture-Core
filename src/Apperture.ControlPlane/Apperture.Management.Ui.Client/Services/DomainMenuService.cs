@@ -16,9 +16,9 @@ public class DomainMenuService
     private readonly string _jsonSource;
     private readonly ILogger<DomainMenuService> _logger;
 
-    // Seeded so NavRail first paint has stable @key domains (no empty→full remount).
-    private Dictionary<string, DomainMenu> _menus =
-        ControlPanelMenuDefinitions.GetDefaultMenus();
+    // Seeded so NavRail first paint has stable @key domains (no empty→full remount). Names only: the entries depend on
+    // what the person may use, and only the server knows that.
+    private Dictionary<string, DomainMenu> _menus = SeedDomains();
     private DateTime? _lastLoaded;
     private bool _hasFetchedFromSource;
 
@@ -30,11 +30,11 @@ public class DomainMenuService
     private readonly TaskCompletionSource _firstFetchTcs =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Raised after menus are loaded or the cache is cleared so shell chrome can rebuild.</summary>
+    /// <summary>Raised after a load succeeds or first fails. The rail decides whether anything it shows changed.</summary>
     public event Action? Changed;
 
     /// <summary>
-    /// Completes after the first <see cref="LoadMenusAsync"/> attempt finishes (success or fallback).
+    /// Completes after the first <see cref="LoadMenusAsync"/> attempt finishes (success or failure).
     /// Pages await this before their own HTTP so Body SHC does not race the shell menu wave.
     /// </summary>
     public Task WhenFetchedAsync() => _firstFetchTcs.Task;
@@ -47,24 +47,17 @@ public class DomainMenuService
     }
 
     /// <summary>
-    /// Loads menus from the configured source. Uses in-memory caching.
-    /// Seeded defaults do not count as a completed fetch — first call still hits the API.
+    /// Loads menus from the configured source once. After a failure the next call tries again.
+    /// The seeded domains do not count as a completed fetch.
     /// </summary>
-    public async Task LoadMenusAsync(bool forceReload = false)
+    public async Task LoadMenusAsync()
     {
         var notify = false;
         await _menuLoadLock.WaitAsync();
         try
         {
-            if (forceReload)
-            {
-                _menus = ControlPanelMenuDefinitions.GetDefaultMenus();
-                _lastLoaded = null;
-                _hasFetchedFromSource = false;
-            }
-
-            // Real cache hit (API or fallback already applied) — do not re-notify.
-            if (_hasFetchedFromSource && _menus.Count > 0 && !forceReload)
+            // Real cache hit — do not re-notify.
+            if (_hasFetchedFromSource)
                 return;
 
             // Fetch and deserialize explicitly so we can fully control the JSON options and
@@ -79,61 +72,29 @@ public class DomainMenuService
 
             var dict = JsonSerializer.Deserialize<Dictionary<string, DomainMenu>>(json, options);
 
-            var hasUsableItems =
-                dict is not null &&
-                dict.Count > 0 &&
-                dict.Values.Any(d => d is not null && d.Items.Count > 0);
-
-            if (hasUsableItems && dict is not null)
+            if (dict is not null && dict.Values.Any(d => d is not null && d.Items.Count > 0))
             {
-                notify = !MiddleDomainsEqual(_menus, dict);
+                // Always tell the rail: an open panel is waiting for the entries even when the rail icons stay the same.
+                notify = true;
                 _menus = dict;
                 _lastLoaded = DateTime.UtcNow;
+                _hasFetchedFromSource = true;
+                LoadFailed = false;
+                Version++;
                 _logger.LogInformation("Loaded {Count} domain menus: {Domains}",
                     _menus.Count,
                     string.Join(", ", _menus.Keys));
             }
             else
             {
-                // The endpoint can return a structurally valid JSON payload, but if `Items`
-                // is empty due to deserialization mismatches we end up with no top-level icons.
-                // Treat that as a failed load and fall back to our default menu definitions.
-                _logger.LogWarning("Menus response from {Source} did not contain usable items; falling back to defaults.", _jsonSource);
-                var defaults = ControlPanelMenuDefinitions.GetDefaultMenus();
-                notify = !MiddleDomainsEqual(_menus, defaults);
-                _menus = defaults;
+                _logger.LogWarning("Menus response from {Source} did not contain usable items.", _jsonSource);
+                notify = MarkFailed();
             }
-
-            _hasFetchedFromSource = true;
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogError(ex, "HTTP error loading menus from {Source}: {StatusCode}",
-                _jsonSource, ex.StatusCode);
-
-            if (!_hasFetchedFromSource)
-            {
-                var defaults = ControlPanelMenuDefinitions.GetDefaultMenus();
-                notify = !MiddleDomainsEqual(_menus, defaults);
-                _menus = defaults;
-                _logger.LogWarning("Using fallback menus due to load failure");
-            }
-
-            _hasFetchedFromSource = true;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error loading menus from {Source}", _jsonSource);
-
-            if (!_hasFetchedFromSource)
-            {
-                var defaults = ControlPanelMenuDefinitions.GetDefaultMenus();
-                notify = !MiddleDomainsEqual(_menus, defaults);
-                _menus = defaults;
-                _logger.LogWarning("Using fallback menus due to error");
-            }
-
-            _hasFetchedFromSource = true;
+            notify = MarkFailed();
         }
         finally
         {
@@ -151,16 +112,28 @@ public class DomainMenuService
     }
 
     /// <summary>
-    /// Clears the menu cache back to seeded defaults (keeps stable nav keys).
+    /// True when the last attempt failed and no menu was ever received. The shell then offers Retry. It never falls
+    /// back to the unfiltered platform menu, which lists entries the person may not be allowed to use.
     /// </summary>
-    public void InvalidateCache()
+    public bool LoadFailed { get; private set; }
+
+    /// <summary>Changes each time the menus or their load state change.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>Records a failed load. Returns true the first time, when the shell has something new to show.</summary>
+    private bool MarkFailed()
     {
-        _menus = ControlPanelMenuDefinitions.GetDefaultMenus();
-        _lastLoaded = null;
-        _hasFetchedFromSource = false;
-        _logger.LogInformation("Menu cache invalidated");
-        Changed?.Invoke();
+        if (LoadFailed)
+            return false;
+
+        LoadFailed = true;
+        Version++;
+        return true;
     }
+
+    private static Dictionary<string, DomainMenu> SeedDomains() =>
+        ControlPanelMenuDefinitions.GetDefaultMenus().Keys
+            .ToDictionary(name => name, _ => new DomainMenu(), StringComparer.OrdinalIgnoreCase);
 
     public DateTime? LastLoaded => _lastLoaded;
 
@@ -174,27 +147,4 @@ public class DomainMenuService
 
     public DomainMenu? GetDomain(string domainName) =>
         _menus.TryGetValue(domainName, out var def) ? def : null;
-
-    private static bool MiddleDomainsEqual(
-        IReadOnlyDictionary<string, DomainMenu> left,
-        IReadOnlyDictionary<string, DomainMenu> right)
-    {
-        var leftKeys = SectionOwnerConstants.GetMiddleDomains(left.Keys)
-            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        var rightKeys = SectionOwnerConstants.GetMiddleDomains(right.Keys)
-            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        if (leftKeys.Length != rightKeys.Length)
-            return false;
-
-        for (var i = 0; i < leftKeys.Length; i++)
-        {
-            if (!string.Equals(leftKeys[i], rightKeys[i], StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-
-        return true;
-    }
 }

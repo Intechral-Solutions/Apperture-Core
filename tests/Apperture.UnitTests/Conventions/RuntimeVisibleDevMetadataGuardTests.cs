@@ -66,7 +66,7 @@ public sealed class RuntimeVisibleDevMetadataGuardTests
         var targets = EnumerateScanTargets().ToHashSet(StringComparer.OrdinalIgnoreCase);
         targets.Should().Contain(p => p.EndsWith("ExpectedRunMissingNotificationDefinitionSeed.cs", StringComparison.OrdinalIgnoreCase));
         targets.Should().Contain(p => p.EndsWith("PlatformSettingDefinitionRegistry.cs", StringComparison.OrdinalIgnoreCase));
-        targets.Should().Contain(p => p.EndsWith("ControlPanelMenuDefinitions.cs", StringComparison.OrdinalIgnoreCase));
+        targets.Should().Contain(p => p.EndsWith("NavigationRegistry.Pages.cs", StringComparison.OrdinalIgnoreCase));
         targets.Should().Contain(p => p.EndsWith("DeveloperTasks.razor", StringComparison.OrdinalIgnoreCase));
         targets.Should().Contain(p => p.Contains("Sample.FileImport", StringComparison.OrdinalIgnoreCase));
         targets.Should().Contain(p => p.Contains("Sample.ApiPolling", StringComparison.OrdinalIgnoreCase));
@@ -81,6 +81,7 @@ public sealed class RuntimeVisibleDevMetadataGuardTests
         yield return "src/Apperture.Core/Apperture.Core.Application/PlatformSettings/PlatformSettingDefinitionRegistry.cs";
         yield return "src/Apperture.Core/Apperture.Core.Application/PlatformSettings/PlatformSettingDemoDefinitionRegistry.cs";
         yield return "src/Apperture.ControlPlane/Apperture.Management.Ui.Shared/ControlPanelMenuDefinitions.cs";
+        yield return "src/Apperture.ControlPlane/Apperture.Management.Ui.Shared/Navigation/NavigationRegistry.Pages.cs";
         yield return "src/Apperture.ControlPlane/Apperture.Management.Ui.Shared/DemoCustomerUiHelpers.cs";
         yield return "src/Apperture.ControlPlane/Apperture.Management.Ui.Shared/PlatformSettingUiHelpers.cs";
         yield return "src/Apperture.ControlPlane/Apperture.Management.Ui.Shared/ComponentCatalogPresentation.cs";

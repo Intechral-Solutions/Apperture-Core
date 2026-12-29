@@ -2,7 +2,7 @@ namespace Apperture.Management.Ui.Shared;
 
 /// <summary>
 /// Capability tokens attached to menu items. Values match operator capability flags.
-/// Missing tokens mean the item stays visible (no invented authorization taxonomy).
+/// An item without a token stays visible. An item with a token the server does not know is hidden.
 /// </summary>
 public static class DomainMenuCapabilityTokens
 {

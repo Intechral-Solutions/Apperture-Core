@@ -8,8 +8,8 @@ using Xunit;
 namespace Apperture.UnitTests.ControlPlane;
 
 /// <summary>
-/// <see cref="MenusController.HasCapability"/> ends in a permissive default arm, so a token that is defined
-/// but never mapped renders for every operator. These tests make an omitted mapping fail loudly.
+/// <see cref="MenusController.HasCapability"/> hides an entry whose token it does not know. These tests keep every
+/// defined token mapped, so an omitted mapping fails here instead of hiding an entry from everyone.
 /// </summary>
 public sealed class MenusControllerCapabilityTests
 {
@@ -30,7 +30,7 @@ public sealed class MenusControllerCapabilityTests
     }
 
     [Fact]
-    public void ViewComponents_does_not_fall_through_to_the_permissive_default()
+    public void ViewComponents_is_hidden_without_any_capability()
     {
         // An operator with no capabilities at all must not see the Catalog leaf.
         MenusController.HasCapability(Caps(false, false), DomainMenuCapabilityTokens.ViewComponents).Should().BeFalse();
@@ -39,7 +39,7 @@ public sealed class MenusControllerCapabilityTests
     [Fact]
     public void Every_defined_menu_capability_token_is_explicitly_mapped()
     {
-        var noCapabilities = Caps(false, false);
+        var everything = AllCapabilities();
         var tokens = typeof(DomainMenuCapabilityTokens)
             .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
             .Where(f => f is { IsLiteral: true, FieldType: var t } && t == typeof(string))
@@ -49,14 +49,28 @@ public sealed class MenusControllerCapabilityTests
         tokens.Should().NotBeEmpty();
         foreach (var token in tokens)
         {
-            MenusController.HasCapability(noCapabilities, token)
-                .Should().BeFalse("token '{0}' must be mapped to a capability, not fall through to the permissive default", token);
+            MenusController.HasCapability(everything, token)
+                .Should().BeTrue("token '{0}' must be mapped to a capability, or its entry is hidden from everyone", token);
+            MenusController.HasCapability(Caps(false, false), token)
+                .Should().BeFalse("token '{0}' must depend on a capability", token);
         }
     }
 
     [Fact]
-    public void Unknown_token_keeps_the_documented_permissive_behaviour()
+    public void Unknown_token_is_denied_even_with_every_capability()
     {
-        MenusController.HasCapability(Caps(false, false), "NotARealToken").Should().BeTrue();
+        MenusController.HasCapability(AllCapabilities(), "NotARealToken").Should().BeFalse();
+    }
+
+    /// <summary>Capabilities with every flag on, so a new flag is covered without editing this test.</summary>
+    private static OperatorCapabilitiesDto AllCapabilities()
+    {
+        var constructor = typeof(OperatorCapabilitiesDto).GetConstructors()
+            .OrderByDescending(c => c.GetParameters().Length)
+            .First();
+        var arguments = constructor.GetParameters()
+            .Select(p => p.ParameterType == typeof(bool) ? true : p.HasDefaultValue ? p.DefaultValue : null)
+            .ToArray();
+        return (OperatorCapabilitiesDto)constructor.Invoke(arguments);
     }
 }

@@ -7,7 +7,15 @@
 
 <div id="control-panel"
      class="shell-panel-width h-full bg-surface transition-transform duration-300 z-20 flex shrink-0 flex-col overflow-auto border-r border-default text-body @(IsOpen ? "translate-x-0" : "-translate-x-full") relative">
-    @if (Definition is null)
+    @if (DomainMenuService.LoadFailed)
+    {
+        <div class="flex flex-col items-start gap-3 p-4 text-sm text-muted" role="status">
+            <span>The menu could not be loaded.</span>
+            <button type="button" class="ui-toolbar-btn" disabled="@_retrying" @onclick="RetryAsync">Retry</button>
+            <a class="ui-link" href="@ShellSectionRoutes.ControlCenterHome">Control Center</a>
+        </div>
+    }
+    else if (Definition is null || DomainMenuService.LastLoaded is null)
     {
         <div class="p-4 text-sm text-muted">
             @if (DomainMenuService.LastLoaded is null)
@@ -63,7 +71,29 @@
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public string DomainName { get; set; } = "";
 
+    /// <summary>
+    /// Changes when the menus do. The other parameters are plain values, so without it the framework would skip this
+    /// panel when menus arrive while it is open.
+    /// </summary>
+    [Parameter] public int MenuVersion { get; set; }
+
     private bool _disposed;
+    private bool _retrying;
+    private int? _lastAutoExpandMenuVersion;
+
+    private async Task RetryAsync()
+    {
+        _retrying = true;
+        try
+        {
+            await DomainMenuService.LoadMenusAsync();
+        }
+        finally
+        {
+            _retrying = false;
+        }
+    }
+
     private string _currentPath => new Uri(NavManager.Uri).AbsolutePath.TrimEnd('/');
 
     protected override void OnInitialized()
@@ -128,11 +158,13 @@
                             !string.Equals(DomainName, _lastAutoExpandDomain, StringComparison.OrdinalIgnoreCase);
         var pathChanged = _lastAutoExpandPath is null ||
                           !string.Equals(path, _lastAutoExpandPath, StringComparison.OrdinalIgnoreCase);
-        if (!domainChanged && !pathChanged)
+        var menusChanged = _lastAutoExpandMenuVersion != MenuVersion;
+        if (!domainChanged && !pathChanged && !menusChanged)
             return;
 
         _lastAutoExpandDomain = DomainName;
         _lastAutoExpandPath = path;
+        _lastAutoExpandMenuVersion = MenuVersion;
         for (var i = 0; i < Definition.Items.Count; i++)
             EnsureExpandedForActiveSubtree(Definition.Items[i], i.ToString(), path);
     }
