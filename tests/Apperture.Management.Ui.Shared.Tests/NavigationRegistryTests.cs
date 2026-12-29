@@ -88,7 +88,7 @@ public sealed class NavigationRegistryTests
     {
         var entries = NavigationRegistry.Pages.Where(p => p.Menu is not null)
             .Select(p => (p.Key, p.Domain, Menu: p.Menu!))
-            .Concat(NavigationRegistry.Groups.Select(g => (g.Key, (string?)g.Domain, g.Menu)))
+            .Concat(NavigationRegistry.Groups.Select(g => (g.Key, Domain: (string?)g.Domain, g.Menu)))
             .ToList();
 
         foreach (var (key, domain, menu) in entries)
