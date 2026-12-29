@@ -79,7 +79,7 @@ Paths: `UI` is `src/Apperture.ControlPlane/Apperture.Management.Ui.Client/`, `US
 - **Resolver.** `ItemLinkRoutes.TryResolve` in `US` returns a route or nothing. Nothing renders as plain text, never as a dead link.
 - **One component.** `ItemLinkAnchor` renders an item link and is the only place a trail is attached later. It evolves from `DrillInLink`.
 - **Links grant nothing.** The server omits a link only where it already omits the item. The page still checks permission.
-- **A guard test** fails on new server code that builds a page address. The permanent email link (section 8) is the single allowed exception.
+- **A guard test** fails on new server code that builds a page address. Links in emails are the only allowed exceptions: the permanent notification link (section 8) and the existing account links in `SEC/AccountSecurityLinkBuilder.cs`.
 - `BuildCreateConnectionHref(connectorId, returnUrl)` has no callers and carries an address in a link. NAV-2.7 deletes it.
 
 ## 4. Icons
