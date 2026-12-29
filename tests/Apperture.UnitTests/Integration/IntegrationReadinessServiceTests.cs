@@ -8,6 +8,10 @@ using Apperture.Core.Domain.ResourceContexts;
 using Apperture.Core.Domain.Integration;
 using Apperture.Core.Domain.Scheduling;
 using Apperture.ModuleSdk.Abstractions;
+using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.ModuleSdk.Integration.Readiness;
+using Apperture.Shared.Kernel.Inputs;
+using Apperture.UnitTests.PlatformSettings;
 using DomainIntegration = Apperture.Core.Domain.Integration.Integration;
 using FluentAssertions;
 using Moq;
@@ -38,6 +42,38 @@ public sealed class IntegrationReadinessServiceTests
             connRepo.Object,
             elig.Object,
             moduleRegistry.Object);
+    }
+
+    private sealed class OptionalTokenSettings
+    {
+        [Input(Name = "test.token")] public SecretInput? Token { get; init; }
+    }
+
+    [Fact]
+    public async Task A_row_that_was_never_a_secret_is_an_advisory_unless_the_procedure_needs_it()
+    {
+        var configuration = IntegrationConfiguration.Empty.WithSettings<OptionalTokenSettings>()
+            .ForProcedure("needs-it", needs => needs.Setting<OptionalTokenSettings>(s => s.Token))
+            .ForProcedure("without", _ => { });
+        var definitions = new CompositeIntegrationSettingDefinitionRegistry(
+            new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([new ModuleIntegrationConfigurationBinding("mod", configuration)]));
+        var saved = new PlatformSettingRepositoryFake(new PlatformSettingValue
+        {
+            Key = "test.token", ScopeKind = PlatformSettingScopeConstants.IntegrationKind, ScopeId = IntId.Value, ValueJson = "5", RowVersion = [1],
+        });
+        var modules = new Mock<IModuleRegistryService>();
+        modules.Setup(x => x.ListModulesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<ModuleCatalogEntry>());
+        var builder = new IntegrationConfigurationEvidenceBuilder(
+            new IntegrationSettingsResolver(definitions, saved), Mock.Of<IConnectionRepository>(), Mock.Of<IBindingEligibilityService>(), modules.Object);
+
+        var evidence = await builder.BuildAsync(
+            new DomainIntegration(IntId, "Test", "mod", null, IntegrationState.Active, null, Now, Now),
+            configuration, [], new Dictionary<string, Connection?>(), CancellationToken.None);
+
+        ConfigurationReadinessEvaluator.EvaluateProcedure("without", configuration, evidence, Now).Reasons
+            .Should().Contain(r => r.SettingKey == "test.token" && r.Severity == ConfigurationReadinessSeverity.Advisory);
+        ConfigurationReadinessEvaluator.EvaluateProcedure("needs-it", configuration, evidence, Now).Reasons
+            .Should().Contain(r => r.Code == ConfigurationReadinessReasonCodes.InvalidSecretReference && r.Severity == ConfigurationReadinessSeverity.Blocking);
     }
 
     private static IntegrationDispatchReadinessEvaluator CreateDispatchEvaluator(

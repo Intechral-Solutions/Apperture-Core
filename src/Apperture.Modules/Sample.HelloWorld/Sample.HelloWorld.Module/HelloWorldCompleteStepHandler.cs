@@ -7,7 +7,7 @@ namespace Sample.HelloWorld;
 
 /// <summary>
 /// Minimal worker-side Complete step: emits <c>demo.completed</c> then proves Db slot resolution.
-/// Emit is independent of the Db slot so a missing binding cannot silently skip the platform event.
+/// The procedure cannot start without a Db binding. If the binding goes while the run is on its way, the event is still sent.
 /// </summary>
 public sealed class HelloWorldCompleteStepHandler : IStepHandler
 {

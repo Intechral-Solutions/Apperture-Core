@@ -49,9 +49,11 @@ public sealed class IntegrationConfigurationEvidenceBuilder
             {
                 secretPresence[row.Key] = row.IsSecretConfigured
                     ? SecretPresenceState.Present
-                    : HasInvalidSecretReference(row)
+                    : row.Problem is not null || HasInvalidSecretReference(row)
                         ? SecretPresenceState.InvalidReference
                         : SecretPresenceState.Missing;
+                if (row.Problem is not null)
+                    invalidSettingKeys.Add(row.Key);
                 continue;
             }
 

@@ -158,6 +158,12 @@ public sealed class IntegrationSettingsAccessorSecretTests
         rig.Secrets.VerifyAll();
     }
 
+    private sealed class OptionalTokenSettings
+    {
+        [Input(Name = Key)]
+        public SecretInput? Token { get; init; }
+    }
+
     [Fact]
     public async Task An_ordinary_setting_is_not_a_secret_and_the_boundary_is_not_asked()
     {
@@ -165,7 +171,7 @@ public sealed class IntegrationSettingsAccessorSecretTests
             OrdinaryDefinition(Key), Reference, PlatformSettingValueSource.Database, valueScopeKind: PlatformSettingScopeConstants.IntegrationKind, valueScopeId: IntegrationId),
             IntegrationConfiguration.Empty.WithSettings<PlainSettings>());
 
-        var act = () => rig.ReadSecretAsync();
+        var act = () => rig.Sut.ReadAsync<OptionalTokenSettings>().AsTask();
 
         (await act.Should().ThrowAsync<IntegrationConfigurationException>()).Which.Code.Should().Be("invalid_setting");
         rig.Secrets.VerifyNoOtherCalls();

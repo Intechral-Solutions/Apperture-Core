@@ -210,6 +210,35 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
         (await CountRowsAsync(integrationId)).Should().Be(before);
     }
 
+    [Fact]
+    public async Task Greet_without_a_database_is_refused_before_a_run_exists_and_the_ping_starts()
+    {
+        AssertSqlAvailable();
+        using var author = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalIntegrationAuthoringOperator);
+        var create = await author.PostAsJsonAsync("/api/integrations", new
+        {
+            displayName = $"No database {Guid.NewGuid():N}"[..28], moduleId = ManagementGovernanceTestConstants.HelloWorldModuleId,
+        });
+        create.StatusCode.Should().Be(HttpStatusCode.Created);
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var integrationId = created.RootElement.GetProperty("id").GetString()!;
+        await using var scope = _fixture.Factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
+        await db.Integrations.Where(i => i.Id == integrationId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.State, (int)Apperture.Core.Domain.Integration.IntegrationState.Active));
+
+        using var launcher = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalProcedureLauncher);
+        var greet = await launcher.PostAsJsonAsync(
+            $"/api/integrations/{integrationId}/procedures/Sample.HelloWorld.procedures.greet/launch", new { parameters = new { name = "Ada" } });
+        greet.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await greet.Content.ReadAsStringAsync()).Should().Contain("integration_hard_blocked");
+        (await db.OperationRuns.CountAsync(r => r.IntegrationId == integrationId)).Should().Be(0);
+
+        var ping = await launcher.PostAsJsonAsync(
+            $"/api/integrations/{integrationId}/procedures/Sample.HelloWorld.procedures.opPing/launch", new { parameters = new { message = "hi" } });
+        ping.StatusCode.Should().Be(HttpStatusCode.Accepted, await ping.Content.ReadAsStringAsync());
+    }
+
     private async Task<(int Settings, int SettingAudits)> CountRowsAsync(string integrationId)
     {
         await using var scope = _fixture.Factory!.Services.CreateAsyncScope();

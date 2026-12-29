@@ -36,7 +36,7 @@
 
 - The settings page lists only the settings of the integration's own module and Apperture's own.
 - A saved value that is no longer allowed is shown as it was saved, with the reason. One unreadable value used to stop the whole settings page from loading, and a value outside its limits passed unnoticed.
-- Hello World's Greet needs its `Db` connection before it can start. It always failed without one. Operation ping needs none.
+- Hello World's Greet needs its `Db` connection before it can start. It always failed without one, but it sent its `demo.completed` event first; now it does not start, so nothing is sent, and a schedule records it as blocked instead of failed. The integration as a whole shows as not ready until the connection is made. Operation ping needs none and still starts.
 - Hello World's `demo.completed` message starts with the saved greeting: "Hello, Ada. HelloWorld demo completed."
 - Settings that share a purpose with a launch input say that they are not used yet. INP-1.2 connects them.
 
