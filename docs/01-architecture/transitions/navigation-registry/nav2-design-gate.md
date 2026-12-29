@@ -1,7 +1,7 @@
 # NAV-2: Navigation registry, item links and shell. Design gate
 
 Date: 2026-12-29
-Status: **NAV-2.0 design gate. Proposed, awaiting the product owner's review.** Section 14 lists three questions. Nothing here is binding until they are answered. No product code has been written.
+Status: **NAV-2.0 design gate. Approved by the product owner on 2026-12-29.** Section 14 records the answers. NAV-2.1 was approved to build at the same time; every later package needs its own start.
 Baseline HEAD: `cd1218c9`.
 Governing contract: [rc1-program-gate.md](../../rc1-program-gate.md), decisions D-14, D-15 and D-17, and sections 6.2, 6.6 and 6.11.
 
@@ -46,7 +46,7 @@ Paths: `UI` is `src/Apperture.ControlPlane/Apperture.Management.Ui.Client/`, `US
 | `Domain` | Owning area: decides the active rail icon and menu |
 | `MenuParent`, `MenuOrder` | Place in the menu. Null for a page that has no menu entry |
 | `BreadcrumbParent` | Structural parent page. Independent of `MenuParent` |
-| `Capability` | Existing token, or an explicit `SignedInOnly`. Required, never blank |
+| `Capability` | Existing token, or an explicit `SignedInOnly`. Required on every menu entry, never blank. A page without a menu entry states none, because its page and API decide |
 | `ItemType` | Set on an item's own page and its sections |
 | `IsDomainDefault` | One ordered candidate list per domain. The first permitted page wins |
 
@@ -56,7 +56,7 @@ Paths: `UI` is `src/Apperture.ControlPlane/Apperture.Management.Ui.Client/`, `US
 - A test reflects over every `@page` route and fails if one has no entry. The reverse also holds.
 - A test fails on a duplicate key, a missing parent, a parent cycle, a domain without a default, or a missing icon.
 - An unknown capability token denies. The pinned permissive test is rewritten.
-- The menu stays filtered on the server. If the call fails, the client keeps the last menu it received in this session. With none, it shows Control Center and Retry. It never shows the unfiltered copy as a result. The rail may still be seeded with area names for a stable first paint, as today, but without menu entries.
+- The menu stays filtered on the server. If the call fails, the client keeps the last menu it received in this session. With none, the panel shows Retry and a link to Control Center. It never shows the unfiltered copy. The rail is still seeded with area names, without entries, for a stable first paint.
 - NAV-2.1 migrates menus, ownership and titles. Existing trail matchers stay, except those whose root changes in NAV-2.3. NAV-3.1 moves the remaining structure to `BreadcrumbParent`.
 - Module contributions keep today's rule: only into known domains. NAV-2 adds no module icon or item type.
 
@@ -66,7 +66,7 @@ Paths: `UI` is `src/Apperture.ControlPlane/Apperture.Management.Ui.Client/`, `US
 
 | Value | Fields | Use |
 |---|---|---|
-| `ItemLink` | `Type`, `Id`, optional `View`, optional `Anchor` | One item, its section, or a field inside it |
+| `ItemLink` | `Type`, `Id`, optional `View` | One item or one of its sections. INP-1 adds an anchor with the first link to a field |
 | `PageLink` | `PageKey`, optional filters from a fixed list per page | A list or landing page, such as failed runs since a time |
 
 **Contract.**
@@ -76,7 +76,7 @@ Paths: `UI` is `src/Apperture.ControlPlane/Apperture.Management.Ui.Client/`, `US
 - **Ids** use the existing safe-key rule: at most 128 characters, and none of `/ \ ? # :` or `..`.
 - **Views** are declared per type. An unknown view opens the item's main page.
 - **Compact form** is `type~id`, or `type~id~view`, with each part escaped. NAV-3.1 uses it for the trail. The query stays free of names and addresses.
-- **Resolver.** `ItemLinkRoutes.TryResolve` in `US` returns a route or nothing. Nothing renders as plain text, never as a dead link.
+- **Resolver.** `NavigationLinks.TryResolve` in `US` returns a route or nothing. Nothing renders as plain text, never as a dead link.
 - **One component.** `ItemLinkAnchor` renders an item link and is the only place a trail is attached later. It evolves from `DrillInLink`.
 - **Links grant nothing.** The server omits a link only where it already omits the item. The page still checks permission.
 - **A guard test** fails on new server code that builds a page address. Links in emails are the only allowed exceptions: the permanent notification link (section 8) and the existing account links in `SEC/AccountSecurityLinkBuilder.cs`.
@@ -109,7 +109,7 @@ Structural trails become `Integrations / Runs / {run}`, `Integrations / Schedule
 
 ## 6. Rail behaviour
 
-**Ruling.** The panel stays in the page flow. There is no overlay. Hover never opens or closes it, so UIX-2's mount rule holds. This is the recommended answer to question B.
+**Ruling.** The panel stays in the page flow. There is no overlay. Hover never opens or closes it, so UIX-2's mount rule holds (section 14, B).
 
 | Input | Panel closed | Panel open |
 |---|---|---|
@@ -141,7 +141,7 @@ Structural trails become `Integrations / Runs / {run}`, `Integrations / Schedule
 | Under | Children | A child opens |
 |---|---|---|
 | All Integrations | Active integrations, then their hub sections | The integration page or section |
-| All Runs | Active integrations | `/runs?integrationId=` (question C) |
+| All Runs | Active integrations | `/runs?integrationId=` (section 14, C) |
 | All Schedules | Those with schedules | `/schedules?integrationId=` |
 | All Connections | Those with connections | `/connections?integrationId=` |
 
@@ -205,7 +205,7 @@ NAV-2.7 and NAV-2.8 are new; the audit plan had no package for messages or targe
 | NAV-2.7 | Section 9, and replacement of every address in fact 7 | 2.1 |
 | NAV-2.8 | Section 8 | 2.1, 2.7 |
 
-**Recommendation (question A).** NAV-3.1 starts after 2.1, 2.3 and 2.7. ACT-1 starts after 2.2. NAV-2.8 lands before INP-1.7. This amends the order in section 5 of the program gate, so the gate is updated in the same change that records the answer.
+**Ruling (section 14, A).** NAV-3.1 starts after 2.1, 2.3 and 2.7. ACT-1 starts after 2.2. NAV-2.8 lands before INP-1.7. Section 5 of the program gate records this order.
 
 If NAV-2.8 is likely to be delayed, fact 11 is fixed first as a small separate change.
 
@@ -234,9 +234,11 @@ If NAV-2.8 is likely to be delayed, fact 11 is fixed first as a small separate c
 | `/open` reveals that an item exists | It only resolves the route. The item API decides 403 or 404 |
 | NAV-3.1 beside 2.4 to 2.6 causes conflicts | NAV-3.1 works in the trail and link component; the others work in the rail and panel |
 
-## 14. Questions for the owner
+## 14. Product-owner answers
 
-| # | Question | Recommendation |
+Answered on 2026-12-29 ("yes to all").
+
+| # | Question | Answer |
 |---|---|---|
 | A | May NAV-3.1 start after NAV-2.1, 2.3 and 2.7, instead of after all of NAV-2? | Yes |
 | B | Does hovering change the menu only while the panel is open? (Audit Q-07) | Yes |

@@ -50,7 +50,7 @@
     @* UIX-2: do not mount ControlPanel while closed — full nav tree on first paint caused parentNode. *@
     @if (IsControlPanelOpen)
     {
-        <ControlPanel IsOpen="true" DomainName="@ActiveDomain" />
+        <ControlPanel IsOpen="true" DomainName="@ActiveDomain" MenuVersion="@DomainMenuService.Version" />
     }
 </div>
 
@@ -130,7 +130,8 @@
             var previous = _menuItems.Select(m => m.Domain).ToArray();
             BuildMenuItems();
             var next = _menuItems.Select(m => m.Domain).ToArray();
-            if (previous.SequenceEqual(next, StringComparer.OrdinalIgnoreCase))
+            // An open panel shows the menu itself, so it must redraw even when the rail icons are the same.
+            if (!IsControlPanelOpen && previous.SequenceEqual(next, StringComparer.OrdinalIgnoreCase))
                 return;
 
             StateHasChanged();
@@ -157,12 +158,11 @@
                 ? mappedIcon
                 : typeof(Squares2x2Icon);
 
-            if (domain.Items?.Count > 0)
-            {
-                // Treat every top-level domain icon as a domain selector.
-                // Submenu items (and the leaf navigation) are rendered by ControlPanel.
-                _menuItems.Add((icon, domainName, null, domainName));
-            }
+            // Treat every top-level domain icon as a domain selector.
+            // Submenu items (and the leaf navigation) are rendered by ControlPanel.
+            // A domain has no entries only until the first load; the server leaves out middle domains
+            // with nothing in them.
+            _menuItems.Add((icon, domainName, null, domainName));
         }
     }
 

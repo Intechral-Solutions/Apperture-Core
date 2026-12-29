@@ -77,6 +77,8 @@ public class MenusController : ControllerBase
             DomainMenuCapabilityTokens.ViewAuthConfiguration => caps.CanViewAuthConfiguration,
             DomainMenuCapabilityTokens.ManageSchedules => caps.CanManageSchedules,
             DomainMenuCapabilityTokens.ViewComponents => caps.CanViewConnectorDefinitions || caps.CanViewNotificationDefinitions,
-            _ => true
+
+            // A token nobody mapped hides its entry. Showing it to everyone would be the unsafe mistake.
+            _ => false
         };
 }

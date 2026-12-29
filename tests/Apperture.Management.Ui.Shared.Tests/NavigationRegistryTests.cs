@@ -1,0 +1,196 @@
+using System.Text.RegularExpressions;
+using Apperture.Core.Domain.Navigation;
+using Apperture.Management.Ui.Shared.Navigation;
+using FluentAssertions;
+using Xunit;
+
+namespace Apperture.Management.Ui.Shared.Tests;
+
+public sealed class NavigationRegistryTests
+{
+    private static readonly string[] CapabilityTokens = typeof(DomainMenuCapabilityTokens)
+        .GetFields()
+        .Where(f => f.IsLiteral)
+        .Select(f => (string)f.GetRawConstantValue()!)
+        .ToArray();
+
+    [Fact]
+    public void Keys_and_addresses_are_unique()
+    {
+        NavigationRegistry.Pages.Select(p => p.Key)
+            .Concat(NavigationRegistry.Groups.Select(g => g.Key))
+            .Should().OnlyHaveUniqueItems();
+        NavigationRegistry.Pages.Select(p => p.RoutePattern.ToLowerInvariant()).Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public void Every_page_has_a_title_a_known_icon_and_a_known_area_or_none()
+    {
+        foreach (var page in NavigationRegistry.Pages)
+        {
+            page.Title.Should().NotBeNullOrWhiteSpace(page.Key);
+            Enum.IsDefined(page.Icon).Should().BeTrue(page.Key);
+            if (page.Domain is not null)
+                NavigationRegistry.Domains.Should().Contain(page.Domain, page.Key);
+        }
+    }
+
+    [Fact]
+    public void Areas_are_the_known_rail_domains_and_each_has_a_landing_page()
+    {
+        NavigationRegistry.Domains.Should().BeEquivalentTo(SectionOwnerConstants.KnownRailDomains);
+        foreach (var domain in NavigationRegistry.Domains)
+        {
+            var candidates = NavigationRegistry.Pages
+                .Where(p => p.Domain == domain && p.DomainDefaultOrder is not null)
+                .ToList();
+            candidates.Should().NotBeEmpty(domain);
+            candidates.Select(p => p.DomainDefaultOrder).Should().OnlyHaveUniqueItems(domain);
+            candidates.Should().OnlyContain(p => p.Menu != null && !p.RoutePattern.Contains('{'), domain);
+        }
+    }
+
+    [Fact]
+    public void Breadcrumb_parents_exist_and_never_form_a_loop()
+    {
+        foreach (var page in NavigationRegistry.Pages)
+        {
+            var seen = new HashSet<string> { page.Key };
+            for (var parent = page.BreadcrumbParent; parent is not null; parent = NavigationRegistry.Find(parent)!.BreadcrumbParent)
+            {
+                NavigationRegistry.Find(parent).Should().NotBeNull("'{0}' is a parent of '{1}'", parent, page.Key);
+                seen.Add(parent).Should().BeTrue("'{0}' repeats above '{1}'", parent, page.Key);
+            }
+        }
+    }
+
+    [Fact]
+    public void Breadcrumb_parents_agree_with_the_trail_shown()
+    {
+        // "Attention" and "Config" are headings that link to a page below them, so on that page the trail's nearest
+        // link is the page itself. The page list names the real container instead.
+        string[] headings = ["config", "attention.teams", "legacy.attention.contact-groups"];
+
+        foreach (var page in NavigationRegistry.Pages.Where(p => !headings.Contains(p.Key)))
+        {
+            var path = SamplePath(page.RoutePattern);
+            var parents = ManagementBreadcrumbResolver.ResolveOrientation(path).Parents;
+            if (parents.Count == 0)
+                continue;
+
+            var nearest = parents[^1].Href!.Split('?')[0];
+            NavigationRegistry.Match(nearest)?.Key.Should().Be(page.BreadcrumbParent, page.Key);
+        }
+    }
+
+    [Fact]
+    public void Menu_entries_state_a_known_capability_and_sit_under_an_entry_of_the_same_area()
+    {
+        var entries = NavigationRegistry.Pages.Where(p => p.Menu is not null)
+            .Select(p => (p.Key, p.Domain, Menu: p.Menu!))
+            .Concat(NavigationRegistry.Groups.Select(g => (g.Key, (string?)g.Domain, g.Menu)))
+            .ToList();
+
+        foreach (var (key, domain, menu) in entries)
+        {
+            domain.Should().NotBeNull(key);
+            if (menu.Capability != MenuPlacement.SignedInOnly)
+                CapabilityTokens.Should().Contain(menu.Capability, key);
+            if (menu.Parent is not null)
+                entries.Should().Contain(e => e.Key == menu.Parent && e.Domain == domain, key);
+        }
+
+        entries.Select(e => (e.Domain, e.Menu.Parent, e.Menu.Order)).Should().OnlyHaveUniqueItems();
+        entries.Should().HaveCount(CountMenuItems(), "every entry must be reachable from the top of its menu");
+    }
+
+    [Fact]
+    public void Groups_lead_to_a_page_of_the_same_area()
+    {
+        foreach (var group in NavigationRegistry.Groups)
+            NavigationRegistry.Find(group.LandingPage)!.Domain.Should().Be(group.Domain, group.Key);
+    }
+
+    [Fact]
+    public void Old_addresses_name_a_current_page_with_the_same_title_and_are_in_no_menu()
+    {
+        foreach (var alias in NavigationRegistry.Pages.Where(p => p.AliasOf is not null))
+        {
+            var current = NavigationRegistry.Find(alias.AliasOf);
+            current.Should().NotBeNull(alias.Key);
+            current!.AliasOf.Should().BeNull(alias.Key);
+            alias.Title.Should().Be(current.Title, alias.Key);
+            alias.Menu.Should().BeNull(alias.Key);
+        }
+    }
+
+    [Fact]
+    public void Every_address_matches_its_own_page()
+    {
+        foreach (var page in NavigationRegistry.Pages)
+            NavigationRegistry.Match(SamplePath(page.RoutePattern))?.Key.Should().Be(page.Key);
+    }
+
+    [Theory]
+    [InlineData("/config/governance/users/new", "governance.users.new")]
+    [InlineData("/config/governance/users/someone", "governance.users.detail")]
+    [InlineData("/CONFIG/Contacts", "contacts")]
+    [InlineData("/config/contacts/", "contacts")]
+    [InlineData("/config/contacts/c1", "contacts.detail")]
+    [InlineData("/runs/r1?item=x#y", "runs.detail")]
+    [InlineData("/demo/nested-nav", "demo.nested-nav")]
+    [InlineData("/demo/nested-nav/a/b/c", "demo.nested-nav.item")]
+    public void Literal_segments_win_and_case_and_query_do_not_matter(string path, string key) =>
+        NavigationRegistry.Match(path)!.Key.Should().Be(key);
+
+    [Theory]
+    [InlineData("/modules/a/b/c", "modules.detail")]
+    [InlineData("/runs/r1/unknown", "runs.detail")]
+    public void An_address_below_a_page_belongs_to_that_page(string path, string key)
+    {
+        NavigationRegistry.Match(path).Should().BeNull();
+        NavigationRegistry.MatchNearest(path)!.Key.Should().Be(key);
+    }
+
+    [Fact]
+    public void An_unknown_address_belongs_to_nothing() =>
+        NavigationRegistry.MatchNearest("/not-a-page/at-all").Should().BeNull();
+
+    [Fact]
+    public void Every_item_kind_has_one_main_page_and_each_view_one_page()
+    {
+        var itemPages = NavigationRegistry.Pages.Where(p => p.ItemType is not null).ToList();
+
+        itemPages.Where(p => p.ItemView is null).Select(p => p.ItemType).Should().BeEquivalentTo(ItemTypes.All);
+        itemPages.Select(p => (p.ItemType, p.ItemView)).Should().OnlyHaveUniqueItems();
+        foreach (var page in itemPages)
+        {
+            page.AliasOf.Should().BeNull(page.Key);
+            page.RoutePattern.Count(c => c == '{').Should().Be(1, "'{0}' must need only the item's id", page.Key);
+            ItemLink.TryCreate(page.ItemType, "x1", page.ItemView, out _).Should().BeTrue(page.Key);
+        }
+    }
+
+    [Fact]
+    public void Every_linkable_page_key_is_a_page_without_parameters()
+    {
+        foreach (var key in typeof(PageKeys).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!))
+            NavigationLinks.TryResolve(new PageLink(key), out _).Should().BeTrue(key);
+    }
+
+    [Theory]
+    [InlineData("/config/platform-settings", "Platform settings")]
+    [InlineData("/config/developer", "Developer & internal")]
+    [InlineData("/config/governance/roles/new", "New")]
+    public void Pages_the_trail_rules_missed_or_mislabelled_take_their_title_from_the_list(string path, string title) =>
+        ManagementBreadcrumbResolver.ResolveOrientation(path).Title.Should().Be(title);
+
+    private static string SamplePath(string pattern) => Regex.Replace(pattern, @"\{[^}]+\}", "zz1");
+
+    private static int CountMenuItems()
+    {
+        return NavigationRegistry.BuildMenus().Values.Sum(m => Count(m.Items));
+
+        static int Count(IEnumerable<Models.DomainMenuItem>? items) => items?.Sum(i => 1 + Count(i.Children)) ?? 0;
+    }
+}
