@@ -197,7 +197,7 @@ public sealed class IntegrationsController : ControllerBase
             if (!_configurationRegistry.TryGetModuleConfiguration(integration.ModuleId, out var configuration))
                 return NotFound(new { error = $"Module '{integration.ModuleId}' has no SDK configuration declarations." });
 
-            return Ok(IntegrationConfigurationDtoMapper.ToDto(configuration));
+            return Ok(IntegrationConfigurationDtoMapper.ToDto(integration.ModuleId, configuration));
         }
         catch (UnauthorizedAccessException)
         {

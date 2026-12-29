@@ -3,7 +3,7 @@ using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
-using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.Shared.Kernel.Inputs;
 using Apperture.UnitTests.Audit;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
@@ -97,30 +97,43 @@ public sealed class SettingAuditValuePolicyTests
     }
 
     [Theory]
-    [InlineData(IntegrationSettingValueKind.String, false)]
-    [InlineData(IntegrationSettingValueKind.MultilineString, false)]
-    [InlineData(IntegrationSettingValueKind.Uri, false)]
-    [InlineData(IntegrationSettingValueKind.TimeZone, false)]
-    [InlineData(IntegrationSettingValueKind.Decimal, false)]
-    [InlineData(IntegrationSettingValueKind.SensitiveText, false)]
-    [InlineData(IntegrationSettingValueKind.Boolean, true)]
-    [InlineData(IntegrationSettingValueKind.Integer, true)]
-    [InlineData(IntegrationSettingValueKind.Duration, true)]
-    [InlineData(IntegrationSettingValueKind.Choice, true)]
-    public void A_module_declared_setting_records_its_values_only_when_its_kind_bounds_them(IntegrationSettingValueKind kind, bool records)
+    [InlineData(InputType.Text, false)]
+    [InlineData(InputType.LongText, false)]
+    [InlineData(InputType.WebAddress, false)]
+    [InlineData(InputType.TimeZone, false)]
+    [InlineData(InputType.Decimal, false)]
+    [InlineData(InputType.Date, false)]
+    [InlineData(InputType.Time, false)]
+    [InlineData(InputType.DateTime, false)]
+    [InlineData(InputType.Secret, false)]
+    [InlineData(InputType.YesNo, true)]
+    [InlineData(InputType.WholeNumber, true)]
+    [InlineData(InputType.Duration, true)]
+    [InlineData(InputType.Choice, true)]
+    public void A_module_declared_setting_records_its_values_only_when_its_type_bounds_them(InputType type, bool records)
     {
-        var declared = new IntegrationSettingDefinition
+        var declared = new InputField
         {
-            Key = "Module.Setting",
-            DisplayName = "Module setting",
-            Description = "A module-declared setting.",
-            ValueKind = kind,
-            AllowedValues = kind == IntegrationSettingValueKind.Choice ? [new IntegrationSettingAllowedValue("a", "A")] : [],
+            Name = "Module.Setting",
+            Type = type,
+            Choices = type == InputType.Choice ? [new InputChoice("a", "A")] : [],
         };
 
-        var mapped = IntegrationConfigurationDeclarations.ToPlatformSettingDefinition(declared, "module-1");
+        var mapped = ModuleSettingDefinitions.For("module-1", new InputSpecification("test", 1, [declared])).Single();
 
         PlatformSettingAuditValues.RecordsValue(mapped).Should().Be(records);
+    }
+
+    [Fact]
+    public void Every_setting_type_has_a_recorded_audit_decision()
+    {
+        var covered = typeof(SettingAuditValuePolicyTests)
+            .GetMethod(nameof(A_module_declared_setting_records_its_values_only_when_its_type_bounds_them))!
+            .GetCustomAttributes(typeof(InlineDataAttribute), false)
+            .Cast<InlineDataAttribute>()
+            .Select(a => (InputType)a.GetData(null!).Single()[0]);
+
+        covered.Should().BeEquivalentTo(Enum.GetValues<InputType>());
     }
 
     // ---- the services apply it, identically ----
@@ -573,8 +586,8 @@ public sealed class SettingAuditValuePolicyTests
         public Task<IReadOnlyList<PlatformSettingResolvedValue>> ListResolvedAsync(CancellationToken cancellationToken = default) =>
             Platform!.ListResolvedAsync(cancellationToken);
 
-        public Task<IReadOnlyList<PlatformSettingResolvedValue>> ListResolvedAsync(string integrationId, CancellationToken cancellationToken = default) =>
-            Integration!.ListResolvedAsync(integrationId, cancellationToken);
+        public Task<IReadOnlyList<PlatformSettingResolvedValue>> ListResolvedAsync(string integrationId, string moduleId, CancellationToken cancellationToken = default) =>
+            Integration!.ListResolvedAsync(integrationId, moduleId, cancellationToken);
 
         public Task<object?> ResolveRawValueAsync(string key, CancellationToken cancellationToken = default) =>
             Platform!.ResolveRawValueAsync(key, cancellationToken);
@@ -585,10 +598,10 @@ public sealed class SettingAuditValuePolicyTests
             return await Platform!.GetResolvedAsync(key, cancellationToken);
         }
 
-        public async Task<PlatformSettingResolvedValue?> GetResolvedAsync(string integrationId, string key, CancellationToken cancellationToken = default)
+        public async Task<PlatformSettingResolvedValue?> GetResolvedAsync(string integrationId, string moduleId, string key, CancellationToken cancellationToken = default)
         {
             await GateAsync();
-            return await Integration!.GetResolvedAsync(integrationId, key, cancellationToken);
+            return await Integration!.GetResolvedAsync(integrationId, moduleId, key, cancellationToken);
         }
 
         private async Task GateAsync()

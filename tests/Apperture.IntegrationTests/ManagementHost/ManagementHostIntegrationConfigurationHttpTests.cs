@@ -46,7 +46,7 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
     }
 
     [Fact]
-    public async Task Get_configuration_declarations_hello_world_returns_optional_settings_and_empty_connections()
+    public async Task Get_configuration_declarations_hello_world_returns_optional_settings_and_the_connection_greet_needs()
     {
         AssertSqlAvailable();
         using var client = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalIntegrationReader);
@@ -57,11 +57,12 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
         var dto = await response.Content.ReadFromJsonAsync<IntegrationConfigurationDeclarationsDto>(JsonOptions);
         dto.Should().NotBeNull();
         dto!.ModuleId.Should().Be(ManagementGovernanceTestConstants.HelloWorldModuleId);
-        dto.Connections.Should().BeEmpty();
+        dto.Connections.Should().ContainSingle(c => c.Key == "Db" && c.IsRequired && c.CapabilityLabel == "Relational database");
         dto.Settings.Should().NotBeEmpty();
         dto.Settings.Should().OnlyContain(s => !s.IsRequired);
         dto.Settings.Should().Contain(s => s.Key == HelloWorldDemoSettingKeys.GreetingPrefix);
-        dto.Procedures.Should().BeEmpty();
+        dto.Procedures.Single(p => p.ProcedureId == "Sample.HelloWorld.procedures.greet").RequiredConnectionKeys.Should().Equal("Db");
+        dto.Procedures.Single(p => p.ProcedureId == "Sample.HelloWorld.procedures.opPing").RequiredConnectionKeys.Should().BeEmpty();
     }
 
     [Fact]
@@ -170,6 +171,14 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
         rows.Should().NotBeNull();
         rows!.Should().NotBeEmpty();
         rows.Should().Contain(r => r.Key == HelloWorldDemoSettingKeys.GreetingPrefix);
+        rows.Should().OnlyContain(r => r.Key.StartsWith("modules.sample.helloworld."), "another module's settings are not this integration's");
+
+        // Another module's setting is as unknown here as one that does not exist.
+        const string foreignKey = "modules.sample.apipolling.pageSize";
+        (await reader.GetAsync($"/api/integrations/{integrationId}/settings/{foreignKey}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var set = await authoring.PutAsJsonAsync($"/api/integrations/{integrationId}/settings/{foreignKey}", new { value = "10" });
+        set.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await set.Content.ReadAsStringAsync()).Should().Contain("Unknown integration setting key");
         rows.Where(r => r.IsSensitive).Should().OnlyContain(r => string.IsNullOrEmpty(r.CurrentValue));
     }
 }

@@ -11,6 +11,7 @@ using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Options;
 using Apperture.RuntimeHost.Windows.WorkerHost;
@@ -125,9 +126,8 @@ builder.Services.AddWorkerHostIntegrationRepository();
     builder.Services.AddAppertureCampusNexusConnector();
     builder.Services.AddAppertureSftpConnector();
     builder.Services.AddUnisaCampusNexusPaymentPlansPersistenceAdapters();
-    builder.Services.AddUnisaCampusNexusPaymentPlansIntegration(registerCapabilitySlotBootstrap: false);
+    builder.Services.AddUnisaCampusNexusPaymentPlansIntegration();
     builder.Services.AddProofStudentReviewPersistenceAdapter();
-    builder.Services.AddProofCampusNexusStudentReviewIntegration(registerCapabilitySlotBootstrap: false);
 
 // Known modules (explicit host-controlled DI list; may include multiple modules for dev/testing and constrained composition).
 // Intended deployment model remains one primary module per process (ADR-0001).
@@ -181,7 +181,8 @@ builder.Services.AddWorkerHostIntegrationRepository();
         sp.GetRequiredService<IModuleTelemetry>(),
         sp.GetRequiredService<ILoggerFactory>(),
         sp.GetService<Apperture.Core.Application.OperationItems.IOperationItemStore>(),
-        sp.GetRequiredService<IIntegrationExecutionScopeAccessor>()));
+        sp.GetRequiredService<IIntegrationExecutionScopeAccessor>(),
+        sp.GetRequiredService<IIntegrationSettingsAccessor>()));
 
     builder.Services.AddHostedService<StartRequestWorker>();
     builder.Services.AddHostedService<ScheduleDispatchBackgroundService>();

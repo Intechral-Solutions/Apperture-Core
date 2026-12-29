@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Core.Application.PlatformSettings;
 
@@ -12,6 +13,13 @@ public static class PlatformSettingsValueCodec
 
         if (string.IsNullOrWhiteSpace(rawValue))
             throw new ArgumentException("Value is required.", nameof(rawValue));
+
+        if (ModuleInput(definition) is { } input)
+        {
+            if (!input.TryRead(rawValue.Trim(), out var read, out var problem))
+                throw new ArgumentException(problem!.Message);
+            return read!;
+        }
 
         return definition.ValueType switch
         {
@@ -31,8 +39,41 @@ public static class PlatformSettingsValueCodec
         return PlatformSettingsAllowedValuesValidator.ValidateAndNormalizeArray(values, definition);
     }
 
+    /// <summary>
+    /// The saved value of a setting that a module declares. When it cannot be read or breaks a rule, the problem says why and the
+    /// value is the text as it was saved.
+    /// </summary>
+    public static (object Value, string? Problem) ReadStored(PlatformSettingDefinition definition, string valueJson)
+    {
+        if (ModuleInput(definition) is not { } input)
+            return (ParseFromStoredJson(definition, valueJson), null);
+
+        JsonElement saved;
+        try
+        {
+            using var document = JsonDocument.Parse(valueJson);
+            saved = document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return (valueJson, $"{input.DisplayName} was not saved in a form that can be read.");
+        }
+
+        if (input.TryRead(saved, out var value, out var problem) && value is not null)
+            return (value, null);
+
+        var text = saved.ValueKind == JsonValueKind.String ? saved.GetString()! : saved.GetRawText();
+        return (text, problem?.Message ?? $"{input.DisplayName} was saved without a value.");
+    }
+
     public static object ParseFromStoredJson(PlatformSettingDefinition definition, string valueJson)
     {
+        if (ModuleInput(definition) is not null)
+        {
+            var (value, problem) = ReadStored(definition, valueJson);
+            return problem is null ? value : throw new ArgumentException(problem);
+        }
+
         try
         {
             return definition.ValueType switch
@@ -54,7 +95,7 @@ public static class PlatformSettingsValueCodec
     }
 
     public static string ToStoredJson(PlatformSettingDefinition definition, object value) =>
-        definition.ValueType switch
+        ModuleInput(definition) is not null ? JsonSerializer.Serialize(value, value.GetType()) : definition.ValueType switch
         {
             PlatformSettingValueType.Boolean => JsonSerializer.Serialize((bool)value),
             PlatformSettingValueType.Integer => JsonSerializer.Serialize((int)value),
@@ -74,8 +115,12 @@ public static class PlatformSettingsValueCodec
             string[] items => FormatStringArrayDisplay(items),
             IReadOnlyList<string> readOnlyItems => FormatStringArrayDisplay(readOnlyItems),
             IEnumerable<string> items when value is not string => FormatStringArrayDisplay(items),
-            _ => value.ToString() ?? string.Empty
+            _ => InputField.ToText(value)
         };
+
+    /// <summary>The declaration that governs a value, or null. The stored value of a secret is a reference, which no module rule describes.</summary>
+    private static InputField? ModuleInput(PlatformSettingDefinition definition) =>
+        definition.Input is { Type: not InputType.Secret } input ? input : null;
 
     public static string[] CoerceStringArray(object value) =>
         value switch

@@ -26,7 +26,7 @@ public sealed class IntegrationReadinessServiceTests
     private static IntegrationConfigurationEvidenceBuilder EmptyConfigurationEvidenceBuilder()
     {
         var settings = new Mock<IIntegrationSettingsResolver>();
-        settings.Setup(x => x.ListResolvedAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        settings.Setup(x => x.ListResolvedAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<PlatformSettingResolvedValue>());
         var connRepo = new Mock<IConnectionRepository>();
         var elig = new Mock<IBindingEligibilityService>();

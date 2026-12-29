@@ -45,6 +45,9 @@ public sealed record PlatformSettingResolvedDto
 
     public string? RowVersionBase64 { get; init; }
 
+    /// <summary>Why the saved value cannot be used, or null.</summary>
+    public string? Problem { get; init; }
+
     public int? MinInteger { get; init; }
 
     public int? MaxInteger { get; init; }
@@ -112,6 +115,7 @@ public static class PlatformSettingsDtoMapper
             RequiresRestart = value.RequiresRestart,
             RowVersionBase64 = value.RowVersionBase64,
             MinInteger = value.MinInteger,
+            Problem = value.Problem,
             MaxInteger = value.MaxInteger,
             MinDurationIso = value.MinDurationIso,
             MinItems = value.MinItems,

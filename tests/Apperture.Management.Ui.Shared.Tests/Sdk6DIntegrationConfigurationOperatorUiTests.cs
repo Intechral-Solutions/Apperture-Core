@@ -245,8 +245,8 @@ public sealed class Sdk6DIntegrationConfigurationOperatorUiTests
     {
         var declarations = new List<IntegrationSettingDeclarationDto>
         {
-            new("a", "A", "", "String", true, false, 0, null),
-            new("b", "B", "", "String", true, true, 1, null),
+            new("a", "A", "", "text", true, false, 0),
+            new("b", "B", "", "text", true, true, 1),
         };
         var rows = new List<PlatformSettingResolvedDto>
         {
@@ -359,7 +359,7 @@ public sealed class Sdk6DIntegrationConfigurationOperatorUiTests
         };
         allSurfaces.Add(
             IntegrationConfigurationOperatorUiHelpers.BuildSettingsCompletionSummary(
-                [new IntegrationSettingDeclarationDto("ApiKey", "API key", "", "SensitiveText", true, true, 0, null)],
+                [new IntegrationSettingDeclarationDto("ApiKey", "API key", "", "secret", true, true, 0)],
                 rowsWithSecretValue));
 
         foreach (var surface in allSurfaces)

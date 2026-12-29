@@ -1,6 +1,8 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ModuleSdk.Testing;
 
@@ -8,6 +10,8 @@ namespace Apperture.ModuleSdk.Testing;
 public sealed class HarnessStepExecutionContext : IStepExecutionContext
 {
     private readonly Func<string, object?>? _slotResolver;
+    private readonly InputSpecification _declaredSettings;
+    private readonly IReadOnlyDictionary<string, object?> _settings;
 
     public HarnessStepExecutionContext(
         string moduleId,
@@ -21,7 +25,9 @@ public sealed class HarnessStepExecutionContext : IStepExecutionContext
         string? correlationId = null,
         string? causationId = null,
         Func<string, object?>? slotResolver = null,
-        IOperationItemStore? operationItemStore = null)
+        IOperationItemStore? operationItemStore = null,
+        InputSpecification? declaredSettings = null,
+        IReadOnlyDictionary<string, object?>? settings = null)
     {
         ModuleId = moduleId ?? throw new ArgumentNullException(nameof(moduleId));
         IntegrationId = integrationId;
@@ -31,6 +37,8 @@ public sealed class HarnessStepExecutionContext : IStepExecutionContext
         CorrelationId = correlationId;
         CausationId = causationId;
         _slotResolver = slotResolver;
+        _declaredSettings = declaredSettings ?? IntegrationConfiguration.Empty.Settings;
+        _settings = settings ?? new Dictionary<string, object?>();
 
         IOperationItemWriter writer = operationItemStore is null
             ? NullOperationItemWriter.Instance
@@ -71,4 +79,8 @@ public sealed class HarnessStepExecutionContext : IStepExecutionContext
         var value = _slotResolver(slotName);
         return ValueTask.FromResult(value as T);
     }
+
+    public ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default)
+        where T : class =>
+        ValueTask.FromResult(IntegrationSettingsReader.Read<T>(_declaredSettings, _settings));
 }

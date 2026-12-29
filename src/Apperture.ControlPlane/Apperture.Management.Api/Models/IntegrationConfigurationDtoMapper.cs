@@ -1,14 +1,15 @@
 using Apperture.Core.Application.Integration;
 using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Management.Api.Models;
 
 internal static class IntegrationConfigurationDtoMapper
 {
-    public static IntegrationConfigurationDeclarationsDto ToDto(ModuleIntegrationConfiguration configuration) =>
+    public static IntegrationConfigurationDeclarationsDto ToDto(string moduleId, IntegrationConfiguration configuration) =>
         new(
-            configuration.ModuleId,
-            configuration.Settings.Select(ToSettingDto).ToList(),
+            moduleId,
+            configuration.Settings.Fields.Select(ToSettingDto).ToList(),
             configuration.Connections.Select(ToConnectionDto).ToList(),
             configuration.Procedures.Select(ToProcedureDto).ToList());
 
@@ -19,40 +20,38 @@ internal static class IntegrationConfigurationDtoMapper
             readiness.AdvisoryIssueCount,
             readiness.Issues.Select(ToIssueDto).ToList());
 
-    private static IntegrationSettingDeclarationDto ToSettingDto(IntegrationSettingDefinition s) =>
+    private static IntegrationSettingDeclarationDto ToSettingDto(InputField setting, int index) =>
         new(
-            s.Key,
-            s.DisplayName,
-            s.Description,
-            s.ValueKind.ToString(),
-            s.IsRequired,
-            s.IsSensitive,
-            s.Order,
-            s.Group);
+            setting.Name,
+            setting.Label ?? setting.Name,
+            setting.Help ?? "",
+            setting.Type.Token(),
+            setting.Required,
+            setting.Type == InputType.Secret,
+            index + 1);
 
-    private static IntegrationConnectionRequirementDto ToConnectionDto(ConnectionRequirementDefinition c) =>
+    private static IntegrationConnectionRequirementDto ToConnectionDto(ConnectionRequirement connection) =>
         new(
-            c.Key,
-            c.DisplayName,
-            c.Description,
-            c.IsRequired,
-            c.CapabilityKind,
-            ResolveCapabilityLabel(c),
-            c.CapabilityContractType,
-            c.VerificationExpectation.ToString(),
-            c.AllowMultipleBindings);
+            connection.Name,
+            connection.Label,
+            connection.Help,
+            connection.Required,
+            connection.Kind,
+            ResolveCapabilityLabel(connection),
+            connection.ContractType,
+            connection.Verification.ToString());
 
-    internal static string ResolveCapabilityLabel(ConnectionRequirementDefinition requirement) =>
-        requirement.CapabilityKind switch
+    internal static string ResolveCapabilityLabel(ConnectionRequirement connection) =>
+        connection.Kind switch
         {
             ConnectionCapabilityKinds.HttpApi => "HTTP API",
             ConnectionCapabilityKinds.RelationalDb => "Relational database",
             ConnectionCapabilityKinds.Sftp => "SFTP",
-            _ => requirement.DisplayName,
+            _ => connection.Label,
         };
 
-    private static IntegrationProcedureRequirementDto ToProcedureDto(ProcedureRequirementSet p) =>
-        new(p.ProcedureId, p.RequiredSettingKeys, p.RequiredConnectionKeys);
+    private static IntegrationProcedureRequirementDto ToProcedureDto(ProcedureNeeds needs) =>
+        new(needs.ProcedureId, needs.Settings, needs.Connections);
 
     private static IntegrationReadinessIssueDto ToIssueDto(IntegrationReadinessIssue issue) =>
         new(

@@ -29,6 +29,8 @@ public static class ModuleInputValidator
         {
             foreach (var fault in inputs?.Faults ?? [])
                 faults.Add($"{owner}: {fault.Message}");
+            foreach (var secret in inputs?.Fields.Where(f => f.Type == InputType.Secret) ?? [])
+                faults.Add($"{owner}: Input '{secret.Name}' is a secret. A run keeps the values it was started with, so make it a setting.");
         }
     }
 }

@@ -5,24 +5,17 @@ namespace Apperture.Core.Application.Integration;
 /// <inheritdoc />
 public sealed class IntegrationConfigurationRegistry : IIntegrationConfigurationRegistry
 {
-    private readonly Dictionary<string, ModuleIntegrationConfiguration> _byModule;
+    private readonly Dictionary<string, IntegrationConfiguration> _byModule = new(StringComparer.Ordinal);
 
     public IntegrationConfigurationRegistry(IEnumerable<ModuleIntegrationConfigurationBinding> bindings)
     {
         ArgumentNullException.ThrowIfNull(bindings);
-
-        _byModule = new Dictionary<string, ModuleIntegrationConfiguration>(StringComparer.Ordinal);
         foreach (var binding in bindings)
         {
-            if (string.IsNullOrWhiteSpace(binding.ModuleId))
-                continue;
-
-            IntegrationConfigurationDeclarations.Validate(binding.Contributor);
-            _byModule[binding.ModuleId] = new ModuleIntegrationConfiguration(
-                binding.ModuleId,
-                binding.Contributor.GetSettingDefinitions() ?? Array.Empty<IntegrationSettingDefinition>(),
-                binding.Contributor.GetConnectionRequirements() ?? Array.Empty<ConnectionRequirementDefinition>(),
-                binding.Contributor.GetProcedureRequirements() ?? Array.Empty<ProcedureRequirementSet>());
+            // Hosts have already refused a faulty module by name (IntegrationConfigurationValidator). This covers any other caller.
+            if (binding.Configuration.Faults.Count > 0)
+                throw new InvalidOperationException($"The settings or connections of module '{binding.ModuleId}' are faulty. {string.Join(" ", binding.Configuration.Faults)}");
+            _byModule[binding.ModuleId] = binding.Configuration;
         }
     }
 
@@ -30,7 +23,7 @@ public sealed class IntegrationConfigurationRegistry : IIntegrationConfiguration
     public IReadOnlyList<string> GetRegisteredModuleIds() => _byModule.Keys.ToList();
 
     /// <inheritdoc />
-    public bool TryGetModuleConfiguration(string moduleId, out ModuleIntegrationConfiguration configuration)
+    public bool TryGetModuleConfiguration(string moduleId, out IntegrationConfiguration configuration)
     {
         if (string.IsNullOrWhiteSpace(moduleId))
         {

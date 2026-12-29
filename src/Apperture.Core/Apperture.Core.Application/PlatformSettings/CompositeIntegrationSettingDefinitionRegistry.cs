@@ -1,25 +1,40 @@
+using Apperture.Core.Application.Integration;
+
 namespace Apperture.Core.Application.PlatformSettings;
 
-/// <summary>Merges platform-owned and module-contributed integration setting definitions.</summary>
+/// <summary>The settings an integration can have: Apperture's own and those of every module.</summary>
 public sealed class CompositeIntegrationSettingDefinitionRegistry : IIntegrationSettingDefinitionRegistry
 {
     private readonly IReadOnlyList<PlatformSettingDefinition> _definitions;
-    private readonly Dictionary<string, PlatformSettingDefinition> _byKey;
+    private readonly Dictionary<string, PlatformSettingDefinition> _byKey = new(StringComparer.Ordinal);
 
     public CompositeIntegrationSettingDefinitionRegistry(
         IntegrationSettingDefinitionRegistry platformRegistry,
-        IEnumerable<IModuleIntegrationSettingDefinitionContributor> moduleContributors)
+        IIntegrationConfigurationRegistry modules)
     {
         var list = new List<PlatformSettingDefinition>(platformRegistry.GetAll());
-        foreach (var contributor in moduleContributors)
-            list.AddRange(contributor.GetIntegrationSettingDefinitions());
+        foreach (var moduleId in modules.GetRegisteredModuleIds())
+        {
+            if (modules.TryGetModuleConfiguration(moduleId, out var configuration))
+                list.AddRange(ModuleSettingDefinitions.For(moduleId, configuration.Settings));
+        }
+
+        foreach (var definition in list)
+        {
+            if (!_byKey.TryAdd(definition.Key, definition))
+            {
+                throw new InvalidOperationException(
+                    $"The setting '{definition.Key}' of module '{definition.ModuleId}' has the same name as a setting of {Owner(_byKey[definition.Key])}.");
+            }
+        }
 
         _definitions = list;
-        _byKey = list.ToDictionary(d => d.Key, StringComparer.Ordinal);
     }
 
     public IReadOnlyList<PlatformSettingDefinition> GetAll() => _definitions;
 
-    public PlatformSettingDefinition? TryGet(string key) =>
-        _byKey.TryGetValue(key, out var d) ? d : null;
+    public PlatformSettingDefinition? TryGet(string key) => _byKey.GetValueOrDefault(key);
+
+    private static string Owner(PlatformSettingDefinition definition) =>
+        definition.ModuleId is null ? "Apperture" : $"module '{definition.ModuleId}'";
 }

@@ -24,9 +24,10 @@ public sealed class HelloWorldCompleteStepHandler : IStepHandler
         var inputs = parameters.ReadInputs<GreetInputs>();
         if (inputs.EmitDemoPlatformEvent)
         {
+            var settings = await context.ReadSettingsAsync<HelloWorldSettings>(cancellationToken).ConfigureAwait(false);
             var message = string.IsNullOrWhiteSpace(inputs.Name)
-                ? "HelloWorld demo platform event completed."
-                : $"HelloWorld demo completed for {inputs.Name}.";
+                ? $"{settings.GreetingPrefix}. HelloWorld demo platform event completed."
+                : $"{settings.GreetingPrefix}, {inputs.Name}. HelloWorld demo completed.";
 
             var emitResult = await context.Signals.Events.EmitAsync(
                 context.Signals.Correlation,

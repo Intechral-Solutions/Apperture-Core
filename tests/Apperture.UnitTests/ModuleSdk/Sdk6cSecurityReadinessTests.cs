@@ -1,6 +1,7 @@
 using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.ModuleSdk.Integration.Readiness;
 using Apperture.ModuleSdk.Integration.Testing;
+using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Xunit;
 
@@ -10,23 +11,15 @@ public sealed class Sdk6cSecurityReadinessTests
 {
     private const string SecretPlaintext = "super-secret-api-key-value";
 
+    private sealed class ApiKeySettings
+    {
+        [Input(Name = "ApiKey", Label = "API key", Help = "Sensitive API key.")]
+        public SecretInput ApiKey { get; init; } = null!;
+    }
+
     private sealed class SensitiveSettingContributor : IIntegrationConfigurationContributor
     {
-        public IReadOnlyList<IntegrationSettingDefinition> GetSettingDefinitions() =>
-        [
-            new IntegrationSettingDefinition
-            {
-                Key = "ApiKey",
-                DisplayName = "API key",
-                Description = "Sensitive API key.",
-                ValueKind = IntegrationSettingValueKind.SensitiveText,
-                IsRequired = true,
-            },
-        ];
-
-        public IReadOnlyList<ConnectionRequirementDefinition> GetConnectionRequirements() => [];
-
-        public IReadOnlyList<ProcedureRequirementSet> GetProcedureRequirements() => [];
+        public IntegrationConfiguration GetIntegrationConfiguration() => IntegrationConfiguration.Empty.WithSettings<ApiKeySettings>();
     }
 
     [Fact]

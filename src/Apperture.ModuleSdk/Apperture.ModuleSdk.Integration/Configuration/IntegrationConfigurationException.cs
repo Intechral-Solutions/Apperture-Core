@@ -17,12 +17,6 @@ public sealed class IntegrationConfigurationException : InvalidOperationExceptio
 
     public string? ConnectionKey { get; }
 
-    public static IntegrationConfigurationException MissingSetting(string key) =>
-        new("missing_setting", $"Required setting '{key}' is not configured.", settingKey: key);
-
-    public static IntegrationConfigurationException InvalidSetting(string key, string detail) =>
-        new("invalid_setting", $"Setting '{key}' is invalid: {detail}", settingKey: key);
-
     public static IntegrationConfigurationException MissingSecret(string key) =>
         new("missing_secret", $"Required secret for setting '{key}' is not configured.", settingKey: key);
 
@@ -34,10 +28,4 @@ public sealed class IntegrationConfigurationException : InvalidOperationExceptio
 
     public static IntegrationConfigurationException ConnectionUnavailable(string key, string detail) =>
         new("connection_unavailable", $"Connection '{key}' is unavailable: {detail}", connectionKey: key);
-
-    public static IntegrationConfigurationException ForbiddenSecretDefault(string key) =>
-        new("forbidden_secret_default", $"Sensitive setting '{key}' cannot declare a default value.", settingKey: key);
-
-    public static IntegrationConfigurationException DuplicateDeclaration(string key) =>
-        new("duplicate_declaration", $"Duplicate configuration declaration for key '{key}'.", settingKey: key);
 }

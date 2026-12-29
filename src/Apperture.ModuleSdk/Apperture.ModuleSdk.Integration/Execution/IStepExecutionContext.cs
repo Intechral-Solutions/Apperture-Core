@@ -1,4 +1,5 @@
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
 
 namespace Apperture.Core.Application.Execution;
 
@@ -30,4 +31,12 @@ public interface IStepExecutionContext : IModulePlatformEmitContext
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The resolved client, or null if the slot has no active connection binding.</returns>
     ValueTask<T?> ResolveSlotAsync<T>(string slotName, CancellationToken cancellationToken = default) where T : class;
+
+    /// <summary>
+    /// The settings of the integration this step runs for, as the class that describes them or as another class that names only
+    /// some of them. A setting that was never saved has the default its module declares. Values are read when this is called, so
+    /// a change made during a run is seen by the steps that follow.
+    /// </summary>
+    /// <exception cref="IntegrationConfigurationException">A saved value breaks its rules, or a required setting is missing. The message names every such setting.</exception>
+    ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default) where T : class;
 }

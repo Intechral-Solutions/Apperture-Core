@@ -2,6 +2,7 @@ using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
 using Apperture.Core.Application.Services;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,7 @@ public sealed class StepExecutionContext : IStepExecutionContext
     private readonly IRuntimeSlotResolver _resolver;
     private readonly string _moduleId;
     private readonly string? _integrationId;
+    private readonly IIntegrationSettingsAccessor? _settings;
 
     public StepExecutionContext(
         IRuntimeSlotResolver resolver,
@@ -47,11 +49,13 @@ public sealed class StepExecutionContext : IStepExecutionContext
         IModuleTelemetry? telemetry,
         ILoggerFactory? loggerFactory,
         string? stepName,
-        IOperationItemStore? operationItemStore = null)
+        IOperationItemStore? operationItemStore = null,
+        IIntegrationSettingsAccessor? settings = null)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _moduleId = moduleId ?? throw new ArgumentNullException(nameof(moduleId));
         _integrationId = integrationId;
+        _settings = settings;
         RunId = correlation?.RunId;
         ProcedureId = correlation?.ProcedureId;
         ScheduleId = correlation?.ScheduleId;
@@ -107,4 +111,10 @@ public sealed class StepExecutionContext : IStepExecutionContext
     /// <inheritdoc />
     public ValueTask<T?> ResolveSlotAsync<T>(string slotName, CancellationToken cancellationToken = default) where T : class =>
         _resolver.ResolveSlotAsync<T>(_moduleId, slotName, _integrationId, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default) where T : class =>
+        _settings is null
+            ? throw new InvalidOperationException("This host did not register the settings that steps read.")
+            : _settings.ReadAsync<T>(cancellationToken);
 }

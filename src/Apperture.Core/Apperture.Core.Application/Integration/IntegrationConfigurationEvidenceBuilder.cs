@@ -30,24 +30,20 @@ public sealed class IntegrationConfigurationEvidenceBuilder
 
     public async Task<ConfigurationEvidenceSnapshot> BuildAsync(
         DomainIntegration integration,
-        ModuleIntegrationConfiguration moduleConfiguration,
+        IntegrationConfiguration moduleConfiguration,
         IReadOnlyList<Binding> bindings,
         IReadOnlyDictionary<string, Connection?> boundConnections,
         CancellationToken cancellationToken)
     {
-        var settingKeys = moduleConfiguration.Settings
-            .Select(s => s.Key)
-            .ToHashSet(StringComparer.Ordinal);
-
         var resolved = await _settingsResolver
-            .ListResolvedAsync(integration.Id.Value, cancellationToken)
+            .ListResolvedAsync(integration.Id.Value, integration.ModuleId, cancellationToken)
             .ConfigureAwait(false);
 
         var settingValues = new Dictionary<string, object?>(StringComparer.Ordinal);
         var secretPresence = new Dictionary<string, SecretPresenceState>(StringComparer.Ordinal);
         var invalidSettingKeys = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var row in resolved.Where(r => settingKeys.Contains(r.Key)))
+        foreach (var row in resolved.Where(r => moduleConfiguration.Settings.Find(r.Key) is not null))
         {
             if (row.IsSensitive)
             {
@@ -60,13 +56,8 @@ public sealed class IntegrationConfigurationEvidenceBuilder
             }
 
             settingValues[row.Key] = row.CurrentValue;
-            if (!TryValidateSettingValue(
-                    moduleConfiguration.Settings.First(s => s.Key == row.Key),
-                    row.CurrentValue,
-                    out _))
-            {
+            if (row.Problem is not null)
                 invalidSettingKeys.Add(row.Key);
-            }
         }
 
         var connections = new Dictionary<string, ConnectionEvidenceSnapshot>(StringComparer.Ordinal);
@@ -76,23 +67,23 @@ public sealed class IntegrationConfigurationEvidenceBuilder
 
         foreach (var requirement in moduleConfiguration.Connections)
         {
-            var active = activeBySlot[requirement.Key].ToList();
+            var active = activeBySlot[requirement.Name].ToList();
             if (active.Count == 0)
             {
-                connections[requirement.Key] = new ConnectionEvidenceSnapshot(IsBound: false);
+                connections[requirement.Name] = new ConnectionEvidenceSnapshot(IsBound: false);
                 continue;
             }
 
             if (active.Count > 1)
             {
-                connections[requirement.Key] = new ConnectionEvidenceSnapshot(
+                connections[requirement.Name] = new ConnectionEvidenceSnapshot(
                     IsBound: true,
                     IsAvailable: false);
                 continue;
             }
 
             var binding = active[0];
-            connections[requirement.Key] = await BuildConnectionEvidenceAsync(
+            connections[requirement.Name] = await BuildConnectionEvidenceAsync(
                     integration,
                     requirement,
                     binding,
@@ -118,12 +109,12 @@ public sealed class IntegrationConfigurationEvidenceBuilder
 
     private async Task<ConnectionEvidenceSnapshot> BuildConnectionEvidenceAsync(
         DomainIntegration integration,
-        ConnectionRequirementDefinition requirement,
+        ConnectionRequirement requirement,
         Binding binding,
         IReadOnlyDictionary<string, Connection?> boundConnections,
         CancellationToken cancellationToken)
     {
-        if (!string.Equals(binding.ContractType, requirement.CapabilityContractType, StringComparison.Ordinal))
+        if (!string.Equals(binding.ContractType, requirement.ContractType, StringComparison.Ordinal))
         {
             return new ConnectionEvidenceSnapshot(
                 IsBound: true,
@@ -152,8 +143,8 @@ public sealed class IntegrationConfigurationEvidenceBuilder
         var eligible = await _eligibilityService
             .GetEligibleConnectionsAsync(
                 integration.ModuleId,
-                requirement.Key,
-                requirement.CapabilityContractType,
+                requirement.Name,
+                requirement.ContractType,
                 integration.ResourceContextId,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -183,43 +174,4 @@ public sealed class IntegrationConfigurationEvidenceBuilder
             ConnectionVerificationStatus.Unavailable => ConnectionVerificationStatusKind.UnsupportedVerification,
             _ => ConnectionVerificationStatusKind.ConfiguredUnverified,
         };
-
-    private static bool TryValidateSettingValue(
-        IntegrationSettingDefinition definition,
-        object? currentValue,
-        out string? error)
-    {
-        error = null;
-        if (currentValue is null)
-            return true;
-
-        if (definition.ValueKind == IntegrationSettingValueKind.Choice
-            && definition.AllowedValues.Count > 0)
-        {
-            var text = Convert.ToString(currentValue);
-            if (definition.AllowedValues.All(a => !string.Equals(a.Value, text, StringComparison.Ordinal)))
-            {
-                error = "Value is not in AllowedValues.";
-                return false;
-            }
-        }
-
-        if (definition.Constraints?.MinInteger is { } min
-            && int.TryParse(Convert.ToString(currentValue), out var intVal)
-            && intVal < min)
-        {
-            error = $"Value must be at least {min}.";
-            return false;
-        }
-
-        if (definition.Constraints?.MaxInteger is { } max
-            && int.TryParse(Convert.ToString(currentValue), out var intValMax)
-            && intValMax > max)
-        {
-            error = $"Value must be at most {max}.";
-            return false;
-        }
-
-        return true;
-    }
 }

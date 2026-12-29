@@ -32,6 +32,15 @@ public enum InputType
 
     /// <summary>One value from a declared list. Arrives as <see cref="string"/>.</summary>
     Choice,
+
+    /// <summary>A full http or https address. Arrives as <see cref="string"/>, and in a class as <see cref="Uri"/>.</summary>
+    WebAddress,
+
+    /// <summary>The name of a time zone. Arrives as <see cref="string"/>, and in a class as <see cref="TimeZoneInfo"/>.</summary>
+    TimeZone,
+
+    /// <summary>A password, key or token. Only a setting can be one. Its value is stored apart and is read through <see cref="SecretInput"/>.</summary>
+    Secret,
 }
 
 /// <summary>Facts about each <see cref="InputType"/>.</summary>
@@ -49,6 +58,9 @@ public static class InputTypes
         [InputType.DateTime] = "dateTime",
         [InputType.Duration] = "duration",
         [InputType.Choice] = "choice",
+        [InputType.WebAddress] = "webAddress",
+        [InputType.TimeZone] = "timeZone",
+        [InputType.Secret] = "secret",
     };
 
     /// <summary>The name of the type in a saved specification.</summary>
@@ -79,6 +91,8 @@ public static class InputTypes
             InputType.Time => "HH:mm or HH:mm:ss, such as 14:30",
             InputType.DateTime => "date, time and offset, such as 2026-01-31T14:30:00+00:00",
             InputType.Duration => "[days.]hh:mm:ss, such as 01:30:00",
+            InputType.WebAddress => "a full address, such as https://example.com/api",
+            InputType.TimeZone => "a time zone name, such as Europe/London",
             _ => null,
         };
 
@@ -86,6 +100,7 @@ public static class InputTypes
         type switch
         {
             InputType.Text or InputType.LongText or InputType.Choice => typeof(string),
+            InputType.WebAddress or InputType.TimeZone or InputType.Secret => typeof(string),
             InputType.WholeNumber => typeof(long),
             InputType.Decimal => typeof(decimal),
             InputType.YesNo => typeof(bool),
@@ -98,5 +113,5 @@ public static class InputTypes
 
     internal static bool IsText(this InputType type) => type is InputType.Text or InputType.LongText;
 
-    internal static bool HasRange(this InputType type) => !type.IsText() && type is not (InputType.YesNo or InputType.Choice);
+    internal static bool HasRange(this InputType type) => !type.IsText() && type is not (InputType.YesNo or InputType.Choice or InputType.WebAddress or InputType.TimeZone or InputType.Secret);
 }

@@ -93,12 +93,5 @@ public sealed class ProofCampusNexusStudentReviewModule : IModule, IModuleStepHa
         registry.Register(mid, "Complete", new CompleteProofStudentReviewStepHandler());
     }
 
-    public IReadOnlyList<IntegrationSettingDefinition> GetSettingDefinitions() =>
-        ProofIntegrationConfiguration.Settings;
-
-    public IReadOnlyList<ConnectionRequirementDefinition> GetConnectionRequirements() =>
-        ProofIntegrationConfiguration.Connections;
-
-    public IReadOnlyList<ProcedureRequirementSet> GetProcedureRequirements() =>
-        ProofIntegrationConfiguration.Procedures;
+    public IntegrationConfiguration GetIntegrationConfiguration() => ProofIntegrationConfiguration.Create();
 }
