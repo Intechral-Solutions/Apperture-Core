@@ -627,7 +627,7 @@ public sealed class StartRequestClaimSqlServerTests
     {
         await using var bench = await Bench.CreateAsync(workflow, rcsi);
         await bench.SeedAsync();
-        var fault = new BeforeSaving(() => bench.KillSessionsAsync("A"));
+        var fault = new BeforeSaving(_ => bench.KillSessionsAsync("A"));
         var calls = 0;
         var worker = bench.Worker("A", async (step, _) =>
         {
@@ -645,6 +645,65 @@ public sealed class StartRequestClaimSqlServerTests
         state.Statuses.Should().AllBe("completed");
         state.Events.Should().HaveCount(bench.StepNames.Length);
         state.Lifecycle.Should().Equal("started", "completed");
+    }
+
+    /// <summary>The client then reports its own state, without any error from the server, and ending the transaction can fail as well.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_connection_closed_under_a_save_is_no_refusal(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var fault = new BeforeSaving(db => db.Database.GetDbConnection().CloseAsync());
+        var calls = 0;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            calls++;
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            fault.Armed = true;
+        }, fault);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        fault.Fired.Should().Be(bench.StepNames.Length);
+        calls.Should().Be(bench.StepNames.Length);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+        state.Lifecycle.Should().Equal("started", "completed");
+    }
+
+    /// <summary>The next statement gets a new connection, where nothing holds the claim any more.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task An_item_is_not_saved_once_its_claim_check_is_lost(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var next = bench.Worker("B", (_, _) => Task.CompletedTask);
+        var fault = new AfterClaimCheck(async connection =>
+        {
+            await connection.CloseAsync();
+            await bench.ExpireClaimAsync();
+            (await next.TryClaimAsync()).Should().BeTrue();
+        });
+        Exception? told = null;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            var group = await step.BeginGroupAsync();
+            fault.Armed = true;
+            told = await Record.ExceptionAsync(() => step.AddItemAsync(group, 1));
+        }, fault);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        fault.Fired.Should().Be(1);
+        told.Should().BeOfType<StartClaimLostException>();
+        var state = await bench.ReadAsync();
+        state.Items.Should().Be(0);
+        state.ClaimedBy.Should().Be("B");
     }
 
     [Theory]
@@ -1153,7 +1212,7 @@ public sealed class StartRequestClaimSqlServerTests
     }
 
     /// <summary>When armed, does something once, inside the transaction and before the changes are written.</summary>
-    private sealed class BeforeSaving(Func<Task> act) : SaveChangesInterceptor
+    private sealed class BeforeSaving(Func<DbContext, Task> act) : SaveChangesInterceptor
     {
         public volatile bool Armed;
         public int Fired;
@@ -1165,7 +1224,26 @@ public sealed class StartRequestClaimSqlServerTests
                 return result;
             Armed = false;
             Fired++;
-            await act();
+            await act(eventData.Context!);
+            return result;
+        }
+    }
+
+    /// <summary>When armed, does something once, right after a step's claim was found to hold.</summary>
+    private sealed class AfterClaimCheck(Func<DbConnection, Task> act) : DbCommandInterceptor
+    {
+        public volatile bool Armed;
+        public int Fired;
+
+        public override async ValueTask<InterceptionResult> DataReaderClosingAsync(
+            DbCommand command, DataReaderClosingEventData eventData, InterceptionResult result)
+        {
+            if (!Armed || !command.CommandText.Contains("UPDLOCK", StringComparison.Ordinal))
+                return result;
+            Armed = false;
+            Fired++;
+            await eventData.DataReader.CloseAsync();
+            await act(eventData.Context!.Database.GetDbConnection());
             return result;
         }
     }

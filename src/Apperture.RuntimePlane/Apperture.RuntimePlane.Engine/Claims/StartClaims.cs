@@ -111,35 +111,14 @@ internal sealed class StartClaims<TRequest>
         T value = default!;
         return _db.Database.CreateExecutionStrategy().ExecuteAsync(
             claim,
-            (_, _, token) => SqlContact.TalkAsync(async () =>
+            (_, _, token) =>
             {
                 _db.ChangeTracker.Clear();
                 savedVersion = null;
-                var sentAt = Stopwatch.GetTimestamp();
-                await using var tx = _db.Database.IsRelational()
-                    ? await _db.Database.BeginTransactionAsync(token).ConfigureAwait(false)
-                    : null;
-
-                // First, so the claim is checked and every other claim kept out before anything is read.
-                if (tx is not null && !await StartClaimSql.ExtendAsync(_db, claim, _lease.LeaseDuration, token).ConfigureAwait(false))
-                    return default;
-
-                var request = await _db.Set<TRequest>().FindAsync([claim.RunId], token).ConfigureAwait(false);
-                if (request is null || request.ClaimGeneration != claim.Generation
-                    || !string.Equals(request.Status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal))
-                    return default;
-
-                value = await change(request, token).ConfigureAwait(false);
-                await _db.SaveChangesAsync(token).ConfigureAwait(false);
-                if (tx is not null)
-                {
-                    savedVersion = (byte[]?)_db.Entry(request).Property("RowVersion").CurrentValue;
-                    await SqlContact.CommitAsync(tx.CommitAsync, token).ConfigureAwait(false);
-                }
-
-                claim.Confirm(sentAt);
-                return new ClaimedSave<T>(true, value);
-            }),
+                return _db.Database.IsRelational()
+                    ? SqlContact.InTransactionAsync(_db, commit => SaveAsync(commit, token), token)
+                    : SaveAsync(null, token);
+            },
             // The connection can fail after the commit reached the server. Look before doing it again.
             (_, _, token) => SqlContact.TalkAsync(async () =>
             {
@@ -151,6 +130,30 @@ internal sealed class StartClaims<TRequest>
                 return new ExecutionResult<ClaimedSave<T>>(committed, committed ? new ClaimedSave<T>(true, value) : default);
             }),
             cancellationToken);
+
+        async Task<ClaimedSave<T>> SaveAsync(Func<Task>? commit, CancellationToken token)
+        {
+            // First, so the claim is checked and every other claim kept out before anything is read.
+            var sentAt = Stopwatch.GetTimestamp();
+            if (commit is not null && !await StartClaimSql.ExtendAsync(_db, claim, _lease.LeaseDuration, token).ConfigureAwait(false))
+                return default;
+
+            var request = await _db.Set<TRequest>().FindAsync([claim.RunId], token).ConfigureAwait(false);
+            if (request is null || request.ClaimGeneration != claim.Generation
+                || !string.Equals(request.Status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal))
+                return default;
+
+            value = await change(request, token).ConfigureAwait(false);
+            await _db.SaveChangesAsync(token).ConfigureAwait(false);
+            if (commit is not null)
+            {
+                savedVersion = (byte[]?)_db.Entry(request).Property("RowVersion").CurrentValue;
+                await commit().ConfigureAwait(false);
+            }
+
+            claim.Confirm(sentAt);
+            return new ClaimedSave<T>(true, value);
+        }
     }
 
     /// <summary>

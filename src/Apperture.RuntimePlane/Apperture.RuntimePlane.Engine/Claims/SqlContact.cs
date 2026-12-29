@@ -1,4 +1,8 @@
+using System.Data;
+using Apperture.Persistence.SqlServer;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Apperture.RuntimePlane.Engine.Claims;
 
@@ -26,30 +30,79 @@ internal static class SqlContact
         }
     }
 
-    /// <summary>Whatever goes wrong with a commit, it may still have happened.</summary>
-    public static async Task CommitAsync(Func<CancellationToken, Task> commit, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs <paramref name="work"/> in a transaction that it commits itself, through the function it is given. Whatever happens, the context is
+    /// left without a transaction, so the next attempt can begin its own.
+    /// </summary>
+    public static async Task<T> InTransactionAsync<T>(
+        AppertureDbContext db, Func<Func<Task>, Task<T>> work, CancellationToken cancellationToken)
     {
+        var transaction = await TalkAsync(() => db.Database.BeginTransactionAsync(cancellationToken)).ConfigureAwait(false);
+        db.SavingChanges += RefuseWithoutTransaction;
         try
         {
-            await commit(cancellationToken).ConfigureAwait(false);
+            return await work(CommitAsync).ConfigureAwait(false);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (ex is not (SqlContactLostException or OperationCanceledException) && (IsLost(ex) || TransactionIsGone()))
         {
             throw new SqlContactLostException(ex);
+        }
+        finally
+        {
+            db.SavingChanges -= RefuseWithoutTransaction;
+            await EndAsync().ConfigureAwait(false);
+        }
+
+        // Whatever goes wrong with a commit, it may still have happened.
+        async Task CommitAsync()
+        {
+            try
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new SqlContactLostException(ex);
+            }
+        }
+
+        // When the connection breaks between two statements, EF opens another one for the next statement and drops the transaction. Any error
+        // after that, even one from the server, is about the lost transaction and not about the data.
+        bool TransactionIsGone() =>
+            db.Database.CurrentTransaction != transaction || db.Database.GetDbConnection().State != ConnectionState.Open;
+
+        // Without the transaction, a change would be saved with nothing keeping other claims out.
+        void RefuseWithoutTransaction(object? sender, SavingChangesEventArgs e)
+        {
+            if (TransactionIsGone())
+                throw new SqlContactLostException(new InvalidOperationException("The connection was replaced during a transaction."));
+        }
+
+        // Ending a transaction on a broken connection can throw. That must neither hide the first error nor leave the transaction behind.
+        async Task EndAsync()
+        {
+            try
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                if (db.Database.CurrentTransaction is not null)
+                    await db.Database.UseTransactionAsync(null, CancellationToken.None).ConfigureAwait(false);
+                await db.Database.CloseConnectionAsync().ConfigureAwait(false);
+            }
         }
     }
 
     /// <summary>The client's own numbers (time-out, transport, broken stream) are zero or less. The server's refusals are above zero.</summary>
-    internal static bool IsLost(Exception? ex)
-    {
-        for (; ex is not null; ex = ex.InnerException)
-        {
-            if (ex is SqlException sql && IsLost(sql.Number, sql.Class))
-                return true;
-        }
-
-        return false;
-    }
+    private static bool IsLost(Exception ex) => FindSqlException(ex) is { } sql && IsLost(sql.Number, sql.Class);
 
     internal static bool IsLost(int number, byte severity) => number <= 0 || severity >= ConnectionClosedClass;
+
+    private static SqlException? FindSqlException(Exception? ex)
+    {
+        while (ex is not (null or SqlException))
+            ex = ex.InnerException;
+        return (SqlException?)ex;
+    }
 }
