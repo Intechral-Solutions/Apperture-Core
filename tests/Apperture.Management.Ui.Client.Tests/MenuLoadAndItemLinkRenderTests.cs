@@ -141,7 +141,7 @@ public sealed class MenuLoadAndItemLinkRenderTests : BunitContext
         var renders = rail.RenderCount;
 
         await _menus.LoadMenusAsync();
-        await told.Task;
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await rail.InvokeAsync(() => { });
 
         rail.RenderCount.Should().Be(renders);
