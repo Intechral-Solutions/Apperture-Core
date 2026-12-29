@@ -51,24 +51,26 @@ Base `cd1218c9`, branch `feat/sdk-8.2a-safe-claims`, full clone. The reviewed co
 
 ## 4. Local runs
 
-These are `local` runs of the development runner, which its rules do not count as evidence. SQL Server 2022 (16.0.4250.1) in a disposable container. Port 14333 was not used. All are of `f2799d46`, except the related classes, which ran on `47d4bdf0`; the only commit between them adds a test.
+These are `local` runs of the development runner, which its rules do not count as evidence. SQL Server 2022 (16.0.4250.1) in a disposable container. Port 14333 was not used.
 
-| Suite | Result |
-|---|---|
-| `StartRequestClaimSqlServerTests` | 62 passed: 31 with row versioning off, 31 with it on |
-| Unit | 6,711 passed, 4 skipped (none of the skips is new) |
-| Architecture | passed, on `47d4bdf0` |
-| Management UI shared code | 1,497 passed |
-| 11 related SQL Server class groups | 373 passed, 6 failed |
-| The classes of those 6, with classes that create the shared test database | 32 passed, on `f2799d46` |
+| Suite | Source | Result |
+|---|---|---|
+| `StartRequestClaimSqlServerTests` | `02824fe3` | 124 passed, half with row versioning off and half with it on |
+| Unit | `02824fe3` | 6,716 passed, 4 skipped (none of the skips is new) |
+| Architecture | `02824fe3` | 39 passed |
+| Management UI shared code | `f2799d46` with two uncommitted documents | 1,497 passed |
+| 11 related SQL Server class groups | `47d4bdf0` | 373 passed, 6 failed |
+| The classes of those 6, with classes that create the shared test database | `f2799d46` with two uncommitted documents | 32 passed |
+
+The reviewer's own runs at `abee1218` are in section 6.
 
 **The 6 failures are not caused by this change.** Those tests need a shared database that another class creates, and it had not run. They fail in the same way at the base commit.
 
-**Not run:** the browser suite, the Management UI component tests, the SQL execution honesty script and the whole solution in one run. The hosted checks cover the solution, the script and the browser security tests.
+**Not run:** the browser suite, and the whole solution in one run. The hosted checks cover the solution and the browser security tests.
 
 ## 5. Mutation evidence
 
-Each of these mistakes was made at `f2799d46` in a disposable clone and made at least one SQL Server test fail, for the reason expected. The unedited code passed the same tests first, and the source was restored after each.
+Each of these mistakes was made in a disposable clone and made at least one SQL Server test fail, for the reason expected. The unedited code passed the same tests first, and the source was restored after each.
 
 | Id | Mistake | Failed of run |
 |---|---|---|
@@ -90,21 +92,53 @@ Each of these mistakes was made at `f2799d46` in a disposable clone and made at 
 | M16 | A cancel during the last step is ignored | 1 of 2 |
 | M17 | A claim is free before it runs out | 2 of 2 |
 | M18 | Open item groups stay open | 2 of 2 |
+| F01 | A failure declared after the stop signal fails the run | 2 of 2 |
+| F02 | A normal return after the stop signal is an interruption | 2 of 2 |
+| F03 | A failed commit counts as a refusal | 8 of 8 |
+| F04 | A lost connection counts as a refusal | 4 of 8 |
+| F05 | Any existing row counts as saved | 2 of 2 |
+| F06 | A refused failure is not saved without its events | 2 of 2 |
+| F07 | A known dedupe key is not looked up | 2 of 2 |
+| F08 | An item retry takes the first item | 2 of 3 |
+| F09 | An interrupted item never counts | 1 of 3 |
+| F10 | A rollback keeps the interrupted attempt | 2 of 2 |
+| F11 | A workflow ignores a cancel in its last step | 1 of 2 |
+| F12 | Only the error number shows that a connection was lost | 2 of 8 |
+| F13 | A save goes ahead after its transaction is gone | 2 of 2 |
 
-The mistakes ran with row versioning off only.
+M01 to M18 ran at `f2799d46`, F01 to F13 at `02824fe3`. All ran with row versioning off only.
 
 **Old code.** A probe on the code before this change showed a finished step running again after a stop, a read of the run timing out during a step with row versioning off, and, after a lost connection, two workers in the same step at once with only one attempt recorded. The new tests cannot be compiled against that code.
 
 ## 6. Independent review
 
-Not done yet.
+| Round | Reviewer | Commit | Verdict |
+|---|---|---|---|
+| 1 | Separate agent, own clones and builds | `abee1218` | Reject: F-01 and F-02 block |
+
+In round 1 the reviewer ran 62 claim tests, 691 other integration tests, 496 audit tests, 6,711 unit, 39 architecture, 1,497 shared UI and 543 UI component tests. All passed. The SQL execution honesty script passed with 4,446 executed and 0 violations.
+
+| ID | Finding | Handling |
+|---|---|---|
+| F-01 High | A step that stops early when told to, and returns normally, is recorded as completed | Owner's decision, 2026-12-29: a normal return is trusted, so finished work is not repeated. The guide now says to throw when stopping early. A failure declared after the signal is now an interruption |
+| F-02 Medium | A saved outcome was overwritten as failed when the commit's answer was lost to a time-out. A dropped connection failed a finished run | Any error from a commit is followed by a check of what was saved. Time-outs and broken connections are tried again and never count as a refusal |
+| F-03 Medium | A failure that could not be saved repeated the step | Saved again without the step's events. Dropped connections as in F-02 |
+| F-04 Medium | An item retry took the outcome of the interrupted attempt | The attempt that finished decides. If it saved no item, the interrupted attempt's item counts |
+| F-05 Medium | After a rollback, an earlier worker could not continue an interrupted run | `Down` removes the recorded attempts of the step each unfinished run is at |
+| F-06 Low | An event with a known dedupe key failed the run | Left out, as before |
+| F-07 Low | Two mistakes escaped the tests | A test for each |
+| F-08 Low | This record misstated which source some runs tested | Corrected in section 4 |
+
+**Found by the implementer after round 1.** When a connection broke between two statements of a save, the next statement got a new connection without the transaction. The run could then fail although nothing was refused, and an item could be saved after another worker had taken the run. Both are fixed, and nothing is saved once its transaction is gone (F12 and F13).
 
 ## 7. Remaining risks
 
+- **A handler that stops halfway and returns without an error** is recorded as completed. The owner accepted this on 2026-12-29. No module in this repository does it.
 - **A step can run twice.** An interrupted step is repeated, so an effect in another system can happen again. This was already so, for the whole run. Holding such a step for an operator is SDK-8.2c.
 - **A step that ignores its cancellation token** keeps running after its claim is lost, possibly beside its replacement. Nothing it does is recorded, but its outside effects are real.
 - **File import and API polling keep data in worker memory between steps.** After a worker is lost, their next step fails with a clear message instead of continuing.
 - **A module that opens its own service scope** and writes platform events or items there bypasses the claim check. No module in this repository does.
+- **A failed item of an interrupted attempt** can be retried by an operator while the run is being recovered, as any failed item can.
 - **Workers were run in containers on Linux only.** The worker host itself still targets Windows and was not started there.
 
 ## 8. Pull request and closure
