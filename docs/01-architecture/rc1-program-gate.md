@@ -171,7 +171,8 @@ RC-0  this gate (complete)
   |
   +-- Track B (experience)  QW-1 --> NAV-2 --> ACT-1 --> LST-1.3 to 1.5
   |                         LST-1.0, 1.1, 1.2 and 1.6 run alongside NAV-2
-  |                         NAV-3.1 follows NAV-2, beside ACT-1 and before INP-1.3
+  |                         NAV-3.1 follows NAV-2.1, 2.3 and 2.7, beside the rest of NAV-2
+  |                         and ACT-1, and before INP-1.3
   |
   +-- Track C (platform)    SDK-8.1 --> INP-1.1a --> SDK-8.2a to 8.2d --> ID-1 --> OPS-1
   |                         SDK-8.6 may run beside SDK-8.2
@@ -264,6 +265,8 @@ Adds: NAV-2.0 owns one typed locator convention, resolved to routes in the clien
 
 NAV-2.0 also covers notification targets, which name a typed item instead of storing a web address, and plain messages for an item that has changed, is missing or may not be opened. *Added 2026-12-28.*
 
+The [NAV-2.0 design gate](transitions/navigation-registry/nav2-design-gate.md) is approved. It adds NAV-2.7 (item messages, and item links in place of server-written addresses) and NAV-2.8 (notification targets), and settles hover and the filtered lists. NAV-2.8 lands before INP-1.7. *Added 2026-12-29.*
+
 ### 6.7 SDK-8
 
 Adds: the D-24 contract in SDK-8.5; the secrets assembly in the module architecture test; module contributions stay additive. Under D-23, SDK-8 may add a worker module-selection setting if it is cheap; it does not restructure the runtime.
@@ -332,7 +335,7 @@ The address holds a short list of known item types and ids, never a name or anot
 | Package | Contents | When |
 |---|---|---|
 | NAV-3.0 | These rules | Adopted |
-| NAV-3.1 | The working trail for integration, connection, schedule, run, application, user and role, one shared link component, and automatic checks that every page has a trail | After NAV-2, before INP-1.3 |
+| NAV-3.1 | The working trail for integration, connection, schedule, run, application, user and role, one shared link component, and automatic checks that every page has a trail | After NAV-2.1, 2.3 and 2.7, before INP-1.3 |
 | NAV-3.2 | Audit and polish of every page address, link, phone layout, keyboard and screen reader | After forms and lists settle, before RCV-1 |
 
 ## 7. Post-RC1 bodies
@@ -392,5 +395,6 @@ IAM-9.0, QW-1 and LST-1.0 need no further roadmap work. They start when the prod
 | 2026-12-28 | Every RC1 module is trusted. Certificate checks, sandboxing, requirement acceptance and hostile-view defences come after RC1 | 2, 6.7, 6.10, 7 |
 | 2026-12-28 | Breadcrumb rules adopted. NAV-3 moves into RC1 | D-17, 5, 6.11, 7 |
 | 2026-12-28 | NAV-2.0 covers typed notification targets and plain messages. ACT-1 covers where actions lead and related items | 6.2, 6.6 |
+| 2026-12-29 | NAV-2.0 design approved. NAV-3.1 may start after NAV-2.1, 2.3 and 2.7 instead of after all of NAV-2 | 5, 6.6, 6.11 |
 
 These rulings set scope and order. They do not start any package (section 9).

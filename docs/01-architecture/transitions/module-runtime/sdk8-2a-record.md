@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in review`, not merged |
+| Status | `merged`: checks are recorded in section 8 |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 2, requirement 7, and section 6.7 |
 | How it works | [Start request claims](../../current-architecture-tracking.md#start-request-claims-current-baseline). For module authors: [Interrupted steps](../../../05-modules/module-authoring-guide.md#interrupted-steps) |
@@ -160,4 +160,9 @@ Three of the reviewer's five extra mutations escaped the tests: the fallback whe
 
 ## 8. Pull request and closure
 
-The pull request, its checks and the merge are recorded here after the merge.
+| | |
+|---|---|
+| PR | #55, head `94569b5c085e9d6e2958bf3f11b390b79730686c`, base `cd1218c9` |
+| Required checks at the PR head (run 52543023620, attempt 2) | `build-and-test`: success. `browser-security`: success. In attempt 1 `build-and-test` failed |
+| Merge commit on `master` | `ed335a031cab264f4a66b1e393a4fad23a4d001b` (2026-12-29) |
+| Post-merge CI on the merge commit (run 52605075443) | Still running when this was written |

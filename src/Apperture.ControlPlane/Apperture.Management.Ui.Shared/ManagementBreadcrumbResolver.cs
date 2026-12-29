@@ -1,4 +1,5 @@
 using Apperture.Management.Ui.Shared.Models;
+using Apperture.Management.Ui.Shared.Navigation;
 
 namespace Apperture.Management.Ui.Shared;
 
@@ -161,12 +162,14 @@ public static class ManagementBreadcrumbResolver
         if (segments.Length == 0 || IsExcludedPath(segments))
             return ManagementShellOrientation.Empty;
 
+        // The rules below supply the trail. The page list supplies the title.
+        var page = NavigationRegistry.Match(path);
         foreach (var rule in Rules)
         {
             if (!rule(segments, out var crumbs) || crumbs is not { Count: > 0 })
                 continue;
 
-            var title = crumbs[^1].Label;
+            var title = page is null or { TitledByRouteKey: true } ? crumbs[^1].Label : page.Title;
             var parents = crumbs.Count > 1
                 ? crumbs.Take(crumbs.Count - 1)
                     .Select(c => new BreadcrumbItem(c.Label, c.Href, IsCurrent: false))
@@ -176,7 +179,9 @@ public static class ManagementBreadcrumbResolver
             return ComposeWithNavigationContext(segments, canonical, navigationContext);
         }
 
-        return ManagementShellOrientation.Empty;
+        return page is null
+            ? ManagementShellOrientation.Empty
+            : new ManagementShellOrientation([], page.Title, ResolveRouteSubtitle(path));
     }
 
     /// <summary>
