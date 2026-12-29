@@ -103,7 +103,7 @@ public sealed class MissingStepHandlerTests
         resolver.Setup(x => x.GetByIdAsync(definition.Id, It.IsAny<CancellationToken>())).ReturnsAsync(definition);
         var processor = new WorkflowStartRequestProcessor(
             db, Executor(registry), resolver.Object, "worker",
-            Options.Create(new WorkflowStartRequestLeaseOptions()), lifecycleEmitter: events.Emitter);
+            Options.Create(new WorkflowStartRequestLeaseOptions()), procedures: null, lifecycleEmitter: events.Emitter);
 
         (await processor.TryClaimAsync("run-1")).Should().BeTrue();
         await processor.ProcessClaimedAsync("run-1");
@@ -116,7 +116,7 @@ public sealed class MissingStepHandlerTests
         operations.Setup(x => x.GetOperationAsync(definition.Id, It.IsAny<CancellationToken>())).ReturnsAsync(definition);
         var processor = new OperationStartRequestProcessor(
             db, Executor(registry), operations.Object, "worker",
-            Options.Create(new OperationStartRequestLeaseOptions()), lifecycleEmitter: events.Emitter);
+            Options.Create(new OperationStartRequestLeaseOptions()), procedures: null, lifecycleEmitter: events.Emitter);
 
         (await processor.TryClaimAsync("run-1")).Should().BeTrue();
         await processor.ProcessClaimedAsync("run-1");

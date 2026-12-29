@@ -1,5 +1,6 @@
 using System.Data;
 using Apperture.Core.Application.Execution;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Sample.HelloWorld;
 
@@ -14,6 +15,7 @@ public sealed class HelloWorldDoWorkStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
+        var inputs = parameters.ReadInputs<DoWorkStepInputs>();
         var conn = await context.ResolveSlotAsync<IDbConnection>("Db", cancellationToken);
         if (conn is null)
             return null;
@@ -23,23 +25,14 @@ public sealed class HelloWorldDoWorkStepHandler : IStepHandler
             conn.Open();
             try
             {
-                if (parameters.TryGetValue("successMode", out var successModeObj) &&
-                    successModeObj is string successMode &&
-                    string.Equals(successMode, "withheld", StringComparison.OrdinalIgnoreCase))
-                {
+                if (string.Equals(inputs.SuccessMode, "withheld", StringComparison.OrdinalIgnoreCase))
                     return OperatorExecutionResult.SuccessWithheld();
-                }
-
-                parameters.TryGetValue("name", out var nameObj);
-                var name = nameObj as string;
-                if (string.IsNullOrWhiteSpace(name))
-                    name = null;
 
                 return OperatorExecutionResult.SuccessInline(new
                 {
-                    message = string.IsNullOrWhiteSpace(name)
+                    message = string.IsNullOrWhiteSpace(inputs.Name)
                         ? "HelloWorld operation completed."
-                        : $"Hello, {name}!",
+                        : $"Hello, {inputs.Name}!",
                     step = "DoWork"
                 });
             }

@@ -74,12 +74,14 @@ public sealed class StartRequestWorker : BackgroundService
                 var audit = scope.ServiceProvider.GetService<IAuditService>();
                 var integrationExecution = scope.ServiceProvider.GetService<IOptions<IntegrationExecutionOptions>>();
                 var lifecycleEmitter = scope.ServiceProvider.GetService<ExecutionLifecyclePlatformEventEmitter>();
+                var procedures = scope.ServiceProvider.GetRequiredService<IProcedureRegistryService>();
                 var processor = new WorkflowStartRequestProcessor(
                     db,
                     executor,
                     definitionResolver,
                     _workerId,
                     _leaseOptions,
+                    procedures,
                     _logger,
                     moduleRegistry,
                     audit,
@@ -92,6 +94,7 @@ public sealed class StartRequestWorker : BackgroundService
                     operationRegistry,
                     _workerId,
                     _operationLeaseOptions,
+                    procedures,
                     _logger,
                     moduleRegistry,
                     audit,

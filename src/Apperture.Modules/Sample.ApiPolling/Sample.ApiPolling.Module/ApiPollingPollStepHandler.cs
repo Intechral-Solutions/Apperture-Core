@@ -1,4 +1,5 @@
 using Apperture.Core.Application.Execution;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
@@ -24,17 +25,18 @@ public sealed class ApiPollingPollStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
-        var snapshotId = ApiPollingParameterReader.GetString(parameters, "snapshotId")?.Trim();
+        var inputs = parameters.ReadInputs<PollInputs>();
+        var snapshotId = inputs.SnapshotId.Trim();
         if (string.IsNullOrWhiteSpace(snapshotId) || !ApiPollingSnapshotIds.IsKnown(snapshotId))
         {
             throw OperatorExecutionResult.FailSummaryOnly(
                 "Poll requires a known snapshotId (Validate should have rejected unknown ids).");
         }
 
-        var pageSize = ApiPollingParameterReader.ResolvePageSize(parameters);
-        var includeDeleted = ApiPollingParameterReader.ResolveIncludeDeleted(parameters);
-        var resetState = ApiPollingParameterReader.ResolveResetState(parameters);
-        var retryMode = ApiPollingParameterReader.ResolveRetryMode(parameters);
+        var pageSize = inputs.PageSize;
+        var includeDeleted = inputs.IncludeDeleted;
+        var resetState = inputs.ResetState;
+        var retryMode = inputs.RetryMode;
 
         var integrationId = context.Signals.Correlation.IntegrationId ?? context.IntegrationId;
         var scopeKey = _store.ResolveScopeKey(integrationId);
@@ -58,9 +60,7 @@ public sealed class ApiPollingPollStepHandler : IStepHandler
 
         if (retryMode)
         {
-            var sequence = ApiPollingParameterReader.GetInt(
-                parameters,
-                ApiPollingOperationItemRetryHandler.RetrySequenceParameter);
+            var sequence = inputs.RetrySequence;
             if (sequence is null or < 1 || sequence.Value > all.Count)
             {
                 throw OperatorExecutionResult.FailSummaryOnly(

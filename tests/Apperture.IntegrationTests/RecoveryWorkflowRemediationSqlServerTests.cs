@@ -37,6 +37,7 @@ public sealed class RecoveryWorkflowRemediationSqlServerTests
     public async Task BlockedWorkflow_BecomesRetryableAfterModuleEnabled_DispatchesThroughTrustedPath()
     {
         var connectionString = SqlServerTestConfiguration.RequireConnectionString();
+        SqlServerTestConfiguration.EnsureTestDatabaseExists(connectionString);
 
         // A person asks for the retry, so the recorder needs their user.
         var principal = new MutablePrincipal();
@@ -148,7 +149,8 @@ public sealed class RecoveryWorkflowRemediationSqlServerTests
                 dispatch,
                 scope.ServiceProvider.GetRequiredService<IAuditedUnitOfWork>(),
                 scope.ServiceProvider.GetRequiredService<IAuditEventWriter>(),
-                principal);
+                principal,
+                new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
 
             var resultBlocked = await retryService.RequestRetryAsync(new OperationRunId(runId));
             resultBlocked.Should().NotBeNull();
@@ -190,7 +192,8 @@ public sealed class RecoveryWorkflowRemediationSqlServerTests
                 dispatch,
                 scope.ServiceProvider.GetRequiredService<IAuditedUnitOfWork>(),
                 scope.ServiceProvider.GetRequiredService<IAuditEventWriter>(),
-                principal);
+                principal,
+                new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
 
             var resultDispatched = await retryService.RequestRetryAsync(new OperationRunId(runId));
             resultDispatched.Should().NotBeNull();

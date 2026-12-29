@@ -2,6 +2,7 @@ using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Operations;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Xunit;
 
@@ -31,14 +32,13 @@ public sealed class OperationDefinitionQueryServiceTests
     [Fact]
     public async Task GetAsync_MapsCanStartAndInputSchema()
     {
-        const string schema = """
-        {
-          "fields": [
-            { "key": "name", "type": "string", "label": "Name", "required": true, "order": 0 }
-          ]
-        }
-        """;
-        var def = new OperationDefinition(new OperationId("op-1"), "One", "Module.A", OperationCategory.Command, schema, Array.Empty<PermissionDescriptor>());
+        var inputs = new InputSpecification("test", 1,
+        [
+            new InputField { Name = "name", Type = InputType.Text, Label = "Name", Required = true },
+            new InputField { Name = "due", Type = InputType.Date, Help = "The last day.", Default = new DateOnly(2026, 1, 31) },
+            new InputField { Name = "retryOf", Type = InputType.Text, PlatformSupplied = true },
+        ]);
+        var def = new OperationDefinition(new OperationId("op-1"), "One", "Module.A", OperationCategory.Command, inputs, Array.Empty<PermissionDescriptor>());
         var service = new OperationDefinitionQueryService(
             new StubRegistry(new[] { def }),
             new StubReadAuthz(Array.Empty<string>()),
@@ -49,7 +49,10 @@ public sealed class OperationDefinitionQueryServiceTests
         dto.Should().NotBeNull();
         dto!.CanStart.Should().BeFalse();
         dto.InputSchema.Should().NotBeNull();
-        dto.InputSchema!.Fields.Should().ContainSingle(f => f.Key == "name" && f.Required);
+        dto.InputSchema!.Fields.Select(f => f.Key).Should().Equal(["name", "due"], "Apperture supplies the third value itself");
+        dto.InputSchema.Fields[0].Should().Match<OperationInputFieldDto>(f => f.Required && f.Type == "string" && f.Label == "Name");
+        dto.InputSchema.Fields[1].Should().Match<OperationInputFieldDto>(f => !f.Required && f.Type == "date" && f.DefaultValue == "2026-01-31");
+        dto.InputSchema.Fields[1].HelpText.Should().Be("The last day. Format: yyyy-MM-dd, such as 2026-01-31.");
     }
 
     [Fact]

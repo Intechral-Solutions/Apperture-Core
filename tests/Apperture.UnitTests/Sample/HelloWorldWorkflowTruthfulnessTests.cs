@@ -118,7 +118,7 @@ public sealed class HelloWorldWorkflowTruthfulnessTests
             executor,
             definitionResolver,
             workerId: "test-worker",
-            leaseOptions: leaseOptions);
+            leaseOptions: leaseOptions, procedures: null);
 
         (await processor.TryClaimAsync(runId)).Should().BeTrue();
         await processor.ProcessClaimedAsync(runId);

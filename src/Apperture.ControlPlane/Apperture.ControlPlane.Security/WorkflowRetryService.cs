@@ -1,9 +1,9 @@
-using System.Text.Json;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Apperture.ControlPlane.Security;
@@ -18,17 +18,13 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
 {
     private const string BlockedReasonMessage = "Workflow definition is not executable (module disabled or unavailable).";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly AppertureDbContext _db;
     private readonly IWorkflowRunRetryAuthorizationService _authz;
     private readonly IWorkflowStartDispatchService _dispatch;
     private readonly IAuditedUnitOfWork _unit;
     private readonly IAuditEventWriter _events;
     private readonly IPrincipalContext _principal;
+    private readonly ILaunchInputCheckService _inputs;
 
     public WorkflowRetryService(
         AppertureDbContext db,
@@ -36,7 +32,8 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
         IWorkflowStartDispatchService dispatch,
         IAuditedUnitOfWork unit,
         IAuditEventWriter events,
-        IPrincipalContext principal)
+        IPrincipalContext principal,
+        ILaunchInputCheckService inputs)
     {
         _db = db;
         _authz = authz;
@@ -44,6 +41,7 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
         _unit = unit;
         _events = events;
         _principal = principal;
+        _inputs = inputs;
     }
 
     public ValueTask<WorkflowRetryResult?> RequestRetryAsync(OperationRunId runId, CancellationToken cancellationToken = default) =>
@@ -89,11 +87,21 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
                 if (sourceRequest is null)
                     throw new InvalidOperationException($"Original start context for run {runId.Value} could not be recovered.");
 
-                var parameters = DeserializeParameters(sourceRequest.ParametersJson);
+                var saved = InputReading.ReadSaved(sourceRequest.ParametersJson);
+                // A schedule starts a run without asking anyone for values, so a retry of it cannot ask for them either.
+                var scheduled = string.Equals(originalRun.ExecutionOrigin, RunExecutionOriginNames.Schedule, StringComparison.Ordinal);
+                var check = await _inputs.CheckWorkflowAsync(
+                    originalRun.DefinitionId,
+                    sourceRequest.ProcedureId,
+                    saved,
+                    InputCheckOptions.Retry with { RequireValues = !scheduled },
+                    ct);
+                if (!check.IsValid)
+                    throw new InvalidOperationException($"Run {runId.Value} cannot be retried because its saved inputs no longer fit. {check.Message}");
                 var dispatchResult = await _dispatch.StartAsync(
                     new StartWorkflowRequest(
                         new WorkflowDefinitionId(originalRun.DefinitionId),
-                        parameters,
+                        check.Values.Count == 0 ? null : check.Values,
                         null,
                         sourceRequest.CorrelationId,
                         runId.Value,
@@ -195,18 +203,6 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
                 new WorkflowInstanceId(instanceId),
                 new WorkflowDefinitionId(definitionId),
                 retryRun?.Status ?? WorkflowLifecycleStatusNames.Requested));
-    }
-
-    private static IReadOnlyDictionary<string, object?>? DeserializeParameters(string? parametersJson)
-    {
-        if (string.IsNullOrWhiteSpace(parametersJson))
-            return null;
-
-        var raw = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(parametersJson, JsonOptions);
-        if (raw is null || raw.Count == 0)
-            return null;
-
-        return raw.ToDictionary(kvp => kvp.Key, kvp => (object?)kvp.Value);
     }
 
     /// <summary>What one retry attempt decided: not found, refused (blocked), or requested.</summary>

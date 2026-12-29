@@ -53,6 +53,7 @@ internal static class WorkerHostStartupValidation
         }
 
         ModuleSignalManifestValidator.ThrowIfInvalid(modules);
+        ModuleInputValidator.ThrowIfInvalid(modules);
 
         // Definition ownership guardrail:
         // - WorkflowDefinition.Id must be globally unique across loaded modules.

@@ -158,7 +158,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IOperationCancelService, OperationCancelService>();
         services.AddScoped<IExecutionCancelService, ExecutionCancelService>();
         services.AddScoped<IOperationStartAuthorizationService, OperationStartAuthorizationService>();
-        services.AddScoped<IOperationInputValidationService, OperationInputValidationService>();
+        services.AddScoped<ILaunchInputCheckService, LaunchInputCheckService>();
         services.AddScoped<IRunKindResolver, RunKindResolver>();
         services.AddScoped<IRunQueryService, RunQueryService>();
         services.AddScoped<IRunActionAvailabilityQueryService, RunActionAvailabilityQueryService>();
@@ -268,6 +268,8 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddKnownModules(this IServiceCollection services, IEnumerable<IModule> modules)
     {
         var list = modules?.ToList() ?? [];
+        // A faulty definition stops the host here, before it can serve a form or accept a launch.
+        ModuleInputValidator.ThrowIfInvalid(list);
         services.AddSingleton<IEnumerable<IModule>>(list);
         foreach (var module in list)
             IntegrationConfigurationServiceCollectionExtensions.RegisterModuleIntegrationConfiguration(services, module);

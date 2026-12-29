@@ -5,7 +5,7 @@ Give operators an intentional, governed action surface per integration: modules 
 What shipped (conceptually)
 ADR-0029 — Procedures as the deliberate operator model vs generic client ops; ties to modules, integrations, runs, and ADR-0027/connector posture.
 SDK — ModuleProcedureDeclaration, ProcedureLaunchKind, optional Procedures on ModuleManifest; registry via IProcedureRegistryService (host/catalog wiring).
-Shared validation — OrchestrationParameterSchemaValidator (and operation path reuse) over the existing JSON fields[] contract, with UI-oriented hints where added (label, help, default).
+Shared validation — OrchestrationParameterSchemaValidator (and operation path reuse) over the existing JSON fields[] contract, with UI-oriented hints where added (label, help, default). Since replaced by typed input classes: see "Launch inputs" in docs/05-modules/module-authoring-guide.md.
 Management API — GET/POST under api/integrations/{integrationId}/procedures (list, detail, launch) through IntegrationProcedureService: integration load, module match, readiness, target existence, then existing workflow/operation start authorization + dispatch.
 Execution & provenance — ProcedureId and IntegrationId on workflow/operation **run**, **instance**, and **start request** rows; `ParametersJson` on start requests; `RunDetailDto` projects full `startParametersJson` for authorized readers (**ADR-0031**, Epic 56C). Operation **run list** summaries include integration + procedure ids (parity with workflow).
 UI — Integration detail: procedure list, ProcedureParameterForm, launch → navigate to run detail; management client DTOs/helpers.

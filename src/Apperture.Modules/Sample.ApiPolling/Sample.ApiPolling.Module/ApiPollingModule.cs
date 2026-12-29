@@ -6,6 +6,7 @@ using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
@@ -96,7 +97,7 @@ public sealed class ApiPollingModule : IModule, IModuleStepHandlerRegistrar, IIn
                 Category: "Demo",
                 ProcedureLaunchKind.Workflow,
                 DefinitionId.Value,
-                """{"fields":[{"key":"snapshotId","type":"string","required":true,"label":"Snapshot id","help":"One of: snapshot-initial, snapshot-changes, snapshot-errors, snapshot-deletions, snapshot-empty."},{"key":"resetState","type":"boolean","required":false,"label":"Reset state","help":"Clear process-local last-seen fingerprints for this integration before polling."},{"key":"strictMode","type":"boolean","required":false,"label":"Strict mode","help":"Optional override of strictModeDefault. When true, any record failure yields sync.failed."},{"key":"failOnRecordError","type":"boolean","required":false,"label":"Fail on record error","help":"Optional override. When true, stop after the first failed record and skip the rest."}]}"""),
+                InputSpecification.For<PollInputs>()),
         ],
     };
 

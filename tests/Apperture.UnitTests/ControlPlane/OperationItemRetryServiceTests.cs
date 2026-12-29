@@ -6,6 +6,7 @@ using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Dispatch.SqlServer;
 using Apperture.UnitTests.Audit;
+using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Sample.FileImport;
@@ -202,6 +203,38 @@ public sealed class OperationItemRetryServiceTests
     }
 
     [Fact]
+    public async Task RequestRetry_whose_values_do_not_fit_the_procedure_creates_blocked_attempt()
+    {
+        var db = NewDb();
+        var items = new InMemoryOperationItemStore();
+        var attempts = new InMemoryOperationItemRetryAttemptStore();
+        var group = await items.BeginGroupAsync(new BeginOperationGroupRequest(
+            "run-parent", FileImportModule.ModuleIdValue, null, "Sample.FileImport.procedures.import", "file_import"));
+        var item = await items.AppendItemAsync(new AppendOperationItemRequest(
+            group.OperationGroupId, "run-parent", 1, OperationItemStatuses.Failed,
+            IsRetryable: true,
+            ErrorCode: "invalid_email",
+            MetadataJson: """{"fixtureId":"customers-mixed","rowNumber":2}"""));
+        await items.CompleteGroupAsync(new CompleteOperationGroupRequest(
+            group.OperationGroupId, OperationGroupStatuses.CompletedWithErrors, 1, 0, 1, 0));
+        SeedRun(db, "run-parent", FileImportDef.Value);
+        await db.SaveChangesAsync();
+        var unit = new RecordingAuditedUnitOfWork();
+        var service = CreateService(db, items, attempts, allowAuthz: true, unit, new OutdatedRetryHandler());
+
+        var result = await service.RequestRetryAsync(
+            new OperationRunId("run-parent"),
+            item.OperationItemId,
+            new RequestOperationItemRetryDto("bad-input"));
+
+        result!.Status.Should().Be(OperationItemRetryAttemptStatuses.Blocked);
+        result.ErrorCode.Should().Be(OperationItemRetryErrorCodes.InvalidInputs);
+        result.ChildRunId.Should().BeNull();
+        (await db.OperationRuns.CountAsync(r => r.RetryOfRunId == "run-parent")).Should().Be(0);
+        unit.Actions.Should().Equal(AuditActionNames.OperationItemRetryBlocked);
+    }
+
+    [Fact]
     public async Task RequestRetry_module_without_handler_rejects()
     {
         var db = NewDb();
@@ -304,7 +337,8 @@ public sealed class OperationItemRetryServiceTests
         IOperationItemStore items,
         IOperationItemRetryAttemptStore attempts,
         bool allowAuthz,
-        RecordingAuditedUnitOfWork? unit = null)
+        RecordingAuditedUnitOfWork? unit = null,
+        IOperationItemRetryHandler? handler = null)
     {
         var definitionResolver = new StubDefinitionResolver(new WorkflowDefinition(
             FileImportDef,
@@ -319,10 +353,11 @@ public sealed class OperationItemRetryServiceTests
             items,
             attempts,
             reconcile,
-            [new FileImportOperationItemRetryHandler()],
+            [handler ?? new FileImportOperationItemRetryHandler()],
             authz,
             dispatch,
-            unit ?? new RecordingAuditedUnitOfWork());
+            unit ?? new RecordingAuditedUnitOfWork(),
+            TestLaunchInputs.For(new FileImportModule()));
     }
 
     private static async Task<(OperationItem item, OperationGroup group)> SeedFailedFileImportItemAsync(
@@ -397,6 +432,21 @@ public sealed class OperationItemRetryServiceTests
         public ValueTask<WorkflowDefinition?> GetByIdAsync(WorkflowDefinitionId id, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<WorkflowDefinition?>(
                 string.Equals(id.Value, definition.Id.Value, StringComparison.Ordinal) ? definition : null);
+    }
+
+    /// <summary>Builds values that the procedure does not accept, as after a module changed its inputs but not its retry.</summary>
+    private sealed class OutdatedRetryHandler : IOperationItemRetryHandler
+    {
+        public string ModuleId => FileImportModule.ModuleIdValue;
+
+        public string OperationKind => "file_import";
+
+        public bool Supports(OperationItem item, OperationGroup group) => true;
+
+        public OperationItemRetryEligibility Evaluate(OperationItem item, OperationGroup group) => new(true);
+
+        public OperationItemRetryStartPlan BuildStartPlan(OperationItemRetryBuildContext context) =>
+            new(FileImportDef, new Dictionary<string, object?> { ["fixtureId"] = "withdrawn-sample" }, null, "Sample.FileImport.procedures.import");
     }
 
     private sealed class AllowRetryAuthz : IWorkflowRunRetryAuthorizationService

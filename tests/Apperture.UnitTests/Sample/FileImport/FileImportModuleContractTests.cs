@@ -30,8 +30,7 @@ public sealed class FileImportModuleContractTests
 
         var procedure = manifest.Procedures.Should().NotBeNull().And.ContainSingle().Subject;
         procedure.Id.Should().Be("Sample.FileImport.procedures.import");
-        procedure.ParameterSchema.Should().Contain("fixtureId");
-        procedure.ParameterSchema.Should().Contain("strictMode");
+        procedure.Inputs!.Fields.Where(f => !f.PlatformSupplied).Select(f => f.Name).Should().Equal("fixtureId", "strictMode", "failOnFirstError", "maxRowsPerImport");
         procedure.TargetDefinitionId.Should().Be(FileImportModule.DefinitionId.Value);
     }
 

@@ -3,6 +3,7 @@ using Apperture.Connectors.CampusNexus;
 using Apperture.Connectors.CampusNexus.Models;
 using Apperture.Core.Application.Execution;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -37,29 +38,29 @@ public sealed class SyncRecentStudentsStepHandler : IStepHandler
                 new { code = "proof.studentReview.missingIntegration" });
         }
 
-        var runId = parameters.ReadString(ProofStudentReviewExecutionKeys.RunId);
+        var runId = context.RunId;
         if (string.IsNullOrWhiteSpace(runId))
         {
             throw OperatorExecutionResult.FailInline(
-                "Internal run id missing from step parameters.",
+                "The run id is missing from the step context.",
                 new { code = "proof.studentReview.missingRunId" });
         }
 
-        var entitySet = parameters.ReadString("entitySet")?.Trim();
+        var inputs = parameters.ReadInputs<SyncRecentStudentsInputs>();
+        var entitySet = inputs.EntitySet?.Trim();
         if (string.IsNullOrEmpty(entitySet))
             entitySet = ProofStudentReviewODataQuery.DefaultEntitySet;
 
-        var orderBy = parameters.ReadString("odataOrderBy")?.Trim();
+        var orderBy = inputs.ODataOrderBy?.Trim();
         if (string.IsNullOrEmpty(orderBy))
             orderBy = ProofStudentReviewODataQuery.DefaultOrderBy;
 
-        var top = parameters.ReadInt("odataTop", ProofStudentReviewODataQuery.DefaultTop);
-        if (top < 1)
-            top = ProofStudentReviewODataQuery.DefaultTop;
-        if (top > 100)
-            top = 100;
+        // Limits are checked at launch. A request saved before they existed may still be outside them.
+        var top = inputs.ODataTop < 1
+            ? ProofStudentReviewODataQuery.DefaultTop
+            : Math.Min(inputs.ODataTop, SyncRecentStudentsInputs.MaxTop);
 
-        var select = parameters.ReadString("odataSelect")?.Trim();
+        var select = inputs.ODataSelect?.Trim();
         if (string.IsNullOrEmpty(select))
             select = ProofStudentReviewODataQuery.DefaultSelect;
 
@@ -144,7 +145,7 @@ public sealed class SyncRecentStudentsStepHandler : IStepHandler
                             row.CreatedDateTime,
                             row.LastModifiedDateTime))
                         .ToList(),
-                    parameters.ReadString("correlationId"),
+                    context.CorrelationId,
                     cancellationToken)
                 .ConfigureAwait(false);
 

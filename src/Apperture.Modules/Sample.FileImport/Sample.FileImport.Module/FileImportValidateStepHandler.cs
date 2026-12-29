@@ -1,4 +1,5 @@
 using Apperture.Core.Application.Execution;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.FileImport.Contracts;
 
 namespace Sample.FileImport;
@@ -13,7 +14,8 @@ public sealed class FileImportValidateStepHandler : IStepHandler
         _ = context;
         _ = cancellationToken;
 
-        var fixtureId = FileImportParameterReader.GetString(parameters, "fixtureId");
+        var inputs = parameters.ReadInputs<ImportInputs>();
+        var fixtureId = inputs.FixtureId;
         if (string.IsNullOrWhiteSpace(fixtureId))
         {
             throw OperatorExecutionResult.FailSummaryOnly(
@@ -26,7 +28,7 @@ public sealed class FileImportValidateStepHandler : IStepHandler
                 $"Unknown fixture id '{fixtureId}'. Known: {string.Join(", ", FileImportFixtureIds.All)}.");
         }
 
-        var maxRows = FileImportParameterReader.ResolveMaxRows(parameters);
+        var maxRows = inputs.MaxRowsPerImport;
         if (maxRows <= 0)
         {
             throw OperatorExecutionResult.FailSummaryOnly("maxRowsPerImport must be greater than zero.");
@@ -37,9 +39,9 @@ public sealed class FileImportValidateStepHandler : IStepHandler
             {
                 step = "Validate",
                 fixtureId = fixtureId.Trim(),
-                strictMode = FileImportParameterReader.ResolveStrictMode(parameters),
+                strictMode = inputs.StrictMode,
                 maxRowsPerImport = maxRows,
-                failOnFirstError = FileImportParameterReader.ResolveFailOnFirstError(parameters),
+                failOnFirstError = inputs.FailOnFirstError,
             }));
     }
 }

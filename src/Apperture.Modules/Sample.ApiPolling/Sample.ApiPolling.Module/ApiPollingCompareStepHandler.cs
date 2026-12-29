@@ -1,4 +1,5 @@
 using Apperture.Core.Application.Execution;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
@@ -19,6 +20,7 @@ public sealed class ApiPollingCompareStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
+        var inputs = parameters.ReadInputs<PollInputs>();
         _ = cancellationToken;
 
         var runId = context.Signals.Correlation.RunId ?? context.RunId
@@ -31,19 +33,17 @@ public sealed class ApiPollingCompareStepHandler : IStepHandler
 
         var polled = _store.GetPolledRecords(batch.SyncBatchId);
         var lastSeen = _store.GetLastSeen(batch.ScopeKey);
-        var includeDeleted = ApiPollingParameterReader.ResolveIncludeDeleted(parameters);
-        var maxRecords = ApiPollingParameterReader.ResolveMaxRecords(parameters);
-        var failOnRecordError = ApiPollingParameterReader.ResolveFailOnRecordError(parameters);
-        var retryMode = ApiPollingParameterReader.ResolveRetryMode(parameters);
+        var includeDeleted = inputs.IncludeDeleted;
+        var maxRecords = inputs.MaxRecordsPerSync;
+        var failOnRecordError = inputs.FailOnRecordError;
+        var retryMode = inputs.RetryMode;
         var now = DateTimeOffset.UtcNow;
 
         IReadOnlyList<RecordClassification> classifications;
         if (retryMode)
         {
             // Single-record revalidation — do not sweep missing deletions for the whole scope.
-            var originalSequence = ApiPollingParameterReader.GetInt(
-                parameters,
-                ApiPollingOperationItemRetryHandler.RetrySequenceParameter) ?? 1;
+            var originalSequence = inputs.RetrySequence ?? 1;
 
             classifications = ApiPollingClassifier.Classify(
                 batch.SyncBatchId,

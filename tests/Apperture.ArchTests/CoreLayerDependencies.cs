@@ -25,6 +25,18 @@ public sealed class CoreLayerDependencies
                 : "Shared.Kernel must not reference Core.Domain or Core.Application.");
     }
 
+    /// <summary>A module's inputs can be described, saved and checked by any tool, without a database, web host or sign-in library.</summary>
+    [Fact]
+    public void Shared_Kernel_Should_Reference_Only_The_Base_Libraries()
+    {
+        var other = typeof(Apperture.Shared.Kernel.Inputs.InputSpecification).Assembly.GetReferencedAssemblies()
+            .Select(a => a.Name!)
+            .Where(name => !name.StartsWith("System", StringComparison.Ordinal) && name is not ("netstandard" or "mscorlib"))
+            .ToList();
+
+        Assert.True(other.Count == 0, $"Shared.Kernel must reference only the .NET base libraries, but references: {string.Join(", ", other)}");
+    }
+
     [Fact]
     public void Core_Domain_Should_Not_Depend_On_Core_Application()
     {

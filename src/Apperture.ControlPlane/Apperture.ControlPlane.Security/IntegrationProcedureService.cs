@@ -2,7 +2,6 @@ using Apperture.Core.Application;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.Services;
-using Apperture.Core.Application.Validation;
 using Apperture.Core.Domain.Integration;
 using Apperture.Core.Domain.Operations;
 using Apperture.Core.Domain.Procedures;
@@ -10,6 +9,7 @@ using Apperture.Core.Domain.Workflow;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ControlPlane.Security;
 
@@ -26,6 +26,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
     private readonly IWorkflowStartAuthorizationService _workflowStartAuth;
     private readonly IOperationStartAuthorizationService _operationStartAuth;
     private readonly IAuditedExecutionStartService _starts;
+    private readonly LaunchInputCheckService _inputs;
 
     public IntegrationProcedureService(
         IIntegrationManagementService integrations,
@@ -49,6 +50,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         _workflowStartAuth = workflowStartAuth;
         _operationStartAuth = operationStartAuth;
         _starts = starts;
+        _inputs = new LaunchInputCheckService(procedures, operations);
     }
 
     /// <inheritdoc />
@@ -103,7 +105,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         var permOk = await HasProcedurePermissionsAsync(procedure, cancellationToken).ConfigureAwait(false);
         var executionStartOk = !targetOk || await HasExecutionStartPermissionAsync(procedure, cancellationToken).ConfigureAwait(false);
         var blocked = BuildBlockedCodes(integrationBlockedReason, targetOk, permOk, executionStartOk, procedure.LaunchKind);
-        var fields = ParseParameterFields(procedure.ParameterSchema);
+        var fields = ToParameterFields(await LaunchInputs.ForProcedureAsync(procedure, _operations, cancellationToken).ConfigureAwait(false));
         return new IntegrationProcedureDetailDto(
             procedure.Id,
             procedure.DisplayName,
@@ -173,23 +175,17 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
                 ex.Message);
         }
 
-        IReadOnlyDictionary<string, object?>? parameters = request.Parameters;
-        if (!string.IsNullOrWhiteSpace(procedure.ParameterSchema) &&
-            OrchestrationParameterSchemaValidator.TryParseFields(procedure.ParameterSchema, out var fieldDescriptors))
-        {
-            parameters = OrchestrationParameterSchemaValidator.MergeDefaults(fieldDescriptors, request.Parameters);
-        }
-
-        try
-        {
-            OrchestrationParameterSchemaValidator.Validate(procedure.ParameterSchema, parameters);
-        }
-        catch (ArgumentException ex)
+        var check = procedure.LaunchKind == ProcedureLaunchKind.Operation
+            ? await _inputs.CheckOperationAsync(procedure.TargetDefinitionId, procedure.Id, request.Parameters, InputCheckOptions.Launch, cancellationToken).ConfigureAwait(false)
+            : await _inputs.CheckWorkflowAsync(procedure.TargetDefinitionId, procedure.Id, request.Parameters, InputCheckOptions.Launch, cancellationToken).ConfigureAwait(false);
+        if (!check.IsValid)
         {
             return new IntegrationProcedureLaunchOutcome.Failed(
                 IntegrationProcedureLaunchErrorCode.InvalidParameters,
-                ex.Message);
+                check.Message);
         }
+
+        var parameters = check.Values;
 
         try
         {
@@ -429,24 +425,18 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
             _ => kind.ToString().ToLowerInvariant()
         };
 
-    private static IReadOnlyList<IntegrationProcedureParameterFieldDto> ParseParameterFields(string? schemaJson)
-    {
-        if (string.IsNullOrWhiteSpace(schemaJson) ||
-            !OrchestrationParameterSchemaValidator.TryParseFields(schemaJson, out var fields))
-            return Array.Empty<IntegrationProcedureParameterFieldDto>();
-
-        return fields
+    private static IReadOnlyList<IntegrationProcedureParameterFieldDto> ToParameterFields(InputSpecification? inputs) =>
+        inputs.OperatorFields()
             .Select(f => new IntegrationProcedureParameterFieldDto(
-                f.Key,
-                f.Type,
+                f.Name,
+                f.ApiType(),
                 f.Required,
-                f.AllowedValues,
-                f.Min,
-                f.Max,
+                f.ApiChoices(),
+                LaunchFieldTokens.ApiLimit(f.Min),
+                LaunchFieldTokens.ApiLimit(f.Max),
                 f.MaxLength,
-                f.Help,
+                f.ApiHelp(),
                 f.Label,
-                f.DefaultJson))
+                f.ApiDefaultJson()))
             .ToList();
-    }
 }

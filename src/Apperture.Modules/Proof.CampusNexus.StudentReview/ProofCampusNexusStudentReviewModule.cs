@@ -5,6 +5,7 @@ using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -53,7 +54,7 @@ public sealed class ProofCampusNexusStudentReviewModule : IModule, IModuleStepHa
                 Category: "Proof",
                 ProcedureLaunchKind.Workflow,
                 DefinitionId.Value,
-                """{"fields":[{"key":"entitySet","type":"string","required":false,"label":"OData entity set","help":"Default Students. Confirm against tenant $metadata."},{"key":"odataOrderBy","type":"string","required":false,"label":"$orderby","help":"Default LastModifiedDateTime desc"},{"key":"odataTop","type":"string","required":false,"label":"$top","help":"Default 10 (max 100)"},{"key":"odataSelect","type":"string","required":false,"label":"$select","help":"Comma-separated fields; defaults to Id,StudentNumber,FirstName,LastName,CreatedDateTime,LastModifiedDateTime"}]}""")
+                InputSpecification.For<SyncRecentStudentsInputs>())
         ]
     };
 

@@ -1,5 +1,6 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.FileImport.Contracts;
 
 namespace Sample.FileImport;
@@ -21,7 +22,8 @@ public sealed class FileImportParseStepHandler : IStepHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken = default)
     {
-        var fixtureId = FileImportParameterReader.GetString(parameters, "fixtureId")?.Trim();
+        var inputs = parameters.ReadInputs<ImportInputs>();
+        var fixtureId = inputs.FixtureId.Trim();
         if (string.IsNullOrWhiteSpace(fixtureId) || !FileImportFixtureIds.IsKnown(fixtureId))
         {
             throw OperatorExecutionResult.FailSummaryOnly(
@@ -44,9 +46,9 @@ public sealed class FileImportParseStepHandler : IStepHandler
 
         var runId = context.Signals.Correlation.RunId ?? context.RunId;
         var correlationId = context.Signals.Correlation.CorrelationId ?? context.CorrelationId;
-        var strictMode = FileImportParameterReader.ResolveStrictMode(parameters);
-        var failOnFirst = FileImportParameterReader.ResolveFailOnFirstError(parameters);
-        var maxRows = FileImportParameterReader.ResolveMaxRows(parameters);
+        var strictMode = inputs.StrictMode;
+        var failOnFirst = inputs.FailOnFirstError;
+        var maxRows = inputs.MaxRowsPerImport;
 
         // Begin platform group before local batch so a missing writer does not leave an orphan batch.
         OperationGroup group;

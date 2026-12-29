@@ -6,6 +6,7 @@ using Apperture.Management.Api.Controllers;
 using Apperture.Management.Api.Models;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.UnitTests.Audit;
+using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
@@ -36,7 +37,7 @@ public sealed class OperationsControllerTests
         var controller = new OperationsController(
             new StubOperationDefinitionQueryService(),
             CreateAllowAllAuthService(),
-            new StubOperationInputValidationService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(_ => throw new InvalidOperationException("dispatch should not be called")),
             new StubRunQueryService());
 
@@ -60,7 +61,7 @@ public sealed class OperationsControllerTests
         var controller = new OperationsController(
             new StubOperationDefinitionQueryService(),
             CreateAllowAllAuthService(),
-            new StubOperationInputValidationService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(req =>
                 new OperationStartDispatchResult(
                     new OperationRunId("run-1"),
@@ -87,7 +88,7 @@ public sealed class OperationsControllerTests
         var controller = new OperationsController(
             new StubOperationDefinitionQueryService(),
             CreateAllowAllAuthService(),
-            new StubOperationInputValidationService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(req =>
                 new OperationStartDispatchResult(
                     new OperationRunId("run-1"),
@@ -106,7 +107,7 @@ public sealed class OperationsControllerTests
         var controller = new OperationsController(
             new StubOperationDefinitionQueryService(),
             CreateAllowAllAuthService(),
-            new StubOperationInputValidationService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(_ => throw new InvalidOperationException("dispatch should not be called")),
             new StubRunQueryService());
 
@@ -145,19 +146,13 @@ public sealed class OperationsControllerTests
             ValueTask.FromResult<OperationDefinitionDto?>(null);
     }
 
-    private sealed class StubOperationInputValidationService : IOperationInputValidationService
-    {
-        public ValueTask ValidateAsync(Apperture.Core.Domain.Operations.OperationId operationId, IReadOnlyDictionary<string, object?>? parameters, CancellationToken cancellationToken = default) =>
-            ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task GetOperations_WhenUnauthorized_Returns403()
     {
         var controller = new OperationsController(
             new ThrowingOperationDefinitionQueryService(),
             CreateAllowAllAuthService(),
-            new StubOperationInputValidationService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(_ => null),
             new StubRunQueryService());
 
@@ -171,7 +166,7 @@ public sealed class OperationsControllerTests
         var controller = new OperationsController(
             new StubOperationDefinitionQueryService(),
             CreateAllowAllAuthService(),
-            new StubOperationInputValidationService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(_ => null),
             new StubRunQueryService(detail: new RunDetailDto(
                 "r1", "i1", "wf1", "running", DateTimeOffset.UtcNow, null, null, null, null,
@@ -196,7 +191,7 @@ public sealed class OperationsControllerTests
         var controller = new OperationsController(
             new StubOperationDefinitionQueryService(),
             CreateAllowAllAuthService(),
-            new StubOperationInputValidationService(),
+            TestLaunchInputs.For(),
             CreateDispatchService(_ => null),
             new StubRunQueryService(detail: new RunDetailDto(
                 "r1", "oi1", "op1", "completed", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, null, null,

@@ -20,14 +20,11 @@ public sealed class SyncRecentStudentsStepHandlerTests
     {
         var handler = new SyncRecentStudentsStepHandler(new StubServiceScopeFactory(), NullLogger<SyncRecentStudentsStepHandler>.Instance);
         var ctx = new StubProofStepContextMissingSql("int-a", new Mock<ICampusNexusApiClient>().Object);
-        var parameters = new Dictionary<string, object?>
-        {
-            [ProofStudentReviewExecutionKeys.RunId] = "run-1"
-        };
 
-        var act = async () => _ = await handler.ExecuteAsync(ctx, parameters);
+        var act = async () => _ = await handler.ExecuteAsync(ctx, new Dictionary<string, object?>());
 
-        await act.Should().ThrowAsync<OperatorExecutionFailureException>();
+        (await act.Should().ThrowAsync<OperatorExecutionFailureException>())
+            .Which.Summary.Should().Contain("not bound to an active SQL connection");
     }
 
     private sealed class StubServiceScopeFactory : IServiceScopeFactory
@@ -67,7 +64,7 @@ public sealed class SyncRecentStudentsStepHandlerTests
 
         public IModulePlatformEventEmitter PlatformEvents => Signals.Events;
 
-        public string? RunId => null;
+        public string? RunId => "run-1";
 
         public string? ProcedureId => null;
 

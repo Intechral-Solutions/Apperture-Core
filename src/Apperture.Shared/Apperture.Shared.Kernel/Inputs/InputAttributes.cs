@@ -1,0 +1,81 @@
+using System.Globalization;
+
+namespace Apperture.Shared.Kernel.Inputs;
+
+/// <summary>Names the input specification a class describes. Without it the id is the full name of the class and the version is 1.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class InputSpecAttribute(string id) : Attribute
+{
+    public string Id { get; } = id;
+
+    /// <summary>Raise this when a change means saved values may no longer fit.</summary>
+    public int Version { get; init; } = 1;
+}
+
+/// <summary>Describes one input. A property without it is still an input: its name and type are used.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class InputAttribute : Attribute
+{
+    /// <summary>The name of the value in a request. Defaults to the property name in camelCase.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>What the operator sees. Defaults to the property name as words.</summary>
+    public string? Label { get; init; }
+
+    public string? Help { get; init; }
+
+    /// <summary>Asks for text of several lines. For text only.</summary>
+    public bool LongText { get; init; }
+
+    /// <summary>The input may be left out even though the property cannot be null. The property's starting value is then used.</summary>
+    public bool Optional { get; init; }
+
+    /// <summary>
+    /// Apperture supplies this value itself, for example when it retries one failed item. It is never shown on a form, and a
+    /// launch that names it is refused.
+    /// </summary>
+    public bool PlatformSupplied { get; init; }
+}
+
+/// <summary>
+/// The smallest and largest value allowed, both included. Give decimals, dates and times as text, because C# attributes cannot
+/// hold them. Leave out one side when it has no limit.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class InputRangeAttribute : Attribute
+{
+    public InputRangeAttribute()
+    {
+    }
+
+    public InputRangeAttribute(long min, long max)
+        : this(min.ToString(CultureInfo.InvariantCulture), max.ToString(CultureInfo.InvariantCulture))
+    {
+    }
+
+    public InputRangeAttribute(string min, string max)
+    {
+        Min = min;
+        Max = max;
+    }
+
+    public string? Min { get; init; }
+
+    public string? Max { get; init; }
+}
+
+/// <summary>The longest text allowed and, when set, the shortest.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class InputLengthAttribute(int max) : Attribute
+{
+    public int Max { get; } = max;
+
+    public int Min { get; init; }
+}
+
+/// <summary>The values an operator may choose from. An enum property needs no list: its members are the choices.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class InputChoicesAttribute(params string[] values) : Attribute
+{
+    public IReadOnlyList<string> Values { get; } = values;
+}

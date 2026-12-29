@@ -5,6 +5,7 @@ using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Management.Api.Models;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,13 +18,16 @@ public sealed class WorkflowsController : ControllerBase
 {
     private const string DirectStartDeprecationHeader = "299 - \"Direct workflow starts are deprecated; use integration procedure launch APIs where available.\"";
     private readonly IWorkflowStartAuthorizationService _workflowStartAuth;
+    private readonly ILaunchInputCheckService _inputs;
     private readonly IAuditedExecutionStartService _starts;
 
     public WorkflowsController(
         IWorkflowStartAuthorizationService workflowStartAuth,
+        ILaunchInputCheckService inputs,
         IAuditedExecutionStartService starts)
     {
         _workflowStartAuth = workflowStartAuth;
+        _inputs = inputs;
         _starts = starts;
     }
 
@@ -49,6 +53,10 @@ public sealed class WorkflowsController : ControllerBase
         }
 
         var integrationId = body.IntegrationId;
+        var check = await _inputs.CheckWorkflowAsync(workflowId, body.ProcedureId, parameters, InputCheckOptions.Launch, cancellationToken);
+        if (!check.IsValid)
+            return BadRequest(new { error = check.Message });
+        parameters = check.Values;
 
         var request = new StartWorkflowRequest(
             new WorkflowDefinitionId(workflowId),

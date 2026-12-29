@@ -1,82 +1,8 @@
 using System.Globalization;
 using System.Net.Mail;
-using System.Text.Json;
 using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
-
-public static class ApiPollingParameterReader
-{
-    public static string? GetString(IReadOnlyDictionary<string, object?> parameters, string key)
-    {
-        if (!parameters.TryGetValue(key, out var value) || value is null)
-            return null;
-
-        return value switch
-        {
-            string s => s,
-            JsonElement je when je.ValueKind == JsonValueKind.String => je.GetString(),
-            _ => value.ToString(),
-        };
-    }
-
-    public static bool? GetBool(IReadOnlyDictionary<string, object?> parameters, string key)
-    {
-        if (!parameters.TryGetValue(key, out var value) || value is null)
-            return null;
-
-        return value switch
-        {
-            bool b => b,
-            JsonElement je when je.ValueKind == JsonValueKind.True => true,
-            JsonElement je when je.ValueKind == JsonValueKind.False => false,
-            string s when bool.TryParse(s, out var parsed) => parsed,
-            _ => null,
-        };
-    }
-
-    public static int? GetInt(IReadOnlyDictionary<string, object?> parameters, string key)
-    {
-        if (!parameters.TryGetValue(key, out var value) || value is null)
-            return null;
-
-        return value switch
-        {
-            int i => i,
-            long l => checked((int)l),
-            JsonElement je when je.ValueKind == JsonValueKind.Number && je.TryGetInt32(out var n) => n,
-            string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
-            _ => null,
-        };
-    }
-
-    public static bool ResolveStrictMode(IReadOnlyDictionary<string, object?> parameters) =>
-        GetBool(parameters, "strictMode") ?? ApiPollingSettingDefaults.StrictModeDefault;
-
-    public static bool ResolveFailOnRecordError(IReadOnlyDictionary<string, object?> parameters) =>
-        GetBool(parameters, "failOnRecordError") ?? ApiPollingSettingDefaults.FailOnRecordError;
-
-    public static bool ResolveIncludeDeleted(IReadOnlyDictionary<string, object?> parameters) =>
-        GetBool(parameters, "includeDeleted") ?? ApiPollingSettingDefaults.IncludeDeleted;
-
-    public static bool ResolveResetState(IReadOnlyDictionary<string, object?> parameters) =>
-        GetBool(parameters, "resetState") ?? false;
-
-    public static bool ResolveRetryMode(IReadOnlyDictionary<string, object?> parameters) =>
-        GetBool(parameters, ApiPollingOperationItemRetryHandler.RetryModeParameter) == true;
-
-    public static int ResolvePageSize(IReadOnlyDictionary<string, object?> parameters)
-    {
-        var size = GetInt(parameters, "pageSize") ?? ApiPollingSettingDefaults.PageSize;
-        return size <= 0 ? ApiPollingSettingDefaults.PageSize : size;
-    }
-
-    public static int ResolveMaxRecords(IReadOnlyDictionary<string, object?> parameters)
-    {
-        var max = GetInt(parameters, "maxRecordsPerSync") ?? ApiPollingSettingDefaults.MaxRecordsPerSync;
-        return max <= 0 ? ApiPollingSettingDefaults.MaxRecordsPerSync : max;
-    }
-}
 
 public static class ApiPollingClassifier
 {

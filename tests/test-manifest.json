@@ -93,6 +93,12 @@
       "reason": "how a step finds its handler, what a run records when it has none, and the worker's refusal to start without it"
     },
     {
+      "id": "rt-launch-inputs", "kind": "mapped",
+      "paths": ["src/Apperture.Shared/Apperture.Shared.Kernel/Inputs/**", "**/LaunchInput*.cs", "**/LaunchFieldTokens.cs", "**/ModuleInputValidator.cs", "**/IntegrationProcedureLaunchBody.cs", "**/DeclaredInputs.cs", "src/Apperture.Modules/**/*Inputs.cs"],
+      "tests": ["InputValueTests", "InputClassTests", "InputSpecificationFaultTests", "InputSpecificationJsonTests", "InputCheckTests", "ModuleInputStartupTests", "LaunchRefusalTests", "DeclaredInputContractTests", "TypedLaunchInputProcessorTests", "TypedLaunchInputSqlServerTests", "IntegrationProcedureServiceTests", "IntegrationProcedureTestHostTests", "WorkflowRetryServiceTests", "OperationItemRetryServiceTests", "ProcedureParameterFormTests"],
+      "reason": "how launch inputs are described, checked before a run exists, read back by the worker and shown on the form"
+    },
+    {
       "id": "sql-honesty-script", "kind": "mapped",
       "paths": ["scripts/dev/Test-SqlExecutionHonesty.ps1", "tests/Apperture.IntegrationTests/SqlExecutionHonesty/**"],
       "tests": ["SqlExecutionHonestyScriptTests", "AllowListFingerprintTests", "SqlHonestyCiGuardTests", "SqlSoftSkipGuardTests"],

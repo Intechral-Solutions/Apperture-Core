@@ -86,11 +86,10 @@
             return;
         }
 
-        if (string.Equals(f.Type, "int", StringComparison.OrdinalIgnoreCase) && int.TryParse(text, out var i))
+        if (string.Equals(f.Type, "int", StringComparison.OrdinalIgnoreCase) && long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var i))
             Values[f.Key] = i;
-        else if (decimal.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var d))
-            Values[f.Key] = d;
         else
+            // Sent as typed: reading it here would round a long decimal before the server could refuse it.
             Values[f.Key] = text;
         _ = NotifyChangedAsync();
     }
@@ -144,7 +143,7 @@
                     case "bool" when el.ValueKind is JsonValueKind.True or JsonValueKind.False:
                         target[f.Key] = el.GetBoolean();
                         break;
-                    case "int" when el.TryGetInt32(out var i):
+                    case "int" when el.TryGetInt64(out var i):
                         target[f.Key] = i;
                         break;
                     case "decimal" when el.TryGetDecimal(out var d):
@@ -153,6 +152,9 @@
                     case "string":
                     case "enum":
                     case "json":
+                    case "date":
+                    case "time":
+                    case "duration":
                     case "datetime" when el.ValueKind == JsonValueKind.String:
                         target[f.Key] = el.GetString();
                         break;
