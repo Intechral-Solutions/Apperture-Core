@@ -623,6 +623,32 @@ public sealed class StartRequestClaimSqlServerTests
 
     [Theory]
     [MemberData(nameof(Cases))]
+    public async Task A_session_lost_before_a_save_is_written_is_no_refusal(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var fault = new BeforeSaving(() => bench.KillSessionsAsync("A"));
+        var calls = 0;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            calls++;
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            fault.Armed = true;
+        }, fault);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        fault.Fired.Should().Be(bench.StepNames.Length);
+        calls.Should().Be(bench.StepNames.Length);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+        state.Lifecycle.Should().Equal("started", "completed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
     public async Task A_commit_that_never_arrived_is_made_again(bool workflow, bool rcsi)
     {
         await using var bench = await Bench.CreateAsync(workflow, rcsi);
@@ -1123,6 +1149,24 @@ public sealed class StartRequestClaimSqlServerTests
         {
             Interlocked.Increment(ref Count);
             throw error;
+        }
+    }
+
+    /// <summary>When armed, does something once, inside the transaction and before the changes are written.</summary>
+    private sealed class BeforeSaving(Func<Task> act) : SaveChangesInterceptor
+    {
+        public volatile bool Armed;
+        public int Fired;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!Armed)
+                return result;
+            Armed = false;
+            Fired++;
+            await act();
+            return result;
         }
     }
 
