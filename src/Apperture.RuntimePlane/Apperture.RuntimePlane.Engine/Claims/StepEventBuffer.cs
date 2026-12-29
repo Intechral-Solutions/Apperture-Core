@@ -1,5 +1,6 @@
 using Apperture.Core.Application.PlatformEvents;
 using Apperture.Persistence.SqlServer;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Apperture.RuntimePlane.Engine.Claims;
@@ -47,6 +48,7 @@ internal static class StepEvents
 {
     /// <summary>
     /// Adds a step's events to the save in progress. An event whose dedupe key is already known is left out, as when it is saved on its own.
+    /// Keys are compared as SQL Server compares them: without looking at capital letters or trailing spaces.
     /// </summary>
     public static async Task AddAsync(AppertureDbContext db, IReadOnlyList<PlatformEventEnvelope> events, CancellationToken cancellationToken)
     {
@@ -54,10 +56,15 @@ internal static class StepEvents
         foreach (var e in events)
         {
             if (e.DedupeKey is { } key
-                && (!added.Add($"{e.Source}\n{e.Type}\n{key}")
+                && (!added.Add($"{e.Source}\n{e.Type}\n{key.TrimEnd(' ')}")
                     || await db.PlatformEvents.AnyAsync(x => x.Source == e.Source && x.Type == e.Type && x.DedupeKey == key, cancellationToken).ConfigureAwait(false)))
                 continue;
             db.PlatformEvents.Add(SqlPlatformEventStore.ToEntity(e));
         }
     }
+
+    /// <summary>Another writer saved the same dedupe key after <see cref="AddAsync"/> looked for it. Looking again will find it.</summary>
+    public static bool IsKnownKeyRefusal(DbUpdateException ex) =>
+        ex.InnerException is SqlException { Number: 2601 or 2627 } sql
+        && sql.Message.Contains("IX_PlatformEvents_Source_Type_DedupeKey", StringComparison.Ordinal);
 }

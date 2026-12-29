@@ -67,6 +67,12 @@ try
         .Bind(builder.Configuration.GetSection("OperationStartRequestLease"))
         .Validate(o => o.FindProblem() is null, "OperationStartRequestLease: LeaseDuration must be at least three times RenewInterval, and at most one day.")
         .ValidateOnStart();
+    var stepExecution = builder.Configuration.GetSection(StepExecutionOptions.SectionName).Get<StepExecutionOptions>() ?? new StepExecutionOptions();
+    if (stepExecution.FindProblem() is { } stepProblem)
+        throw new InvalidOperationException($"{StepExecutionOptions.SectionName}: {stepProblem}");
+    builder.Services.AddSingleton(Options.Create(stepExecution));
+    // The host's own limit would otherwise end the process while a step still has time to finish.
+    builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = stepExecution.ShutdownTime);
     builder.Services.Configure<IntegrationExecutionOptions>(
     builder.Configuration.GetSection(IntegrationExecutionOptions.SectionName));
     builder.Services.PostConfigure<IntegrationExecutionOptions>(opts =>

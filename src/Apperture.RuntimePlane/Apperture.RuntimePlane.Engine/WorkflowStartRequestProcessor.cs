@@ -35,6 +35,7 @@ public sealed class WorkflowStartRequestProcessor
     private readonly IAuditService? _audit;
     private readonly ILogger? _logger;
     private readonly string _workerId;
+    private readonly StepExecutionOptions _steps;
     private readonly StartClaims<WorkflowStartRequestEntity> _claims;
     private readonly IntegrationExecutionOptions? _integrationExecution;
     private readonly ExecutionLifecyclePlatformEventEmitter? _lifecycleEmitter;
@@ -51,13 +52,15 @@ public sealed class WorkflowStartRequestProcessor
         IModuleRegistryService? moduleRegistry = null,
         IAuditService? audit = null,
         IOptions<IntegrationExecutionOptions>? integrationExecution = null,
-        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null)
+        ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null,
+        IOptions<StepExecutionOptions>? stepExecution = null)
     {
         _db = db;
         _executor = executor;
         _definitionResolver = definitionResolver;
         _workerId = workerId;
-        _claims = new StartClaims<WorkflowStartRequestEntity>(db, StartClaimSql.WorkflowTable, workerId, leaseOptions.Value, logger);
+        _steps = stepExecution?.Value ?? new StepExecutionOptions();
+        _claims = new StartClaims<WorkflowStartRequestEntity>(db, StartClaimSql.WorkflowTable, workerId, leaseOptions.Value, _steps, logger);
         _logger = logger;
         _moduleRegistry = moduleRegistry;
         _audit = audit;
@@ -83,6 +86,19 @@ public sealed class WorkflowStartRequestProcessor
         if (_claims.Take(runId) is not { } claim)
             return;
 
+        try
+        {
+            await ProcessAsync(claim, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await _claims.HandOverAsync(claim);
+            throw;
+        }
+    }
+
+    private async Task ProcessAsync(StartClaim claim, CancellationToken cancellationToken)
+    {
         var begun = await _claims.SaveAsync(claim, BeginAsync, cancellationToken);
         if (!begun.Held || begun.Value is not { } rows)
             return;
@@ -126,16 +142,29 @@ public sealed class WorkflowStartRequestProcessor
             if (!started.Held || started.Value is not { } step)
                 return;
 
-            var run = await RunStepAsync(claim, definition, step, parameters, cancellationToken);
+            var limit = StepTimeLimits.Choose(
+                ofIntegration: null,
+                definition.StepTimeLimits.TryGetValue(stepName, out var ofModule) ? ofModule : null,
+                _steps);
+            var run = await RunStepAsync(claim, definition, step, limit, parameters, cancellationToken);
             if (run.End == StepEnd.Interrupted)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                // A step that is still going on must not meet another worker's attempt, so its claim is not handed over.
+                if (!run.StillRunning)
+                    cancellationToken.ThrowIfCancellationRequested();
                 return;
             }
 
-            if (run.End == StepEnd.Threw)
+            if (run.End == StepEnd.Cancelled)
             {
-                await FailAsync(claim, run.Error!, step, run.Events);
+                await CancelStepAsync(claim, step, run);
+                return;
+            }
+
+            if (run.End is StepEnd.Threw or StepEnd.TimedOut)
+            {
+                var error = run.End == StepEnd.TimedOut ? new StepTimeLimitException(stepName, limit, run.StillRunning, run.Error) : run.Error!;
+                await FailAsync(claim, error, step, run.Events);
                 return;
             }
 
@@ -277,6 +306,7 @@ public sealed class WorkflowStartRequestProcessor
         StartClaim claim,
         WorkflowDefinition definition,
         StartedStep step,
+        TimeSpan limit,
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken stopping)
     {
@@ -296,6 +326,9 @@ public sealed class WorkflowStartRequestProcessor
         string? scheduleId = ControlFacade.TryParseScheduleId(instance.CorrelationKey, out var parsed) ? parsed : null;
         return _claims.RunStepAsync(
             claim,
+            step.Name,
+            limit,
+            (db, token) => db.WorkflowCancelRequests.AnyAsync(x => x.RunId == claim.RunId, token),
             (events, token) => _executor.ExecuteStepAsync(
                 definition,
                 step.Name,
@@ -432,7 +465,9 @@ public sealed class WorkflowStartRequestProcessor
                     var stepRow = await FindStepAsync(step, token);
                     stepRow.Status = WorkflowLifecycleStatusNames.Failed;
                     stepRow.EndedAt = now;
-                    stepRow.Error = SupportingFailureMessage;
+                    stepRow.Error = ex is StepTimeLimitException ? ex.Message : SupportingFailureMessage;
+                    if (ex is StepTimeLimitException)
+                        await InterruptedRuns.CloseItemGroupsAsync(_db, run.Id, now, token);
                 }
 
                 await StepEvents.AddAsync(_db, problems, token);
@@ -452,6 +487,38 @@ public sealed class WorkflowStartRequestProcessor
                 request.LastError = SupportingFailureMessage;
                 AddEvent(rows, WorkflowLifecycleEventNames.Failed, WorkflowLifecycleStatusNames.Running, WorkflowLifecycleStatusNames.Failed, step?.Name, now, failure.FailureDiagnosticsJson);
                 return rows;
+            },
+            CancellationToken.None);
+    }
+
+    /// <summary>Ends a run whose step stopped, or was left behind, because a cancel was asked for.</summary>
+    private async Task CancelStepAsync(StartClaim claim, StartedStep step, StepRun run)
+    {
+        InterruptedRuns.LogDroppedEvents(_logger, claim.RunId, step.Name, run.Events);
+        try
+        {
+            await SaveCancelAsync(run.Events.Problems);
+        }
+        catch (Exception refused) when (refused is not RetryLimitExceededException && run.Events.Problems.Count > 0)
+        {
+            // The cancel must be recorded, or the step would run again. Its events are the only part the module chose.
+            _logger?.LogError(refused, "The events of a cancelled step were refused, so the cancel is saved without them. RunId={RunId}", claim.RunId);
+            await SaveCancelAsync([]);
+        }
+
+        Task SaveCancelAsync(IReadOnlyList<PlatformEventEnvelope> problems) => _claims.SaveAsync(
+            claim,
+            async (request, token) =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                var stepRow = await FindStepAsync(step, token);
+                stepRow.Status = WorkflowLifecycleStatusNames.Cancelled;
+                stepRow.EndedAt = now;
+                stepRow.Error = InterruptedRuns.CancelledStepMessage(run.StillRunning);
+                await StepEvents.AddAsync(_db, problems, token);
+                await InterruptedRuns.CloseItemGroupsAsync(_db, claim.RunId, now, token);
+                ApplyCancelled(await LoadAsync(request, token), step.Name);
+                return true;
             },
             CancellationToken.None);
     }
@@ -532,6 +599,7 @@ public sealed class WorkflowStartRequestProcessor
             StepHandlerNotFoundException => StepHandlerNotFoundException.FailureCode,
             InputReadException => InputReadException.FailureCode,
             StepResultNotSavedException => StepResultNotSavedException.FailureCode,
+            StepTimeLimitException => StepTimeLimitException.FailureCode,
             _ => "unhandled_exception",
         };
 

@@ -131,6 +131,21 @@ public sealed class WorkerHostStepHandlerStartupTests
         build.Should().NotThrow();
     }
 
+    [Fact]
+    public async Task Host_does_not_start_when_a_time_limit_cannot_apply()
+    {
+        using var host = BuildHost(new StartRecorder(), new TestModule("Test.One", ["A"], ["Act"], ["A", "Act"])
+        {
+            StepLimits = new() { ["A"] = TimeSpan.Zero, ["Missing"] = TimeSpan.FromMinutes(1) },
+            OperationLimit = TimeSpan.FromSeconds(-1)
+        });
+
+        var start = () => host.StartAsync();
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Contain("step 'A'").And.Contain("'Missing', which is not one of its steps").And.Contain("operation 'Test.One.Act'");
+    }
+
     private static IHost BuildHost(StartRecorder other, params IModule[] modules)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
@@ -156,13 +171,17 @@ public sealed class WorkerHostStepHandlerStartupTests
     private sealed class TestModule(string id, string[] workflowSteps, string[] operations, string[] handlers, string? workflowModuleId = null, string? operationModuleId = null)
         : ModuleBase, IOperationDefinitionProvider, IModuleStepHandlerRegistrar
     {
+        public Dictionary<string, TimeSpan> StepLimits { get; init; } = [];
+
+        public TimeSpan? OperationLimit { get; init; }
+
         public override ModuleManifest GetManifest() => new(id, id, "1.0.0", "Test module");
 
         public override async IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
-            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps);
+            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps) { StepTimeLimits = StepLimits };
         }
 
         public async IAsyncEnumerable<OperationDefinition> GetOperationsAsync(
@@ -170,7 +189,7 @@ public sealed class WorkerHostStepHandlerStartupTests
         {
             await Task.CompletedTask;
             foreach (var name in operations)
-                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, operationModuleId ?? id, OperationCategory.Command, null, []);
+                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, operationModuleId ?? id, OperationCategory.Command, null, []) { TimeLimit = OperationLimit };
         }
 
         public void RegisterStepHandlers(IStepHandlerRegistry registry)

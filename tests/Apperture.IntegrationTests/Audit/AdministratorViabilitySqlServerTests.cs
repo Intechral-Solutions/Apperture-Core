@@ -367,7 +367,7 @@ public sealed class AdministratorViabilitySqlServerTests
     /// A stand-in for a covered writer: optionally take the gate, read the state, disable one Local credential, read the state
     /// again, and commit unless the guard refuses. It exercises exactly the procedure the covered writers will follow.
     /// </summary>
-    private static async Task<bool> TryDisableAsync(AuditSqlScratch s, string userId, bool useGate, AsyncBarrier? overlap)
+    private static async Task<bool> TryDisableAsync(AuditSqlScratch s, string userId, bool useGate, AsyncBarrier? overlap, AsyncBarrier? bothRead = null)
     {
         await using var db = s.NewDb();
         // As the audited unit runs a writer: the retrying strategy wraps the transaction, so a deadlock victim reruns the delegate.
@@ -384,6 +384,9 @@ public sealed class AdministratorViabilitySqlServerTests
 
             await PlatformAdministratorSetGateSqlServerTests.ExecuteAsync(db, $"UPDATE LocalCredentials SET IsDisabled = 1 WHERE UserId = N'{userId}';");
             var post = await service.ReadAsync();
+            // Without this, one writer can commit before the other has read, which then sees the change after all.
+            if (bothRead is not null)
+                await bothRead.SignalAndWaitAsync();
 
             if (!AdministratorViabilityGuard.Evaluate(pre, post).IsAllowed)
             {
@@ -423,10 +426,11 @@ public sealed class AdministratorViabilitySqlServerTests
         await SeedAsync(s, "a", credential: true);
         await SeedAsync(s, "b", credential: true);
         var overlap = new AsyncBarrier(2);
+        var bothRead = new AsyncBarrier(2);
 
         var results = await Task.WhenAll(
-            Task.Run(() => TryDisableAsync(s, "a", useGate: false, overlap)),
-            Task.Run(() => TryDisableAsync(s, "b", useGate: false, overlap))).WaitAsync(Patience);
+            Task.Run(() => TryDisableAsync(s, "a", useGate: false, overlap, bothRead)),
+            Task.Run(() => TryDisableAsync(s, "b", useGate: false, overlap, bothRead))).WaitAsync(Patience);
 
         results.Should().OnlyContain(committed => committed, "without the gate neither writer can see the other");
         await using var db = s.NewDb();

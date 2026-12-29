@@ -35,7 +35,7 @@ namespace Apperture.IntegrationTests;
 /// versioning off and on, because a reader waits for a writer in only one of the two.
 /// </summary>
 [Collection(SqlServerIntegrationCollection.Name)]
-public sealed class StartRequestClaimSqlServerTests
+public sealed partial class StartRequestClaimSqlServerTests
 {
     private const string Run = "run-1";
     private const string EventType = "test.step.did_something";
@@ -212,7 +212,7 @@ public sealed class StartRequestClaimSqlServerTests
             if (step.Name != bench.StepNames[^1])
                 return;
             await stopping.CancelAsync();
-            stop.ThrowIfCancellationRequested();
+            await Task.Delay(Timeout.Infinite, stop);
         });
         (await stopped.TryClaimAsync()).Should().BeTrue();
 
@@ -226,9 +226,7 @@ public sealed class StartRequestClaimSqlServerTests
             calls.Enqueue("B:" + step.Name);
             return Task.CompletedTask;
         });
-        (await next.TryClaimAsync()).Should().BeFalse("the claim has not run out");
-        await bench.ExpireClaimAsync();
-        (await next.TryClaimAsync()).Should().BeTrue();
+        (await next.TryClaimAsync()).Should().BeTrue("a worker that stops hands its run over");
         await next.ProcessAsync();
 
         calls.Should().Equal([.. bench.StepNames.Select(x => "A:" + x), "B:" + bench.StepNames[^1]]);
@@ -846,7 +844,7 @@ public sealed class StartRequestClaimSqlServerTests
         {
             await SaveItemAsync(step, first);
             await stopping.CancelAsync();
-            stop.ThrowIfCancellationRequested();
+            await Task.Delay(Timeout.Infinite, stop);
         });
         (await a.TryClaimAsync()).Should().BeTrue();
         await Record.ExceptionAsync(() => a.ProcessAsync(stopping.Token));
@@ -878,7 +876,7 @@ public sealed class StartRequestClaimSqlServerTests
             if (step.Name != bench.StepNames[^1])
                 return;
             await stopping.CancelAsync();
-            stop.ThrowIfCancellationRequested();
+            await Task.Delay(Timeout.Infinite, stop);
         });
         (await worker.TryClaimAsync()).Should().BeTrue();
         await Record.ExceptionAsync(() => worker.ProcessAsync(stopping.Token));
@@ -961,6 +959,15 @@ public sealed class StartRequestClaimSqlServerTests
 
         public AuditSqlScratch Scratch { get; }
 
+        /// <summary>A stopping worker tells its step to stop at once, unless a test sets something else.</summary>
+        public StepExecutionOptions Steps { get; set; } = new()
+        {
+            ShutdownWait = TimeSpan.Zero, StopGrace = TimeSpan.FromSeconds(5), CancelCheckInterval = TimeSpan.FromMilliseconds(200)
+        };
+
+        /// <summary>What the module sets in code, for every step.</summary>
+        public TimeSpan? TimeLimit { get; set; }
+
         /// <summary>A workflow of two steps, or the one step an operation has.</summary>
         public string[] StepNames => _workflow ? ["one", "two"] : ["Act"];
 
@@ -1027,20 +1034,21 @@ public sealed class StartRequestClaimSqlServerTests
             services.AddClaimedStepExecution();
             services.AddSingleton(code);
             services.AddScoped<IWorkflowExecutor, StepExecutor>();
-            services.AddSingleton<IWorkflowDefinitionResolver, Definitions>();
-            services.AddSingleton<IOperationRegistryService, Definitions>();
+            services.AddSingleton<IWorkflowDefinitionResolver>(new Definitions(TimeLimit));
+            services.AddSingleton<IOperationRegistryService>(new Definitions(TimeLimit));
             services.AddSingleton(Unused<IModuleRegistryService>.Create());
             services.AddSingleton(Unused<IProcedureRegistryService>.Create());
             return services.BuildServiceProvider(validateScopes: true);
         }
 
-        public StartRequestWorker HostedWorker(IServiceProvider services) =>
+        public StartRequestWorker HostedWorker(IServiceProvider services, IHostApplicationLifetime? lifetime = null) =>
             new(services.GetRequiredService<IServiceScopeFactory>(),
                 services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<StartRequestWorker>>(),
                 Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }),
                 Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }),
+                Options.Create(Steps),
                 Options.Create(new RuntimeHostIdentityOptions()),
-                Unused<IHostApplicationLifetime>.Create());
+                lifetime ?? Unused<IHostApplicationLifetime>.Create());
 
         public WorkerUnderTest Worker(string name, StepCode code, params IInterceptor[] interceptors)
         {
@@ -1050,16 +1058,16 @@ public sealed class StartRequestClaimSqlServerTests
             _owned.Add(services);
             var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
             var executor = new ScopedStepExecutor(services.GetRequiredService<IServiceScopeFactory>());
-            var definitions = new Definitions();
+            var definitions = new Definitions(TimeLimit);
             if (_workflow)
             {
                 var p = new WorkflowStartRequestProcessor(
-                    db, executor, definitions, name, Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null);
+                    db, executor, definitions, name, Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps));
                 return new WorkerUnderTest(p.TryClaimAsync, p.ProcessClaimedAsync);
             }
 
             var o = new OperationStartRequestProcessor(
-                db, executor, definitions, name, Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null);
+                db, executor, definitions, name, Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps));
             return new WorkerUnderTest(o.TryClaimAsync, o.ProcessClaimedAsync);
         }
 
@@ -1075,6 +1083,19 @@ public sealed class StartRequestClaimSqlServerTests
             await connection.OpenAsync();
             await using var command = new SqlCommand("WAITFOR DELAY '00:00:05'", connection) { CommandTimeout = 1 };
             return await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+        }
+
+        /// <summary>The login exists nowhere, so SQL Server refuses it with error 18456.</summary>
+        public async Task<SqlException> RefusedLoginAsync()
+        {
+            var settings = new SqlConnectionStringBuilder(Scratch.ConnectionString)
+            {
+                UserID = "nobody-" + Guid.NewGuid().ToString("N"), Password = Guid.NewGuid().ToString("N"), IntegratedSecurity = false, ConnectRetryCount = 0
+            };
+            await using var connection = new SqlConnection(settings.ConnectionString);
+            var refused = await Assert.ThrowsAsync<SqlException>(() => connection.OpenAsync());
+            refused.Number.Should().Be(18456);
+            return refused;
         }
 
         public Task<int> OpenTransactionsAsync(string name) => Scratch.ScalarAsync<int>($"""
@@ -1165,12 +1186,16 @@ public sealed class StartRequestClaimSqlServerTests
         }
     }
 
-    private sealed class Definitions : IWorkflowDefinitionResolver, IOperationRegistryService
+    private sealed class Definitions(TimeSpan? timeLimit) : IWorkflowDefinitionResolver, IOperationRegistryService
     {
-        private static readonly OperationDefinition Act = new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []);
+        private OperationDefinition Act { get; } =
+            new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit };
 
         public ValueTask<WorkflowDefinition?> GetByIdAsync(WorkflowDefinitionId id, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<WorkflowDefinition?>(new WorkflowDefinition(id, "Flow", "Test", ["one", "two"]));
+            ValueTask.FromResult<WorkflowDefinition?>(new WorkflowDefinition(id, "Flow", "Test", ["one", "two"])
+            {
+                StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>()
+            });
 
         public ValueTask<IReadOnlyList<OperationDefinition>> ListAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<OperationDefinition>>([Act]);
         public ValueTask<OperationDefinition?> GetOperationAsync(OperationId operationId, CancellationToken cancellationToken = default) => ValueTask.FromResult<OperationDefinition?>(Act);

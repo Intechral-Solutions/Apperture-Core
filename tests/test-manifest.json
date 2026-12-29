@@ -94,7 +94,7 @@
     },
     {
       "id": "rt-start-claims", "kind": "mapped",
-      "paths": ["src/Apperture.RuntimePlane/Apperture.RuntimePlane.Engine/Claims/**", "**/StartRequestWorker.cs", "**/WorkflowStartRequestProcessor.cs", "**/OperationStartRequestProcessor.cs", "**/*StartRequestLeaseOptions.cs", "**/IClaimableStartRequest.cs", "**/WorkflowStartRequestEntity.cs", "**/OperationStartRequestEntity.cs"],
+      "paths": ["src/Apperture.RuntimePlane/Apperture.RuntimePlane.Engine/Claims/**", "**/StartRequestWorker.cs", "**/WorkflowStartRequestProcessor.cs", "**/OperationStartRequestProcessor.cs", "**/*StartRequestLeaseOptions.cs", "**/StepExecutionOptions.cs", "**/IClaimableStartRequest.cs", "**/WorkflowStartRequestEntity.cs", "**/OperationStartRequestEntity.cs"],
       "tests": ["StartRequestClaimTests", "StartRequestClaimSqlServerTests", "StartRequestWorkerTests", "OperationStartRequestProcessorTests", "WorkflowCancelTests"],
       "reason": "which worker holds a run, how the claim is renewed, and that each change to a run is saved under its claim"
     },

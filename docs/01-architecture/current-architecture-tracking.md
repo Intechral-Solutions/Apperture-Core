@@ -101,9 +101,12 @@ flowchart TB
 
 - **Claim:** a worker takes a row of `WorkflowStartRequests` or `OperationStartRequests` by raising `ClaimGeneration` and setting `ClaimExpiresAt`, by the database's clock. A running request may be taken over once `ClaimExpiresAt` has passed. `ClaimedAt` is only the time the claim began.
 - **Renewal:** while a step runs, the claim is renewed on a connection of its own. Every save renews it too. A step is told to stop through its cancellation token when the claim is lost, or could soon be.
+- **Stopping a step:** the same token is cancelled when the step reaches its time limit, when a cancel is found (looked for every 5 seconds), and when a stopping worker has waited long enough. A step that returns anyway is completed. One that does not stop within `StopGrace` is left behind: the worker goes on, and nothing the step still does is saved.
+- **Time limit:** the module author's value on the workflow or operation definition, otherwise the worker's default. The worker's maximum caps both. At the limit the run fails with `step_time_limit_reached` and is not repeated.
+- **Stopping a worker:** it takes no new run or step, waits `ShutdownWait` for the running step, then tells it to stop. When the step has ended, the claim is given up and another worker can continue at once. The host waits up to `ShutdownWait` + `StopGrace` + 30 seconds.
 - **Ownership:** every change to a run is one short transaction that first checks the generation. A worker whose claim was taken saves nothing more: no result, event, item or final status. No transaction is open while a step runs.
 - **Recovery:** finished steps are not repeated. The interrupted attempt is kept as `interrupted`, a `workflow.recovered` or `operation.recovered` event is added, and that step runs again as a new attempt.
-- **Settings:** `WorkflowStartRequestLease` and `OperationStartRequestLease`, each with `LeaseDuration` (2 minutes) and `RenewInterval` (30 seconds). The worker does not start when the duration is less than three times the interval, or more than a day.
+- **Settings:** `WorkflowStartRequestLease` and `OperationStartRequestLease`, each with `LeaseDuration` (2 minutes) and `RenewInterval` (30 seconds). The worker does not start when the duration is less than three times the interval, or more than a day. `StepExecution` has `DefaultTimeLimit` (30 minutes), `MaxTimeLimit` (24 hours), `StopGrace` (30 seconds), `ShutdownWait` (60 seconds) and `CancelCheckInterval` (5 seconds).
 
 ### WorkerHost module-driven execution (Prompt B baseline)
 
@@ -116,7 +119,7 @@ flowchart TB
 
 - **API surface:** `POST /api/runs/{runId}/cancel` persists durable cancel intent and returns `202 Accepted` (idempotent) when the run exists and the caller is authorized.
 - **Persistence:** cancel intent is stored in `WorkflowCancelRequests` keyed by `RunId` (one row per run).
-- **Worker behavior:** `WorkflowStartRequestProcessor` checks for cancel intent at safe boundaries (before execution begins, before each step, and just before writing terminal success). When observed for a non-terminal run/instance, it writes `cancelled` terminal status for:
+- **Worker behavior:** `WorkflowStartRequestProcessor` checks for cancel intent before execution begins, before each step, every few seconds during a step, and just before writing terminal success. The operation processor does the same with `OperationCancelRequests`. When observed for a non-terminal run/instance, it writes `cancelled` terminal status for:
   - `WorkflowStartRequestEntity.Status`
   - `OperationRunEntity.Status` (+ `CompletedAt`)
   - `WorkflowInstanceEntity.Status` (+ clears `CurrentStepName`)

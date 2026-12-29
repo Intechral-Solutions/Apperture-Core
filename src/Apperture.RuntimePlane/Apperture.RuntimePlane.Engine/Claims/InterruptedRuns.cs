@@ -10,6 +10,10 @@ internal static class InterruptedRuns
     public const string StepMessage =
         "The worker stopped or lost this run before the step's result was saved. The step may have done some or all of its work.";
 
+    public static string CancelledStepMessage(bool stillRunning) => stillRunning
+        ? "The run was cancelled, but the step did not stop when it was told to. It may still be working."
+        : "The step was stopped because the run was cancelled. What it had already done was not undone.";
+
     /// <summary>
     /// Ends the item groups an interrupted step left open: the next attempt opens its own, so nothing would ever complete them. Their items and
     /// counts stay as they are.

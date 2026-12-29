@@ -37,7 +37,7 @@ internal static class SqlContact
     public static async Task<T> InTransactionAsync<T>(
         AppertureDbContext db, Func<Func<Task>, Task<T>> work, CancellationToken cancellationToken)
     {
-        var transaction = await TalkAsync(() => db.Database.BeginTransactionAsync(cancellationToken)).ConfigureAwait(false);
+        var transaction = await BeginAsync(db, cancellationToken).ConfigureAwait(false);
         db.SavingChanges += RefuseWithoutTransaction;
         try
         {
@@ -91,6 +91,22 @@ internal static class SqlContact
                     await db.Database.UseTransactionAsync(null, CancellationToken.None).ConfigureAwait(false);
                 await db.Database.CloseConnectionAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// Nothing about the change has been sent yet, so no failure here is about it. A database that is starting or recovering refuses the login,
+    /// for example.
+    /// </summary>
+    private static async Task<IDbContextTransaction> BeginAsync(AppertureDbContext db, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new SqlContactLostException(ex);
         }
     }
 
