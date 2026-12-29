@@ -97,12 +97,13 @@ flowchart TB
 | **CLI** | Partially | Bootstrap CLI scaffolding; PowerShell; invokes stubs |
 | **Module SDK** | Implemented | Abstractions, SDK, test harness (stub) |
 
-### WorkflowStartRequests lease and ownership (current baseline)
+### Start request claims (current baseline)
 
-- **Lease model:** `WorkflowStartRequests` uses `ClaimedAt`/`ClaimedBy` as a lease. A request may be reclaimed when `Status == running` and `ClaimedAt` is older than the configured lease timeout.
-- **Renewal / heartbeat:** the active worker renews the lease by refreshing `ClaimedAt` at **step boundaries** (before and after each step) while executing.
-- **Ownership enforcement:** processing is valid only for the current owner (`ClaimedBy`). If ownership is lost (another worker successfully reclaims), the old worker **stops safely** and does not write terminal `completed/failed` status.
-- **Configuration:** lease timeout is configured via a single options seam (`WorkflowStartRequestLeaseOptions.LeaseTimeout`) consumed by both worker discovery and processor claim/reclaim/renewal.
+- **Claim:** a worker takes a row of `WorkflowStartRequests` or `OperationStartRequests` by raising `ClaimGeneration` and setting `ClaimExpiresAt`, by the database's clock. A running request may be taken over once `ClaimExpiresAt` has passed. `ClaimedAt` is only the time the claim began.
+- **Renewal:** while a step runs, the claim is renewed on a connection of its own. Every save renews it too. A step is told to stop through its cancellation token when the claim is lost, or could soon be.
+- **Ownership:** every change to a run is one short transaction that first checks the generation. A worker whose claim was taken saves nothing more: no result, event, item or final status. No transaction is open while a step runs.
+- **Recovery:** finished steps are not repeated. The interrupted attempt is kept as `interrupted`, a `workflow.recovered` or `operation.recovered` event is added, and that step runs again as a new attempt.
+- **Settings:** `WorkflowStartRequestLease` and `OperationStartRequestLease`, each with `LeaseDuration` (2 minutes) and `RenewInterval` (30 seconds). The worker does not start when the duration is less than three times the interval, or more than a day.
 
 ### WorkerHost module-driven execution (Prompt B baseline)
 

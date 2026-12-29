@@ -111,7 +111,7 @@ public sealed class HelloWorldWorkflowTruthfulnessTests
             NoOpModuleTelemetry.Instance,
             NullLoggerFactory.Instance);
         var definitionResolver = new WorkflowDefinitionResolver(new IModule[] { module });
-        var leaseOptions = Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(10) });
+        var leaseOptions = Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = TimeSpan.FromMinutes(10) });
 
         var processor = new WorkflowStartRequestProcessor(
             db,

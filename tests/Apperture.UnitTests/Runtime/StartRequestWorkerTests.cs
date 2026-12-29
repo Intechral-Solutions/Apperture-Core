@@ -77,7 +77,8 @@ public sealed class StartRequestWorkerTests
             CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
             Status = "running",
             ClaimedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
-            ClaimedBy = "active-worker"
+            ClaimedBy = "active-worker",
+            ClaimExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1)
         });
         await db.SaveChangesAsync();
 
@@ -607,7 +608,7 @@ public sealed class StartRequestWorkerTests
     }
 
     private static IOptions<WorkflowStartRequestLeaseOptions> DefaultLeaseOptions() =>
-        Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(10) });
+        Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = TimeSpan.FromMinutes(10) });
 
     private static IWorkflowDefinitionResolver DefaultDefinitionResolver() =>
         new SingleDefinitionResolver(new WorkflowDefinition(
@@ -856,6 +857,7 @@ internal sealed class OwnershipStealingExecutor : IWorkflowExecutor
         {
             var req = await _db.WorkflowStartRequests.SingleAsync(x => x.RunId == "r1", cancellationToken);
             req.ClaimedBy = "worker-b";
+            req.ClaimGeneration++;
             req.ClaimedAt = DateTimeOffset.UtcNow;
             await _db.SaveChangesAsync(cancellationToken);
             _stolen = true;

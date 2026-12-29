@@ -16,6 +16,7 @@ using Apperture.Persistence.SqlServer.Options;
 using Apperture.RuntimeHost.Windows.WorkerHost;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Engine;
+using Apperture.RuntimePlane.Engine.Claims;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Apperture.Shared.Kernel;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,10 +59,14 @@ try
         builder.Configuration["APERTURE_RUNTIME_ID"] ?? builder.Configuration["RuntimeHostIdentity:RuntimeId"] ?? "worker",
         !string.IsNullOrWhiteSpace(builder.Configuration["SqlServer:Server"]));
 
-    builder.Services.Configure<WorkflowStartRequestLeaseOptions>(
-    builder.Configuration.GetSection("WorkflowStartRequestLease"));
-    builder.Services.Configure<OperationStartRequestLeaseOptions>(
-    builder.Configuration.GetSection("OperationStartRequestLease"));
+    builder.Services.AddOptions<WorkflowStartRequestLeaseOptions>()
+        .Bind(builder.Configuration.GetSection("WorkflowStartRequestLease"))
+        .Validate(o => o.FindProblem() is null, "WorkflowStartRequestLease: LeaseDuration must be at least three times RenewInterval, and at most one day.")
+        .ValidateOnStart();
+    builder.Services.AddOptions<OperationStartRequestLeaseOptions>()
+        .Bind(builder.Configuration.GetSection("OperationStartRequestLease"))
+        .Validate(o => o.FindProblem() is null, "OperationStartRequestLease: LeaseDuration must be at least three times RenewInterval, and at most one day.")
+        .ValidateOnStart();
     builder.Services.Configure<IntegrationExecutionOptions>(
     builder.Configuration.GetSection(IntegrationExecutionOptions.SectionName));
     builder.Services.PostConfigure<IntegrationExecutionOptions>(opts =>
@@ -154,6 +159,8 @@ builder.Services.AddWorkerHostIntegrationRepository();
     builder.Services.AddAppertureIntegrationRuntimeAccessors();
 
     builder.Services.AddRuntimePlatformEvents(builder.Configuration);
+    // After the event and operation item stores, which it replaces for a running step.
+    builder.Services.AddClaimedStepExecution();
     builder.Services.AddSingleton<IPlatformSettingDefinitionRegistry, PlatformSettingDefinitionRegistry>();
     builder.Services.AddScoped<IPlatformSettingValueRepository, SqlPlatformSettingValueRepository>();
     builder.Services.AddScoped<IPlatformSettingsResolver, RuntimePlatformSettingsResolver>();

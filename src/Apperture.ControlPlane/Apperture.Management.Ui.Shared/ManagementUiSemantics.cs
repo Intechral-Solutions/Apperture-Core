@@ -117,6 +117,7 @@ public static class ManagementUiSemantics
                 ManagementStatusSemantic.Pending,
             "cancelled" or "canceled" => ManagementStatusSemantic.Warning,
             "parked" => ManagementStatusSemantic.Warning,
+            "interrupted" => ManagementStatusSemantic.Warning,
             _ => ManagementStatusSemantic.Neutral
         };
     }

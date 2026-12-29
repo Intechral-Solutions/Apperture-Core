@@ -286,7 +286,7 @@ public sealed class OperationStartRequestProcessorTests
     }
 
     private static IOptions<OperationStartRequestLeaseOptions> DefaultLeaseOptions() =>
-        Options.Create(new OperationStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(10) });
+        Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = TimeSpan.FromMinutes(10) });
 
     private sealed class NullOperationRegistry : IOperationRegistryService
     {

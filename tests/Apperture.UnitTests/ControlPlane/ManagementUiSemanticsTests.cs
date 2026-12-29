@@ -53,6 +53,7 @@ public sealed class ManagementUiSemanticsTests
     [InlineData("Running", ManagementStatusSemantic.Pending)]
     [InlineData("failed", ManagementStatusSemantic.Error)]
     [InlineData("parked", ManagementStatusSemantic.Warning)]
+    [InlineData("interrupted", ManagementStatusSemantic.Warning)]
     [InlineData("", ManagementStatusSemantic.Unknown)]
     [InlineData("weird_custom", ManagementStatusSemantic.Neutral)]
     public void MapRunLifecycleStatus_maps_known_execution_status_strings(string status, ManagementStatusSemantic expected)
