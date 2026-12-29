@@ -101,6 +101,15 @@ public sealed class StartRequestClaimTests
         RepositorySource.Find("Apperture.RuntimeHost/Apperture.RuntimeHost.Windows/Apperture.RuntimeHost.Windows.WorkerHost/StartRequestWorker.cs")!.Code
             .Should().Contain("new ScopedStepExecutor(_scopeFactory)").And.NotContain("GetRequiredService<IWorkflowExecutor>");
 
+    [Theory]
+    [InlineData(-2, 11, true)] // client time-out
+    [InlineData(0, 20, true)] // broken transport
+    [InlineData(596, 21, true)] // session killed
+    [InlineData(2627, 14, false)] // duplicate key
+    [InlineData(8152, 16, false)] // value too long
+    public void Only_an_answer_from_the_server_counts_as_a_refusal(int number, byte severity, bool lost) =>
+        SqlContact.IsLost(number, severity).Should().Be(lost);
+
     private static async Task ExecuteAsync(IWorkflowExecutor executor, StepEventBuffer events)
     {
         var now = DateTimeOffset.UtcNow;

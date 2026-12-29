@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Reflection;
+using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
 using Apperture.Core.Application.PlatformEvents;
 using Apperture.Core.Application.Services;
@@ -299,7 +300,7 @@ public sealed class StartRequestClaimSqlServerTests
     {
         await using var bench = await Bench.CreateAsync(workflow, rcsi);
         await bench.SeedAsync();
-        var lost = new LostCommitAnswers();
+        var lost = new LostCommitAnswers(new TimeoutException("The answer to the commit was lost."));
         var calls = 0;
         var worker = bench.Worker("A", async (step, _) =>
         {
@@ -490,6 +491,327 @@ public sealed class StartRequestClaimSqlServerTests
         (await bench.ReadAsync(run: "finished")).Statuses.Should().AllBe("completed");
     }
 
+    /// <summary>The rule module authors are given: return when the work is done, throw when it is not. A return is never second-guessed.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_step_that_returns_after_the_stop_signal_is_done(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        using var stopping = new CancellationTokenSource();
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            if (step.Name == bench.StepNames[^1])
+                await stopping.CancelAsync();
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync(stopping.Token);
+
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+    }
+
+    /// <summary>A handler that catches everything turns the cancellation itself into a failure of its own.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_failure_declared_after_the_stop_signal_is_an_interruption(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        using var stopping = new CancellationTokenSource();
+        var worker = bench.Worker("A", async (_, stop) =>
+        {
+            await stopping.CancelAsync();
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stop);
+            }
+            catch (Exception ex)
+            {
+                throw OperatorExecutionResult.FailInline("Query failed: " + ex.Message, new { code = "x" });
+            }
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        (await Record.ExceptionAsync(() => worker.ProcessAsync(stopping.Token))).Should().BeAssignableTo<OperationCanceledException>();
+
+        (await bench.ReadAsync()).Statuses.Should().AllBe("running");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task An_outage_that_endangers_the_claim_interrupts_the_step(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var outage = new Outage();
+        var worker = bench.Worker("A", async (_, stop) =>
+        {
+            outage.Active = true;
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(20), stop);
+            }
+            finally
+            {
+                outage.Active = false;
+            }
+        }, outage);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("running");
+        state.Steps.Should().Equal($"{bench.FirstStep}:running:{bench.FirstAttempt}");
+    }
+
+    /// <summary>A real client time-out, which the retry strategy by itself does not count as temporary.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_commit_answer_lost_to_a_time_out_keeps_the_outcome(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var lost = new LostCommitAnswers(await bench.TimeOutAsync());
+        var calls = 0;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            calls++;
+            await step.EmitAsync(PlatformEventSeverities.Info);
+        }, lost);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        lost.Count.Should().BeGreaterThan(2);
+        calls.Should().Be(bench.StepNames.Length);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Steps.Should().Equal(bench.StepNames.Select(x => $"{x}:completed:{bench.FirstAttempt}"));
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_session_lost_inside_a_save_is_no_refusal(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var fault = new BeforeCommit(() => bench.KillSessionsAsync("A"));
+        var calls = 0;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            calls++;
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            fault.Armed = true;
+        }, fault);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        fault.Fired.Should().Be(bench.StepNames.Length);
+        calls.Should().Be(bench.StepNames.Length);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+        state.Lifecycle.Should().Equal("started", "completed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_commit_that_never_arrived_is_made_again(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var fault = new BeforeCommit(() => throw new TimeoutException("Never sent."));
+        var calls = 0;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            calls++;
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            fault.Armed = true;
+        }, fault);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        fault.Fired.Should().Be(bench.StepNames.Length);
+        calls.Should().Be(bench.StepNames.Length);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+        state.Lifecycle.Should().Equal("started", "completed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_session_lost_while_a_failure_is_saved_does_not_repeat_the_step(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var fault = new BeforeCommit(() => bench.KillSessionsAsync("A"));
+        var worker = bench.Worker("A", (_, _) =>
+        {
+            fault.Armed = true;
+            throw new InvalidOperationException("broken");
+        }, fault);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        fault.Fired.Should().Be(1);
+        (await bench.ReadAsync()).Statuses.Should().AllBe("failed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_failure_is_saved_without_its_events_when_the_database_refuses_them(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            await step.EmitAsync(PlatformEventSeverities.Warning, id: "same");
+            await step.EmitAsync(PlatformEventSeverities.Warning, id: "same");
+            throw new InvalidOperationException("broken");
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("failed");
+        state.Failure.Should().Contain("broken");
+        state.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task An_event_with_a_known_dedupe_key_is_saved_once(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        await using (var db = bench.Scratch.NewDb())
+            await new SqlPlatformEventStore(db).AppendAsync(Step.Event(PlatformEventSeverities.Info, null, null, "known"));
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "known");
+            await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "new");
+            await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "new");
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Events.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_cancel_during_the_last_step_is_preferred_over_completed(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var worker = bench.Worker("A", (step, _) => step.Name == bench.StepNames[^1] ? bench.RequestCancelAsync() : Task.CompletedTask);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync();
+
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("cancelled");
+        state.Lifecycle.Should().Equal("started", "cancelled");
+    }
+
+    /// <summary>
+    /// A retried item whose run was interrupted after saving it. The attempt that finished decides. When it saved no item, the first one counts.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "Succeeded", "Failed", "Failed")]
+    [InlineData(true, "Succeeded", "Failed", "Failed")]
+    [InlineData(false, "Failed", "Succeeded", "Succeeded")]
+    [InlineData(true, "Failed", "Succeeded", "Succeeded")]
+    [InlineData(false, "Succeeded", null, "Succeeded")]
+    [InlineData(true, "Succeeded", null, "Succeeded")]
+    public async Task An_item_retry_takes_the_outcome_of_the_attempt_that_finished(bool rcsi, string first, string? second, string expected)
+    {
+        await using var bench = await Bench.CreateAsync(workflow: false, rcsi);
+        await bench.SeedAsync();
+        string attemptId;
+        await using (var db = bench.Scratch.NewDb())
+        {
+            db.OperationRuns.Add(new OperationRunEntity { Id = "parent", WorkflowInstanceId = "i-parent", DefinitionId = "Test.Act", Status = "completed", CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            var items = new SqlOperationItemStore(db);
+            var group = await items.BeginGroupAsync(new BeginOperationGroupRequest("parent", "Test", null, null, "test"));
+            var item = await items.AppendItemAsync(new AppendOperationItemRequest(group.OperationGroupId, "parent", 1, "Failed", IsRetryable: true));
+            attemptId = (await new SqlOperationItemRetryAttemptStore(db).CreateAsync(new CreateOperationItemRetryAttemptRequest(
+                item.OperationItemId, "parent", group.OperationGroupId, 1, "key", null, null, OperationItemRetryAttemptStatuses.Dispatched, ChildRunId: Run))).OperationItemRetryAttemptId;
+        }
+
+        async Task SaveItemAsync(Step step, string status) =>
+            await step.AddItemAsync(await step.BeginGroupAsync(), 1, status, $$"""{"retryAttemptId":"{{attemptId}}"}""");
+        using var stopping = new CancellationTokenSource();
+        var a = bench.Worker("A", async (step, stop) =>
+        {
+            await SaveItemAsync(step, first);
+            await stopping.CancelAsync();
+            stop.ThrowIfCancellationRequested();
+        });
+        (await a.TryClaimAsync()).Should().BeTrue();
+        await Record.ExceptionAsync(() => a.ProcessAsync(stopping.Token));
+        await bench.ExpireClaimAsync();
+        var b = bench.Worker("B", (step, _) => second is null ? Task.CompletedTask : SaveItemAsync(step, second));
+        (await b.TryClaimAsync()).Should().BeTrue();
+        await b.ProcessAsync();
+
+        await using var read = bench.Scratch.NewDb();
+        var result = await new OperationItemRetryReconciliationService(read, new SqlOperationItemStore(read), new SqlOperationItemRetryAttemptStore(read))
+            .ReconcileByChildRunAsync(Run);
+
+        result!.Status.Should().Be(expected);
+    }
+
+    /// <summary>
+    /// The earlier release always inserts the first attempt of the step a run is at. After a rollback that number must be free, and finished
+    /// steps must still be there.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_rollback_frees_the_attempt_of_an_interrupted_step(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        using var stopping = new CancellationTokenSource();
+        var worker = bench.Worker("A", async (step, stop) =>
+        {
+            if (step.Name != bench.StepNames[^1])
+                return;
+            await stopping.CancelAsync();
+            stop.ThrowIfCancellationRequested();
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await Record.ExceptionAsync(() => worker.ProcessAsync(stopping.Token));
+
+        await bench.Scratch.MigrateToAsync(Iam102b_MfaReplacementCandidates.MigrationId);
+
+        var kind = workflow ? "Workflow" : "Operation";
+        var steps = await bench.Scratch.RowsAsync($"SELECT StepName FROM {kind}StepInstances");
+        steps.Select(x => x["StepName"]).Should().Equal(bench.StepNames[..^1]);
+        (await bench.Scratch.ScalarAsync<string>($"SELECT CurrentStepName FROM {kind}Instances")).Should().Be(bench.StepNames[^1]);
+
+        await bench.Scratch.MigrateToCurrentAsync();
+        var next = bench.Worker("B", (_, _) => Task.CompletedTask);
+        (await next.TryClaimAsync()).Should().BeTrue();
+        await next.ProcessAsync();
+        (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
+    }
+
     private delegate Task StepCode(Step step, CancellationToken stop);
 
     private sealed record State(
@@ -501,19 +823,22 @@ public sealed class StartRequestClaimSqlServerTests
     {
         public string Name => name;
 
-        public async Task EmitAsync(string severity, string? id = null)
+        public async Task EmitAsync(string severity, string? id = null, string? dedupeKey = null) =>
+            await events.AppendAsync(Event(severity, id, run, dedupeKey));
+
+        public static PlatformEventEnvelope Event(string severity, string? id, string? run, string? dedupeKey)
         {
             var now = DateTimeOffset.UtcNow;
-            await events.AppendAsync(new PlatformEventEnvelope(
+            return new PlatformEventEnvelope(
                 id is null ? PlatformEventId.New() : new PlatformEventId(id), EventType, "test", "1.0", "application/json", "{}", now, now, severity,
-                null, null, null, null, null, run, null, null, null, null));
+                null, dedupeKey, null, null, null, run, null, null, null, null);
         }
 
         public async Task<string> BeginGroupAsync() =>
             (await items.BeginGroupAsync(new BeginOperationGroupRequest(run, "Test", null, null, "test"))).OperationGroupId;
 
-        public Task AddItemAsync(string group, int sequence) =>
-            items.AppendItemAsync(new AppendOperationItemRequest(group, run, sequence, OperationItemStatuses.Succeeded));
+        public Task AddItemAsync(string group, int sequence, string status = OperationItemStatuses.Succeeded, string? metadata = null) =>
+            items.AppendItemAsync(new AppendOperationItemRequest(group, run, sequence, status, MetadataJson: metadata));
     }
 
     private sealed class StepExecutor(StepCode code, IPlatformEventStore events, IOperationItemStore items) : IWorkflowExecutor
@@ -659,6 +984,14 @@ public sealed class StartRequestClaimSqlServerTests
         public Task ExpireClaimAsync() => Scratch.ExecuteAsync(
             $"UPDATE {(_workflow ? "WorkflowStartRequests" : "OperationStartRequests")} SET ClaimExpiresAt = DATEADD(second, -1, SYSDATETIMEOFFSET()) WHERE ClaimExpiresAt IS NOT NULL;");
 
+        public async Task<SqlException> TimeOutAsync()
+        {
+            await using var connection = new SqlConnection(Scratch.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand("WAITFOR DELAY '00:00:05'", connection) { CommandTimeout = 1 };
+            return await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+        }
+
         public Task<int> OpenTransactionsAsync(string name) => Scratch.ScalarAsync<int>($"""
             SELECT COUNT(*) FROM sys.dm_tran_session_transactions t JOIN sys.dm_exec_sessions s ON s.session_id = t.session_id
             WHERE s.program_name = N'{Scratch.Catalog}-{name}';
@@ -780,8 +1113,8 @@ public sealed class StartRequestClaimSqlServerTests
             Active ? throw new TimeoutException("The database is away.") : ValueTask.FromResult(result);
     }
 
-    /// <summary>Every first commit of a save succeeds on the server and is then reported as a time-out.</summary>
-    private sealed class LostCommitAnswers : DbTransactionInterceptor
+    /// <summary>Every commit succeeds on the server, and the client then gets this error instead of the answer.</summary>
+    private sealed class LostCommitAnswers(Exception error) : DbTransactionInterceptor
     {
         public int Count;
 
@@ -789,7 +1122,25 @@ public sealed class StartRequestClaimSqlServerTests
             DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref Count);
-            throw new TimeoutException("The answer to the commit was lost.");
+            throw error;
+        }
+    }
+
+    /// <summary>When armed, does something once, just before a commit is sent.</summary>
+    private sealed class BeforeCommit(Func<Task> act) : DbTransactionInterceptor
+    {
+        public volatile bool Armed;
+        public int Fired;
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!Armed)
+                return result;
+            Armed = false;
+            Fired++;
+            await act();
+            return result;
         }
     }
 }

@@ -105,7 +105,7 @@ public sealed class ClaimedOperationItemStore(SqlOperationItemStore inner, Apper
         T? written = null;
         return db.Database.CreateExecutionStrategy().ExecuteAsync(
             claim,
-            async (_, _, token) =>
+            (_, _, token) => SqlContact.TalkAsync(async () =>
             {
                 db.ChangeTracker.Clear();
                 written = null;
@@ -114,15 +114,15 @@ public sealed class ClaimedOperationItemStore(SqlOperationItemStore inner, Apper
                     throw new StartClaimLostException(claim.RunId);
                 var result = await write().ConfigureAwait(false);
                 written = result;
-                await tx.CommitAsync(token).ConfigureAwait(false);
+                await SqlContact.CommitAsync(tx.CommitAsync, token).ConfigureAwait(false);
                 return result;
-            },
+            }),
             // The connection can fail after the commit reached the server. Look before writing the same thing twice.
-            async (_, _, _) =>
+            (_, _, _) => SqlContact.TalkAsync(async () =>
             {
                 var saved = written is not null && written.Equals(await readBack(written).ConfigureAwait(false));
                 return new ExecutionResult<T>(saved, saved ? written! : default!);
-            },
+            }),
             cancellationToken);
     }
 }

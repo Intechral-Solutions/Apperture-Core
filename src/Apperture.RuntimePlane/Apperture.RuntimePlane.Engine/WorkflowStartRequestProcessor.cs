@@ -147,7 +147,7 @@ public sealed class WorkflowStartRequestProcessor
                 saved = await _claims.SaveAsync(
                     claim, (request, token) => CompleteStepAsync(request, step, nextStep, run, token), CancellationToken.None);
             }
-            // Out of retries is the one case where nothing is known to be wrong with the result: the database could not be reached.
+            // Out of retries means that the database could not be reached, so nothing is known to be wrong with the result.
             catch (Exception ex) when (ex is not RetryLimitExceededException)
             {
                 await FailAsync(claim, new StepResultNotSavedException(stepName, ex), step, events: null);
@@ -328,7 +328,7 @@ public sealed class WorkflowStartRequestProcessor
         stepRow.Status = WorkflowLifecycleStatusNames.Completed;
         stepRow.EndedAt = now;
         stepRow.Error = null;
-        _db.PlatformEvents.AddRange(run.Events.All.Select(SqlPlatformEventStore.ToEntity));
+        await StepEvents.AddAsync(_db, run.Events.All, cancellationToken);
 
         if (nextStep is null)
             return await FinishAsync(rows, run.Result, cancellationToken);
@@ -393,7 +393,35 @@ public sealed class WorkflowStartRequestProcessor
         LogExecutionContractSignalForFailure(claim.RunId, ex);
         InterruptedRuns.LogDroppedEvents(_logger, claim.RunId, step?.Name, events);
         var failure = RunFailureCapture.TryCapture(ex);
-        var saved = await _claims.SaveAsync(
+        ClaimedSave<WorkflowRows> saved;
+        try
+        {
+            saved = await SaveFailureAsync(events?.Problems ?? []);
+        }
+        catch (Exception refused) when (refused is not RetryLimitExceededException && events is { Problems.Count: > 0 })
+        {
+            // The failure must be recorded, or the step would run again. Its events are the only part the module chose.
+            _logger?.LogError(refused, "The events of a failed step were refused, so the failure is saved without them. RunId={RunId}", claim.RunId);
+            saved = await SaveFailureAsync([]);
+        }
+
+        if (!saved.Held)
+            return;
+
+        await TryAuditDefinitionUnavailableAsync(ex, claim.RunId, saved.Value.Run.ResourceContextId, CancellationToken.None);
+        await TryEmitExecutionLifecycleAsync(
+            WorkflowLifecycleStatusNames.Failed,
+            saved.Value.Run,
+            saved.Value.Instance.DefinitionId,
+            moduleId: null,
+            saved.Value.Request,
+            saved.Value.Instance,
+            stepCount: null,
+            failedStepName: step?.Name,
+            failureException: ex,
+            CancellationToken.None);
+
+        Task<ClaimedSave<WorkflowRows>> SaveFailureAsync(IReadOnlyList<PlatformEventEnvelope> problems) => _claims.SaveAsync(
             claim,
             async (request, token) =>
             {
@@ -407,8 +435,7 @@ public sealed class WorkflowStartRequestProcessor
                     stepRow.Error = SupportingFailureMessage;
                 }
 
-                if (events is not null)
-                    _db.PlatformEvents.AddRange(events.Problems.Select(SqlPlatformEventStore.ToEntity));
+                await StepEvents.AddAsync(_db, problems, token);
 
                 var (_, instance, run) = rows;
                 instance.Status = WorkflowLifecycleStatusNames.Failed;
@@ -426,21 +453,6 @@ public sealed class WorkflowStartRequestProcessor
                 AddEvent(rows, WorkflowLifecycleEventNames.Failed, WorkflowLifecycleStatusNames.Running, WorkflowLifecycleStatusNames.Failed, step?.Name, now, failure.FailureDiagnosticsJson);
                 return rows;
             },
-            CancellationToken.None);
-        if (!saved.Held)
-            return;
-
-        await TryAuditDefinitionUnavailableAsync(ex, claim.RunId, saved.Value.Run.ResourceContextId, CancellationToken.None);
-        await TryEmitExecutionLifecycleAsync(
-            WorkflowLifecycleStatusNames.Failed,
-            saved.Value.Run,
-            saved.Value.Instance.DefinitionId,
-            moduleId: null,
-            saved.Value.Request,
-            saved.Value.Instance,
-            stepCount: null,
-            failedStepName: step?.Name,
-            failureException: ex,
             CancellationToken.None);
     }
 

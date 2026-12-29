@@ -1,4 +1,6 @@
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Persistence.SqlServer;
+using Microsoft.EntityFrameworkCore;
 
 namespace Apperture.RuntimePlane.Engine.Claims;
 
@@ -39,4 +41,23 @@ public sealed class StepEventBuffer
     /// <summary>What a failed step leaves behind: its warnings and errors. Anything else could announce work that did not succeed.</summary>
     internal IReadOnlyList<PlatformEventEnvelope> Problems =>
         [.. All.Where(x => x.Severity is PlatformEventSeverities.Warning or PlatformEventSeverities.Error or PlatformEventSeverities.Critical)];
+}
+
+internal static class StepEvents
+{
+    /// <summary>
+    /// Adds a step's events to the save in progress. An event whose dedupe key is already known is left out, as when it is saved on its own.
+    /// </summary>
+    public static async Task AddAsync(AppertureDbContext db, IReadOnlyList<PlatformEventEnvelope> events, CancellationToken cancellationToken)
+    {
+        var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in events)
+        {
+            if (e.DedupeKey is { } key
+                && (!added.Add($"{e.Source}\n{e.Type}\n{key}")
+                    || await db.PlatformEvents.AnyAsync(x => x.Source == e.Source && x.Type == e.Type && x.DedupeKey == key, cancellationToken).ConfigureAwait(false)))
+                continue;
+            db.PlatformEvents.Add(SqlPlatformEventStore.ToEntity(e));
+        }
+    }
 }

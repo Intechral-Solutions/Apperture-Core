@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Apperture.Core.Application.Execution;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Options;
@@ -15,7 +14,7 @@ internal readonly record struct ClaimedSave<T>(bool Held, T Value);
 
 internal enum StepEnd
 {
-    /// <summary>The handler returned.</summary>
+    /// <summary>The handler returned, which means that its work is done, also when it was told to stop. A handler that stops early throws.</summary>
     Returned,
 
     /// <summary>The handler threw.</summary>
@@ -112,7 +111,7 @@ internal sealed class StartClaims<TRequest>
         T value = default!;
         return _db.Database.CreateExecutionStrategy().ExecuteAsync(
             claim,
-            async (_, _, token) =>
+            (_, _, token) => SqlContact.TalkAsync(async () =>
             {
                 _db.ChangeTracker.Clear();
                 savedVersion = null;
@@ -135,14 +134,14 @@ internal sealed class StartClaims<TRequest>
                 if (tx is not null)
                 {
                     savedVersion = (byte[]?)_db.Entry(request).Property("RowVersion").CurrentValue;
-                    await tx.CommitAsync(token).ConfigureAwait(false);
+                    await SqlContact.CommitAsync(tx.CommitAsync, token).ConfigureAwait(false);
                 }
 
                 claim.Confirm(sentAt);
                 return new ClaimedSave<T>(true, value);
-            },
+            }),
             // The connection can fail after the commit reached the server. Look before doing it again.
-            async (_, _, token) =>
+            (_, _, token) => SqlContact.TalkAsync(async () =>
             {
                 if (savedVersion is null)
                     return new ExecutionResult<ClaimedSave<T>>(false, default);
@@ -150,7 +149,7 @@ internal sealed class StartClaims<TRequest>
                 var current = await StartClaimSql.ReadRowVersionAsync(_db, claim, token).ConfigureAwait(false);
                 var committed = current is not null && current.AsSpan().SequenceEqual(savedVersion);
                 return new ExecutionResult<ClaimedSave<T>>(committed, committed ? new ClaimedSave<T>(true, value) : default);
-            },
+            }),
             cancellationToken);
     }
 
@@ -184,9 +183,9 @@ internal sealed class StartClaims<TRequest>
         if (error is null)
             return new StepRun(StepEnd.Returned, result, null, events);
 
-        // After the signal, an exception says that the step stopped, not that it failed. A failure the module declared is its own statement.
-        return new StepRun(
-            toldToStop && error is not OperatorExecutionFailureException ? StepEnd.Interrupted : StepEnd.Threw, null, error, events);
+        // After the signal, an exception says that the step stopped, not that it failed. That includes a failure the module declares: a
+        // handler that catches everything turns the cancellation itself into one.
+        return new StepRun(toldToStop ? StepEnd.Interrupted : StepEnd.Threw, null, error, events);
     }
 
     private AppertureDbContext NewDb() =>

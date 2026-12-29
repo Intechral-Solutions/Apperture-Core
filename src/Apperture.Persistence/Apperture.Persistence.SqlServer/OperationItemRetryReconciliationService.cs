@@ -126,6 +126,7 @@ public sealed class OperationItemRetryReconciliationService : IOperationItemRetr
                 linkedItems.Add((group, item));
         }
 
+        linkedItems = await PreferFinishedAttemptsAsync(childRun.WorkflowInstanceId, linkedItems, cancellationToken).ConfigureAwait(false);
         var matched = FindMatchingChildItem(attempt, linkedItems);
         if (matched is null)
         {
@@ -211,6 +212,30 @@ public sealed class OperationItemRetryReconciliationService : IOperationItemRetr
                               ?? $"Child retry operation item ended as '{childItem.Status}'.",
                 CompletedAtUtc: completedAt ?? childItem.CompletedAtUtc),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Leaves out what an interrupted step attempt saved when another attempt saved items too: the attempt that finished decides. When it saved
+    /// none, for example because it found the work done, the interrupted attempt's items are all there is.
+    /// </summary>
+    private async Task<List<(OperationGroup Group, OperationItem Item)>> PreferFinishedAttemptsAsync(
+        string? instanceId,
+        List<(OperationGroup Group, OperationItem Item)> items,
+        CancellationToken cancellationToken)
+    {
+        if (items.Count < 2 || instanceId is null)
+            return items;
+
+        var interrupted = await _db.WorkflowStepInstances.AsNoTracking()
+            .Where(x => x.WorkflowInstanceId == instanceId && x.Status == WorkflowLifecycleStatusNames.Interrupted)
+            .Select(x => new { x.StartedAt, x.EndedAt })
+            .Concat(_db.OperationStepInstances.AsNoTracking()
+                .Where(x => x.OperationInstanceId == instanceId && x.Status == WorkflowLifecycleStatusNames.Interrupted)
+                .Select(x => new { x.StartedAt, x.EndedAt }))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var finished = items.Where(x => !interrupted.Any(i => x.Item.CreatedAtUtc >= i.StartedAt && x.Item.CreatedAtUtc <= i.EndedAt)).ToList();
+        return finished.Count > 0 ? finished : items;
     }
 
     private static (OperationGroup Group, OperationItem Item)? FindMatchingChildItem(

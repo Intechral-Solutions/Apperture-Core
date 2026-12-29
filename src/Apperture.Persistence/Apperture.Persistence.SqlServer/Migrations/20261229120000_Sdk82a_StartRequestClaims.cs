@@ -16,8 +16,9 @@ namespace Apperture.Persistence.SqlServer.Migrations;
 /// <para><b>Data.</b> A request that was running when the workers were stopped has no expiry, so the first worker of this release takes it.
 /// Earlier releases saved no progress until a run ended, so that run starts from its first step.</para>
 /// <para><b>Upgrade.</b> Stop every worker first. An earlier worker does not raise the generation, so the two must not run together.</para>
-/// <para><b>Rollback.</b> Stop every worker, then <c>Down</c> drops the columns. An earlier worker takes a run left running after its own
-/// 10 minutes and starts it from the saved step.</para>
+/// <para><b>Rollback.</b> Stop every worker, then <c>Down</c> drops the columns. It also removes the recorded attempts of the step each
+/// unfinished run is at: an earlier worker always numbers its attempt as the first, which must be free. That worker takes a run left running
+/// after its own 10 minutes and starts it from the saved step.</para>
 /// </remarks>
 [DbContext(typeof(AppertureDbContext))]
 [Migration(MigrationId)]
@@ -40,6 +41,15 @@ public partial class Sdk82a_StartRequestClaims : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        foreach (var kind in new[] { "Workflow", "Operation" })
+        {
+            migrationBuilder.Sql($"""
+                DELETE s FROM {kind}StepInstances s
+                JOIN {kind}Instances i ON i.Id = s.{kind}InstanceId
+                WHERE i.Status IN (N'running', N'parked') AND s.StepName = i.CurrentStepName;
+                """);
+        }
+
         foreach (var table in Tables)
         {
             migrationBuilder.DropColumn(name: "ClaimGeneration", table: table);
