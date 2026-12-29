@@ -108,11 +108,11 @@ public static class SettingSecretOwnershipSqlSupport
     internal static Task<string> SeedOwnedAsync(AuditSqlScratch scratch, string integrationId, string key, string material = OwnMaterial) =>
         ConnectionSqlHarness.SeedSecretAsync(scratch, SettingSecretOwnership.IntegrationProvider, SettingSecretOwnership.ForIntegrationSetting(integrationId, key).Name, material);
 
-    internal static async Task AddIntegrationAsync(AuditSqlScratch scratch, string id) =>
+    internal static async Task AddIntegrationAsync(AuditSqlScratch scratch, string id, string moduleId = "Sample.Mod") =>
         await scratch.ExecuteAsync(
             $"""
             INSERT INTO Integrations (Id, DisplayName, ModuleId, ScopeKey, ResourceContextId, State, CreatedAt, UpdatedAt)
-            VALUES (N'{id}', N'Setting Secret Test Integration', N'Sample.Mod', N'instance', N'shared', 0, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+            VALUES (N'{id}', N'Setting Secret Test Integration', N'{moduleId}', N'instance', N'shared', 0, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
             """);
 
     /// <summary>Writes a setting row as a poisoned, legacy or historical row would exist (no API path writes these).</summary>
@@ -250,7 +250,7 @@ public static class SettingSecretOwnershipSqlSupport
     }
 
     internal static IntegrationSettingsService IntegrationService(
-        AppertureDbContext db, IPrincipalContext principal, Registry registry, IAuditedUnitOfWork? unit = null, bool withLegacyDisposition = true)
+        AppertureDbContext db, IPrincipalContext principal, IIntegrationSettingDefinitionRegistry registry, IAuditedUnitOfWork? unit = null, bool withLegacyDisposition = true)
     {
         var repository = new SqlPlatformSettingValueRepository(db);
         var store = ConnectionSqlHarness.SecretStore(db);
