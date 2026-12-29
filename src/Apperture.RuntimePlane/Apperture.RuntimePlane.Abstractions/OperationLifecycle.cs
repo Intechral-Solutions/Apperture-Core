@@ -10,6 +10,9 @@ public static class OperationLifecycleEventNames
     public const string Completed = "operation.completed";
     public const string Failed = "operation.failed";
 
+    /// <summary>Another claim took over a run that was already running.</summary>
+    public const string Recovered = "operation.recovered";
+
     public const string CancelRequested = "operation.cancel_requested";
     public const string Cancelled = "operation.cancelled";
 }

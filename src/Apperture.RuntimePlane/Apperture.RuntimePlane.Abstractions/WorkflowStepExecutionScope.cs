@@ -5,7 +5,7 @@ namespace Apperture.RuntimePlane.Abstractions;
 /// CTX-2: immutable ResourceContext snapshot read straight off the already-loaded OperationRun row.
 /// Never re-derived from current Integration/Schedule ownership during execution.
 /// </param>
-public sealed record WorkflowStepExecutionScope(
+public record WorkflowStepExecutionScope(
     string? RunId = null,
     string? ProcedureId = null,
     string? ScheduleId = null,

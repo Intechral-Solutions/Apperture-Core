@@ -10,10 +10,12 @@ using Apperture.ModuleSdk.Abstractions;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Options;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.RuntimePlane.Engine.Claims;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Apperture.Shared.Kernel;
 using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -33,8 +35,7 @@ public sealed class OperationStartRequestProcessor
     private readonly IModuleRegistryService? _moduleRegistry;
     private readonly IAuditService? _audit;
     private readonly ILogger? _logger;
-    private readonly string _workerId;
-    private readonly OperationStartRequestLeaseOptions _leaseOptions;
+    private readonly StartClaims<OperationStartRequestEntity> _claims;
 
     private readonly IntegrationExecutionOptions? _integrationExecution;
     private readonly ExecutionLifecyclePlatformEventEmitter? _lifecycleEmitter;
@@ -56,8 +57,7 @@ public sealed class OperationStartRequestProcessor
         _db = db;
         _executor = executor;
         _operationRegistry = operationRegistry;
-        _workerId = workerId;
-        _leaseOptions = leaseOptions.Value;
+        _claims = new StartClaims<OperationStartRequestEntity>(db, StartClaimSql.OperationTable, workerId, leaseOptions.Value, logger);
         _logger = logger;
         _moduleRegistry = moduleRegistry;
         _audit = audit;
@@ -66,365 +66,359 @@ public sealed class OperationStartRequestProcessor
         _procedures = procedures;
     }
 
-    public async Task<bool> TryClaimAsync(string runId, CancellationToken cancellationToken = default)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var staleBefore = now - _leaseOptions.LeaseTimeout;
+    /// <summary>Takes the run if it is free. Every claim, also a second one by the same worker, ends the one before it.</summary>
+    public Task<bool> TryClaimAsync(string runId, CancellationToken cancellationToken = default) =>
+        _claims.TryClaimAsync(runId, cancellationToken);
 
-        if (_db.Database.IsRelational())
-        {
-            var affected = await _db.Database.ExecuteSqlInterpolatedAsync($@"
-UPDATE OperationStartRequests
-SET Status = {WorkflowLifecycleStatusNames.Running}, ClaimedAt = {now}, ClaimedBy = {_workerId}
-WHERE RunId = {runId} AND (
-    (Status = {WorkflowLifecycleStatusNames.Requested} AND ClaimedAt IS NULL) OR
-    (Status = {WorkflowLifecycleStatusNames.Running} AND ClaimedAt IS NOT NULL AND ClaimedAt < {staleBefore})
-)
-", cancellationToken);
-
-            return affected == 1;
-        }
-
-        // Fallback path for in-memory provider (tests).
-        var entity = await _db.OperationStartRequests.FirstOrDefaultAsync(x => x.RunId == runId, cancellationToken);
-        if (entity is null)
-            return false;
-
-        var eligible =
-            (string.Equals(entity.Status, WorkflowLifecycleStatusNames.Requested, StringComparison.Ordinal) && entity.ClaimedAt is null) ||
-            (string.Equals(entity.Status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal) && entity.ClaimedAt is not null && entity.ClaimedAt < staleBefore);
-
-        if (!eligible)
-            return false;
-
-        entity.Status = WorkflowLifecycleStatusNames.Running;
-        entity.ClaimedAt = now;
-        entity.ClaimedBy = _workerId;
-        await _db.SaveChangesAsync(cancellationToken);
-        return true;
-    }
-
-    private async Task<bool> TryRenewLeaseAsync(
-        string runId,
-        OperationStartRequestEntity request,
-        CancellationToken cancellationToken)
-    {
-        var now = DateTimeOffset.UtcNow;
-
-        // Ownership check (cheap `EXISTS`), then update the tracked entity.
-        var stillOwned = await _db.OperationStartRequests.AsNoTracking().AnyAsync(
-            x =>
-                x.RunId == runId &&
-                x.Status == WorkflowLifecycleStatusNames.Running &&
-                x.ClaimedAt != null &&
-                x.ClaimedBy == _workerId,
-            cancellationToken);
-
-        if (!stillOwned)
-            return false;
-
-        request.ClaimedAt = now;
-        return true;
-    }
-
+    /// <summary>
+    /// Runs a claimed operation to its end or until the claim is lost, saving each change on its own. See
+    /// <see cref="WorkflowStartRequestProcessor.ProcessClaimedAsync"/>: an operation is a run of one step under the same rules.
+    /// </summary>
     public async Task ProcessClaimedAsync(string runId, CancellationToken cancellationToken = default)
     {
-        var strategy = _db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        if (_claims.Take(runId) is not { } claim)
+            return;
+
+        var begun = await _claims.SaveAsync(claim, BeginAsync, cancellationToken);
+        if (!begun.Held || begun.Value is not { } rows)
+            return;
+
+        OperationDefinition definition;
+        try
         {
-            await using var tx = _db.Database.IsRelational()
-                ? await _db.Database.BeginTransactionAsync(cancellationToken)
-                : null;
+            definition = await ResolveDefinitionOrThrowAsync(rows.Request.OperationDefinitionId, cancellationToken);
+            if (string.IsNullOrWhiteSpace(definition.ModuleId))
+                throw new InvalidOperationException($"Operation definition '{definition.Id.Value}' must have a module id for step execution.");
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            await FailAsync(claim, ex, step: null, events: null);
+            return;
+        }
 
-            var request = await _db.OperationStartRequests
-                .FirstOrDefaultAsync(x => x.RunId == runId, cancellationToken);
+        var stepName = definition.Name; // MVP contract: operation name == single handler step name.
+        var started = await _claims.SaveAsync(claim, (request, token) => StartStepAsync(request, stepName, token), cancellationToken);
+        if (!started.Held)
+            return;
+        var step = started.Value;
 
-            if (request is null)
-                return;
+        IReadOnlyDictionary<string, object?>? parameters;
+        try
+        {
+            var inputs = await LaunchInputs.ForOperationAsync(_procedures, definition, step.Rows.Request.ProcedureId, cancellationToken);
+            parameters = InputReading.ReadAcceptedRequest(step.Rows.Request.ParametersJson, inputs);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            await FailAsync(claim, ex, step, events: null);
+            return;
+        }
 
-            // Ownership enforcement: processing is valid only for the current lease owner.
-            if (!string.Equals(request.Status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal))
-                return;
-            if (request.ClaimedAt is null)
-                return;
+        var run = await RunStepAsync(claim, definition, step, parameters, cancellationToken);
+        if (run.End == StepEnd.Interrupted)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return;
+        }
 
-            if (!string.Equals(request.ClaimedBy, _workerId, StringComparison.Ordinal))
-            {
-                _logger?.LogWarning(
-                    "Ownership mismatch in ProcessClaimedAsync (continuing). RunId={RunId} DB.ClaimedBy={ClaimedBy} WorkerId={WorkerId}",
-                    runId,
-                    request.ClaimedBy,
-                    _workerId);
-            }
+        if (run.End == StepEnd.Threw)
+        {
+            await FailAsync(claim, run.Error!, step, run.Events);
+            return;
+        }
 
-            var instance = await _db.OperationInstances
-                .FirstOrDefaultAsync(x => x.Id == request.OperationInstanceId, cancellationToken);
-            var run = await _db.OperationRuns
-                .FirstOrDefaultAsync(x => x.Id == request.RunId, cancellationToken);
+        // The step is done, so its outcome is saved even while the worker is stopping.
+        ClaimedSave<OperationRows?> saved;
+        try
+        {
+            saved = await _claims.SaveAsync(claim, (request, token) => CompleteAsync(request, step, run, token), CancellationToken.None);
+        }
+        // Out of retries means that the database could not be reached, so nothing is known to be wrong with the result.
+        catch (Exception ex) when (ex is not RetryLimitExceededException)
+        {
+            await FailAsync(claim, new StepResultNotSavedException(stepName, ex), step, events: null);
+            return;
+        }
 
-            if (instance is null || run is null)
-            {
-                request.Status = WorkflowLifecycleStatusNames.Failed;
-                request.LastError = "Missing OperationInstance or OperationRun record for start request.";
-                if (run is not null)
-                {
-                    run.Status = WorkflowLifecycleStatusNames.Failed;
-                    run.CompletedAt = DateTimeOffset.UtcNow;
-                }
+        if (saved is not { Held: true, Value: { } done })
+            return;
 
-                await _db.SaveChangesAsync(cancellationToken);
-                if (tx is not null)
-                    await tx.CommitAsync(cancellationToken);
-
-                if (run is not null && instance is not null)
-                {
-                    await TryEmitExecutionLifecycleAsync(
-                        WorkflowLifecycleStatusNames.Failed,
-                        run,
-                        request.OperationDefinitionId,
-                        moduleId: null,
-                        request,
-                        instance,
-                        failedStepName: null,
-                        failureException: null,
-                        cancellationToken);
-                }
-
-                return;
-            }
-
-            var transitionAt = DateTimeOffset.UtcNow;
-
-            // Transition instance/run into running.
-            instance.Status = WorkflowLifecycleStatusNames.Running;
-            instance.UpdatedAt = transitionAt;
-            run.Status = WorkflowLifecycleStatusNames.Running;
-
-            _db.OperationLifecycleEvents.Add(new OperationLifecycleEventEntity
-            {
-                RunId = run.Id,
-                OperationInstanceId = instance.Id,
-                OperationDefinitionId = instance.DefinitionId,
-                EventType = OperationLifecycleEventNames.Started,
-                FromStatus = WorkflowLifecycleStatusNames.Requested,
-                ToStatus = WorkflowLifecycleStatusNames.Running,
-                OccurredAt = transitionAt,
-                RelatedRunId = run.RetryOfRunId,
-                StepName = null,
-                DetailsJson = null
-            });
-
-            OperationStepInstanceEntity? activeStep = null;
-            try
-            {
-                // Cooperative cancel: if cancel was requested before execution begins, mark cancelled and stop.
-                if (await IsCancelRequestedAsync(runId, cancellationToken))
-                {
-                    ApplyCancelled(request, instance, run, null);
-                    await _db.SaveChangesAsync(cancellationToken);
-                    if (tx is not null)
-                        await tx.CommitAsync(cancellationToken);
-                    return;
-                }
-
-                var definition = await ResolveDefinitionOrThrowAsync(request.OperationDefinitionId, cancellationToken);
-
-                if (string.IsNullOrWhiteSpace(definition.ModuleId))
-                    throw new InvalidOperationException($"Operation definition '{definition.Id.Value}' must have a module id for step execution.");
-
-                // Heartbeat at step boundary: ensure we still own the lease before mutating authoritative state.
-                if (!await TryRenewLeaseAsync(runId, request, cancellationToken))
-                    return;
-
-                var stepName = definition.Name; // MVP contract: operation name == single handler step name.
-                instance.CurrentStepName = stepName;
-                instance.Version += 1;
-
-                activeStep = new OperationStepInstanceEntity
-                {
-                    OperationInstanceId = instance.Id,
-                    StepName = stepName,
-                    Attempt = 0,
-                    Status = WorkflowLifecycleStatusNames.Running,
-                    StartedAt = transitionAt
-                };
-                _db.OperationStepInstances.Add(activeStep);
-                await _db.SaveChangesAsync(cancellationToken);
-
-                var inputs = await LaunchInputs.ForOperationAsync(_procedures, definition, request.ProcedureId, cancellationToken);
-                var parameters = InputReading.ReadAcceptedRequest(request.ParametersJson, inputs);
-
-                // Reuse the existing workflow step executor pipeline to invoke exactly one module step handler.
-                var fakeWorkflowDefinition = new WorkflowDefinition(
-                    new WorkflowDefinitionId(definition.Id.Value),
-                    definition.Name,
-                    definition.ModuleId,
-                    new[] { stepName },
-                    WorkflowCategory.Command);
-
-                var fakeWorkflowInstance = new WorkflowInstance(
-                    new WorkflowInstanceId(instance.Id),
-                    new WorkflowDefinitionId(definition.Id.Value),
-                    instance.Status,
-                    instance.CreatedAt,
-                    instance.UpdatedAt,
-                    instance.CorrelationKey,
-                    instance.CurrentStepName,
-                    instance.Version);
-
-                var integrationScope =
-                    request.IntegrationId ??
-                    run.IntegrationId ??
-                    _integrationExecution?.DefaultIntegrationId;
-
-                string? scheduleId = null;
-                if (ControlFacade.TryParseScheduleId(instance.CorrelationKey, out var parsedSchedule))
-                    scheduleId = parsedSchedule;
-
-                var executionScope = new WorkflowStepExecutionScope(
-                    RunId: run.Id,
-                    ProcedureId: request.ProcedureId,
-                    ScheduleId: scheduleId,
-                    CorrelationId: request.CorrelationId,
-                    CausationId: PlatformEventScopeCorrelation.CausationFromRunId(run.Id),
-                    ResourceContextId: run.ResourceContextId);
-
-                var result = await _executor.ExecuteStepAsync(
-                    fakeWorkflowDefinition,
-                    stepName,
-                    fakeWorkflowInstance,
-                    parameters,
-                    integrationScope,
-                    executionScope,
-                    cancellationToken);
-
-                // Heartbeat after step completion: detect ownership loss and stop safely without writing terminal lifecycle state.
-                activeStep.Status = WorkflowLifecycleStatusNames.Completed;
-                activeStep.EndedAt = DateTimeOffset.UtcNow;
-                activeStep.Error = null;
-
-                if (!await TryRenewLeaseAsync(runId, request, cancellationToken))
-                    return;
-
-                // Cancel can arrive right as the last step completes; prefer cancelled over completed.
-                if (await IsCancelRequestedAsync(runId, cancellationToken))
-                {
-                    ApplyCancelled(request, instance, run, stepName);
-                    await _db.SaveChangesAsync(cancellationToken);
-                    if (tx is not null)
-                        await tx.CommitAsync(cancellationToken);
-                    return;
-                }
-
-                instance.CurrentStepName = null;
-                instance.Status = WorkflowLifecycleStatusNames.Completed;
-                instance.UpdatedAt = DateTimeOffset.UtcNow;
-                run.Status = WorkflowLifecycleStatusNames.Completed;
-                run.CompletedAt = DateTimeOffset.UtcNow;
-
-                request.Status = WorkflowLifecycleStatusNames.Completed;
-                request.ClaimedAt = null;
-                request.ClaimedBy = null;
-                request.LastError = null;
-
-                var capture = RunOutputCapture.TryCapture(result);
-                LogExecutionContractSignalForSuccess(runId, result);
-                run.CapturedOutputJson = capture.CapturedOutputJson;
-                run.CapturedOutputSummary = capture.CapturedOutputSummary;
-                run.CapturedOutputStatus = capture.CapturedOutputStatus;
-                run.CapturedOutputVersion = capture.CapturedOutputVersion;
-                run.CapturedOutputDisplayPolicy = capture.CapturedOutputDisplayPolicy;
-
-                await RejectQueuedCancelRequestsAsync(runId, cancellationToken);
-
-                _db.OperationLifecycleEvents.Add(new OperationLifecycleEventEntity
-                {
-                    RunId = run.Id,
-                    OperationInstanceId = instance.Id,
-                    OperationDefinitionId = instance.DefinitionId,
-                    EventType = OperationLifecycleEventNames.Completed,
-                    FromStatus = WorkflowLifecycleStatusNames.Running,
-                    ToStatus = WorkflowLifecycleStatusNames.Completed,
-                    OccurredAt = DateTimeOffset.UtcNow,
-                    RelatedRunId = run.RetryOfRunId,
-                    StepName = null,
-                    DetailsJson = null
-                });
-
-                await _db.SaveChangesAsync(cancellationToken);
-                if (tx is not null)
-                    await tx.CommitAsync(cancellationToken);
-
-                await TryEmitExecutionLifecycleAsync(
-                    WorkflowLifecycleStatusNames.Completed,
-                    run,
-                    definition.Id.Value,
-                    definition.ModuleId,
-                    request,
-                    instance,
-                    failedStepName: null,
-                    failureException: null,
-                    cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                await TryAuditDefinitionUnavailableAsync(ex, runId, run.ResourceContextId, cancellationToken).ConfigureAwait(false);
-                _logger?.LogError(ex, "Operation start execution failed. RunId={RunId}", runId);
-                LogExecutionContractSignalForFailure(runId, ex);
-                var failureCapture = RunFailureCapture.TryCapture(ex);
-
-                if (activeStep is not null)
-                {
-                    activeStep.Status = WorkflowLifecycleStatusNames.Failed;
-                    activeStep.EndedAt = DateTimeOffset.UtcNow;
-                    activeStep.Error = SupportingFailureMessage;
-                }
-
-                instance.Status = WorkflowLifecycleStatusNames.Failed;
-                instance.UpdatedAt = DateTimeOffset.UtcNow;
-                run.Status = WorkflowLifecycleStatusNames.Failed;
-                run.CompletedAt = DateTimeOffset.UtcNow;
-                run.FailureSummary = failureCapture.FailureSummary;
-                run.FailureDiagnosticsJson = failureCapture.FailureDiagnosticsJson;
-                run.FailureDiagnosticsStatus = failureCapture.FailureDiagnosticsStatus;
-                run.FailureDiagnosticsVersion = failureCapture.FailureDiagnosticsVersion;
-                run.FailureDiagnosticsDisplayPolicy = failureCapture.FailureDiagnosticsDisplayPolicy;
-                request.Status = WorkflowLifecycleStatusNames.Failed;
-                request.ClaimedAt = null;
-                request.ClaimedBy = null;
-                request.LastError = SupportingFailureMessage;
-
-                _db.OperationLifecycleEvents.Add(new OperationLifecycleEventEntity
-                {
-                    RunId = run.Id,
-                    OperationInstanceId = instance.Id,
-                    OperationDefinitionId = instance.DefinitionId,
-                    EventType = OperationLifecycleEventNames.Failed,
-                    FromStatus = WorkflowLifecycleStatusNames.Running,
-                    ToStatus = WorkflowLifecycleStatusNames.Failed,
-                    OccurredAt = DateTimeOffset.UtcNow,
-                    RelatedRunId = run.RetryOfRunId,
-                    StepName = activeStep?.StepName,
-                    DetailsJson = failureCapture.FailureDiagnosticsJson
-                });
-
-                await _db.SaveChangesAsync(cancellationToken);
-                if (tx is not null)
-                    await tx.CommitAsync(cancellationToken);
-
-                await TryEmitExecutionLifecycleAsync(
-                    WorkflowLifecycleStatusNames.Failed,
-                    run,
-                    instance.DefinitionId,
-                    moduleId: null,
-                    request,
-                    instance,
-                    failedStepName: activeStep?.StepName,
-                    failureException: ex,
-                    cancellationToken);
-            }
-        });
+        LogExecutionContractSignalForSuccess(runId, run.Result);
+        await TryEmitExecutionLifecycleAsync(
+            WorkflowLifecycleStatusNames.Completed,
+            done.Run,
+            definition.Id.Value,
+            definition.ModuleId,
+            done.Request,
+            done.Instance,
+            failedStepName: null,
+            failureException: null,
+            CancellationToken.None);
     }
+
+    private sealed record OperationRows(OperationStartRequestEntity Request, OperationInstanceEntity Instance, OperationRunEntity Run);
+
+    private sealed record StartedStep(OperationRows Rows, string Name, int Attempt);
+
+    private async Task<OperationRows> LoadAsync(OperationStartRequestEntity request, CancellationToken cancellationToken) =>
+        new(request,
+            await _db.OperationInstances.SingleAsync(x => x.Id == request.OperationInstanceId, cancellationToken),
+            await _db.OperationRuns.SingleAsync(x => x.Id == request.RunId, cancellationToken));
+
+    /// <summary>Moves a claimed run into running: a new start, or the recovery of a run whose worker is gone. Null when there is nothing to run.</summary>
+    private async Task<OperationRows?> BeginAsync(OperationStartRequestEntity request, CancellationToken cancellationToken)
+    {
+        var instance = await _db.OperationInstances.FirstOrDefaultAsync(x => x.Id == request.OperationInstanceId, cancellationToken);
+        var run = await _db.OperationRuns.FirstOrDefaultAsync(x => x.Id == request.RunId, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        if (instance is null || run is null)
+        {
+            request.Status = WorkflowLifecycleStatusNames.Failed;
+            request.LastError = "Missing OperationInstance or OperationRun record for start request.";
+            request.ReleaseClaim();
+            if (run is not null)
+            {
+                run.Status = WorkflowLifecycleStatusNames.Failed;
+                run.CompletedAt = now;
+            }
+
+            return null;
+        }
+
+        var rows = new OperationRows(request, instance, run);
+        if (string.Equals(instance.Status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal))
+        {
+            var open = await _db.OperationStepInstances
+                .Where(x => x.OperationInstanceId == instance.Id && x.Status == WorkflowLifecycleStatusNames.Running)
+                .ToListAsync(cancellationToken);
+            foreach (var step in open)
+            {
+                step.Status = WorkflowLifecycleStatusNames.Interrupted;
+                step.EndedAt = now;
+                step.Error = InterruptedRuns.StepMessage;
+            }
+
+            await InterruptedRuns.CloseItemGroupsAsync(_db, run.Id, now, cancellationToken);
+            instance.Version += 1;
+            AddEvent(rows, OperationLifecycleEventNames.Recovered, WorkflowLifecycleStatusNames.Running, WorkflowLifecycleStatusNames.Running, instance.CurrentStepName, now);
+        }
+        else
+        {
+            AddEvent(rows, OperationLifecycleEventNames.Started, WorkflowLifecycleStatusNames.Requested, WorkflowLifecycleStatusNames.Running, null, now);
+        }
+
+        instance.Status = WorkflowLifecycleStatusNames.Running;
+        instance.UpdatedAt = now;
+        run.Status = WorkflowLifecycleStatusNames.Running;
+
+        // Cooperative cancel: if cancel was requested before execution begins, mark cancelled and stop.
+        if (await IsCancelRequestedAsync(request.RunId, cancellationToken))
+        {
+            ApplyCancelled(rows, null);
+            return null;
+        }
+
+        return rows;
+    }
+
+    private async Task<StartedStep> StartStepAsync(OperationStartRequestEntity request, string stepName, CancellationToken cancellationToken)
+    {
+        var rows = await LoadAsync(request, cancellationToken);
+        var earlier = await _db.OperationStepInstances
+            .Where(x => x.OperationInstanceId == rows.Instance.Id && x.StepName == stepName)
+            .MaxAsync(x => (int?)x.Attempt, cancellationToken);
+        var attempt = earlier + 1 ?? 0; // The first attempt of an operation has always been 0.
+        rows.Instance.CurrentStepName = stepName;
+        rows.Instance.Version += 1;
+        _db.OperationStepInstances.Add(new OperationStepInstanceEntity
+        {
+            OperationInstanceId = rows.Instance.Id,
+            StepName = stepName,
+            Attempt = attempt,
+            Status = WorkflowLifecycleStatusNames.Running,
+            StartedAt = DateTimeOffset.UtcNow
+        });
+        return new StartedStep(rows, stepName, attempt);
+    }
+
+    private Task<StepRun> RunStepAsync(
+        StartClaim claim,
+        OperationDefinition definition,
+        StartedStep step,
+        IReadOnlyDictionary<string, object?>? parameters,
+        CancellationToken stopping)
+    {
+        var (request, instance, run) = step.Rows;
+
+        // Reuse the existing workflow step executor pipeline to invoke exactly one module step handler.
+        var asWorkflow = new WorkflowDefinition(
+            new WorkflowDefinitionId(definition.Id.Value),
+            definition.Name,
+            definition.ModuleId,
+            new[] { step.Name },
+            WorkflowCategory.Command);
+        var asInstance = new WorkflowInstance(
+            new WorkflowInstanceId(instance.Id),
+            new WorkflowDefinitionId(definition.Id.Value),
+            instance.Status,
+            instance.CreatedAt,
+            instance.UpdatedAt,
+            instance.CorrelationKey,
+            instance.CurrentStepName,
+            instance.Version);
+        var integrationScope = request.IntegrationId ?? run.IntegrationId ?? _integrationExecution?.DefaultIntegrationId;
+        string? scheduleId = ControlFacade.TryParseScheduleId(instance.CorrelationKey, out var parsed) ? parsed : null;
+        return _claims.RunStepAsync(
+            claim,
+            (events, token) => _executor.ExecuteStepAsync(
+                asWorkflow,
+                step.Name,
+                asInstance,
+                parameters,
+                integrationScope,
+                new ClaimedStepExecutionScope(claim, events)
+                {
+                    RunId = run.Id,
+                    ProcedureId = request.ProcedureId,
+                    ScheduleId = scheduleId,
+                    CorrelationId = request.CorrelationId,
+                    CausationId = PlatformEventScopeCorrelation.CausationFromRunId(run.Id),
+                    ResourceContextId = run.ResourceContextId
+                },
+                token),
+            stopping);
+    }
+
+    /// <summary>Saves the step's outcome and events with the end of the run. Null when a cancel arrived first: cancelled is preferred over completed.</summary>
+    private async Task<OperationRows?> CompleteAsync(
+        OperationStartRequestEntity request, StartedStep step, StepRun stepRun, CancellationToken cancellationToken)
+    {
+        var rows = await LoadAsync(request, cancellationToken);
+        var (_, instance, run) = rows;
+        var now = DateTimeOffset.UtcNow;
+        var stepRow = await FindStepAsync(step, cancellationToken);
+        stepRow.Status = WorkflowLifecycleStatusNames.Completed;
+        stepRow.EndedAt = now;
+        stepRow.Error = null;
+        await StepEvents.AddAsync(_db, stepRun.Events.All, cancellationToken);
+
+        if (await IsCancelRequestedAsync(request.RunId, cancellationToken))
+        {
+            ApplyCancelled(rows, step.Name);
+            return null;
+        }
+
+        instance.CurrentStepName = null;
+        instance.Status = WorkflowLifecycleStatusNames.Completed;
+        instance.UpdatedAt = now;
+        run.Status = WorkflowLifecycleStatusNames.Completed;
+        run.CompletedAt = now;
+        request.Status = WorkflowLifecycleStatusNames.Completed;
+        request.ReleaseClaim();
+        request.LastError = null;
+
+        var capture = RunOutputCapture.TryCapture(stepRun.Result);
+        run.CapturedOutputJson = capture.CapturedOutputJson;
+        run.CapturedOutputSummary = capture.CapturedOutputSummary;
+        run.CapturedOutputStatus = capture.CapturedOutputStatus;
+        run.CapturedOutputVersion = capture.CapturedOutputVersion;
+        run.CapturedOutputDisplayPolicy = capture.CapturedOutputDisplayPolicy;
+
+        await RejectQueuedCancelRequestsAsync(request.RunId, cancellationToken);
+        AddEvent(rows, OperationLifecycleEventNames.Completed, WorkflowLifecycleStatusNames.Running, WorkflowLifecycleStatusNames.Completed, null, now);
+        return rows;
+    }
+
+    private async Task FailAsync(StartClaim claim, Exception ex, StartedStep? step, StepEventBuffer? events)
+    {
+        _logger?.LogError(ex, "Operation start execution failed. RunId={RunId}", claim.RunId);
+        LogExecutionContractSignalForFailure(claim.RunId, ex);
+        InterruptedRuns.LogDroppedEvents(_logger, claim.RunId, step?.Name, events);
+        var failure = RunFailureCapture.TryCapture(ex);
+        ClaimedSave<OperationRows> saved;
+        try
+        {
+            saved = await SaveFailureAsync(events?.Problems ?? []);
+        }
+        catch (Exception refused) when (refused is not RetryLimitExceededException && events is { Problems.Count: > 0 })
+        {
+            // The failure must be recorded, or the step would run again. Its events are the only part the module chose.
+            _logger?.LogError(refused, "The events of a failed step were refused, so the failure is saved without them. RunId={RunId}", claim.RunId);
+            saved = await SaveFailureAsync([]);
+        }
+
+        if (!saved.Held)
+            return;
+
+        await TryAuditDefinitionUnavailableAsync(ex, claim.RunId, saved.Value.Run.ResourceContextId, CancellationToken.None);
+        await TryEmitExecutionLifecycleAsync(
+            WorkflowLifecycleStatusNames.Failed,
+            saved.Value.Run,
+            saved.Value.Instance.DefinitionId,
+            moduleId: null,
+            saved.Value.Request,
+            saved.Value.Instance,
+            failedStepName: step?.Name,
+            failureException: ex,
+            CancellationToken.None);
+
+        Task<ClaimedSave<OperationRows>> SaveFailureAsync(IReadOnlyList<PlatformEventEnvelope> problems) => _claims.SaveAsync(
+            claim,
+            async (request, token) =>
+            {
+                var rows = await LoadAsync(request, token);
+                var now = DateTimeOffset.UtcNow;
+                if (step is not null)
+                {
+                    var stepRow = await FindStepAsync(step, token);
+                    stepRow.Status = WorkflowLifecycleStatusNames.Failed;
+                    stepRow.EndedAt = now;
+                    stepRow.Error = SupportingFailureMessage;
+                }
+
+                await StepEvents.AddAsync(_db, problems, token);
+
+                var (_, instance, run) = rows;
+                instance.Status = WorkflowLifecycleStatusNames.Failed;
+                instance.UpdatedAt = now;
+                run.Status = WorkflowLifecycleStatusNames.Failed;
+                run.CompletedAt = now;
+                run.FailureSummary = failure.FailureSummary;
+                run.FailureDiagnosticsJson = failure.FailureDiagnosticsJson;
+                run.FailureDiagnosticsStatus = failure.FailureDiagnosticsStatus;
+                run.FailureDiagnosticsVersion = failure.FailureDiagnosticsVersion;
+                run.FailureDiagnosticsDisplayPolicy = failure.FailureDiagnosticsDisplayPolicy;
+                request.Status = WorkflowLifecycleStatusNames.Failed;
+                request.ReleaseClaim();
+                request.LastError = SupportingFailureMessage;
+                AddEvent(rows, OperationLifecycleEventNames.Failed, WorkflowLifecycleStatusNames.Running, WorkflowLifecycleStatusNames.Failed, step?.Name, now, failure.FailureDiagnosticsJson);
+                return rows;
+            },
+            CancellationToken.None);
+    }
+
+    private Task<OperationStepInstanceEntity> FindStepAsync(StartedStep step, CancellationToken cancellationToken)
+    {
+        var instanceId = step.Rows.Instance.Id;
+        return _db.OperationStepInstances.SingleAsync(
+            x => x.OperationInstanceId == instanceId && x.StepName == step.Name && x.Attempt == step.Attempt, cancellationToken);
+    }
+
+    private void AddEvent(
+        OperationRows rows, string eventType, string fromStatus, string toStatus, string? stepName, DateTimeOffset occurredAt, string? detailsJson = null) =>
+        _db.OperationLifecycleEvents.Add(new OperationLifecycleEventEntity
+        {
+            RunId = rows.Run.Id,
+            OperationInstanceId = rows.Instance.Id,
+            OperationDefinitionId = rows.Instance.DefinitionId,
+            EventType = eventType,
+            FromStatus = fromStatus,
+            ToStatus = toStatus,
+            OccurredAt = occurredAt,
+            RelatedRunId = rows.Run.RetryOfRunId,
+            StepName = stepName,
+            DetailsJson = detailsJson
+        });
 
     private async ValueTask TryEmitExecutionLifecycleAsync(
         string terminalStatus,
@@ -477,6 +471,7 @@ WHERE RunId = {runId} AND (
             DefinitionNotExecutableException => "definition_not_executable",
             StepHandlerNotFoundException => StepHandlerNotFoundException.FailureCode,
             InputReadException => InputReadException.FailureCode,
+            StepResultNotSavedException => StepResultNotSavedException.FailureCode,
             _ => "unhandled_exception",
         };
 
@@ -532,38 +527,20 @@ WHERE RunId = {runId} AND (
             _db.OperationCancelRequests.RemoveRange(queued);
     }
 
-    private void ApplyCancelled(
-        OperationStartRequestEntity request,
-        OperationInstanceEntity instance,
-        OperationRunEntity run,
-        string? stepName)
+    private void ApplyCancelled(OperationRows rows, string? stepName)
     {
+        var (request, instance, run) = rows;
+        var now = DateTimeOffset.UtcNow;
         request.Status = WorkflowLifecycleStatusNames.Cancelled;
-        request.ClaimedAt = null;
-        request.ClaimedBy = null;
+        request.ReleaseClaim();
         request.LastError = null;
-
         instance.Status = WorkflowLifecycleStatusNames.Cancelled;
         instance.CurrentStepName = null;
-        instance.UpdatedAt = DateTimeOffset.UtcNow;
+        instance.UpdatedAt = now;
         instance.Version += 1;
-
         run.Status = WorkflowLifecycleStatusNames.Cancelled;
-        run.CompletedAt = DateTimeOffset.UtcNow;
-
-        _db.OperationLifecycleEvents.Add(new OperationLifecycleEventEntity
-        {
-            RunId = run.Id,
-            OperationInstanceId = instance.Id,
-            OperationDefinitionId = instance.DefinitionId,
-            EventType = OperationLifecycleEventNames.Cancelled,
-            FromStatus = WorkflowLifecycleStatusNames.Running,
-            ToStatus = WorkflowLifecycleStatusNames.Cancelled,
-            OccurredAt = DateTimeOffset.UtcNow,
-            RelatedRunId = run.RetryOfRunId,
-            StepName = stepName,
-            DetailsJson = null
-        });
+        run.CompletedAt = now;
+        AddEvent(rows, OperationLifecycleEventNames.Cancelled, WorkflowLifecycleStatusNames.Running, WorkflowLifecycleStatusNames.Cancelled, stepName, now);
     }
 
     private async ValueTask TryAuditDefinitionUnavailableAsync(
@@ -623,12 +600,4 @@ WHERE RunId = {runId} AND (
             ExecutionDefinitionKind.Operation,
             $"Unknown operation definition id '{operationDefinitionId}'.");
     }
-
-    private static string Truncate(string? s, int maxLen)
-    {
-        if (string.IsNullOrEmpty(s))
-            return "";
-        return s.Length <= maxLen ? s : s[..maxLen];
-    }
 }
-

@@ -5,7 +5,7 @@ namespace Apperture.Persistence.SqlServer;
 /// <summary>
 /// Persisted operation start request payload (control-plane to instance-plane handoff).
 /// </summary>
-public sealed class OperationStartRequestEntity
+public sealed class OperationStartRequestEntity : IClaimableStartRequest
 {
     public string RunId { get; set; } = "";
     public string OperationInstanceId { get; set; } = "";
@@ -40,6 +40,13 @@ public sealed class OperationStartRequestEntity
     public string Status { get; set; } = WorkflowLifecycleStatusNames.Requested;
     public DateTimeOffset? ClaimedAt { get; set; }
     public string? ClaimedBy { get; set; }
+
+    /// <inheritdoc />
+    public long ClaimGeneration { get; set; }
+
+    /// <inheritdoc />
+    public DateTimeOffset? ClaimExpiresAt { get; set; }
+
     public string? LastError { get; set; }
 }
 

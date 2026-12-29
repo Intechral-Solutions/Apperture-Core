@@ -12,6 +12,12 @@ public static class WorkflowLifecycleStatusNames
     public const string Completed = "completed";
     public const string Failed = "failed";
     public const string Cancelled = "cancelled";
+
+    /// <summary>
+    /// A step attempt that began and whose worker stopped or lost the run before it saved an outcome. The work may or may not have been
+    /// done. Used for step attempts only, never for a run.
+    /// </summary>
+    public const string Interrupted = "interrupted";
 }
 
 /// <summary>
@@ -29,6 +35,9 @@ public static class WorkflowLifecycleEventNames
     public const string Parked = "workflow.parked";
     public const string ResumeRequested = "workflow.resume_requested";
     public const string Resumed = "workflow.resumed";
+
+    /// <summary>Another claim took over a run that was already running.</summary>
+    public const string Recovered = "workflow.recovered";
     public const string RetryRequested = "workflow.retry_requested";
     public const string StepStarted = "workflow.step_started";
     public const string StepCompleted = "workflow.step_completed";

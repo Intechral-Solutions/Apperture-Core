@@ -93,6 +93,12 @@
       "reason": "how a step finds its handler, what a run records when it has none, and the worker's refusal to start without it"
     },
     {
+      "id": "rt-start-claims", "kind": "mapped",
+      "paths": ["src/Apperture.RuntimePlane/Apperture.RuntimePlane.Engine/Claims/**", "**/StartRequestWorker.cs", "**/WorkflowStartRequestProcessor.cs", "**/OperationStartRequestProcessor.cs", "**/*StartRequestLeaseOptions.cs", "**/IClaimableStartRequest.cs", "**/WorkflowStartRequestEntity.cs", "**/OperationStartRequestEntity.cs"],
+      "tests": ["StartRequestClaimTests", "StartRequestClaimSqlServerTests", "StartRequestWorkerTests", "OperationStartRequestProcessorTests", "WorkflowCancelTests"],
+      "reason": "which worker holds a run, how the claim is renewed, and that each change to a run is saved under its claim"
+    },
+    {
       "id": "rt-launch-inputs", "kind": "mapped",
       "paths": ["src/Apperture.Shared/Apperture.Shared.Kernel/Inputs/**", "**/LaunchInput*.cs", "**/LaunchFieldTokens.cs", "**/ModuleInputValidator.cs", "**/IntegrationProcedureLaunchBody.cs", "**/DeclaredInputs.cs", "src/Apperture.Modules/**/*Inputs.cs"],
       "tests": ["InputValueTests", "InputClassTests", "InputSpecificationFaultTests", "InputSpecificationJsonTests", "InputCheckTests", "ModuleInputStartupTests", "LaunchRefusalTests", "DeclaredInputContractTests", "TypedLaunchInputProcessorTests", "TypedLaunchInputSqlServerTests", "IntegrationProcedureServiceTests", "IntegrationProcedureTestHostTests", "WorkflowRetryServiceTests", "OperationItemRetryServiceTests", "ProcedureParameterFormTests"],

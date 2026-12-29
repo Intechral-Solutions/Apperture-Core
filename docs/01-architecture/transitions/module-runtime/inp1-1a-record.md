@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `accepted with obligations, not merged`: the independent review accepted `ffbe81ac`. One complete green run of the final commit is still to do |
+| Status | `merged`: checks on the merge commit are recorded in section 8 |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the approved [operator input conventions](../../../05-modules/operator-input-conventions.md), added here because the gate asks for them with this package |
 | How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
@@ -95,7 +95,7 @@ worker ignores the description (workflow, operation) · launch accepts unknown n
 | F-07 Low | Nothing noticed a refusal message that repeats the value | Test for every type |
 | F-08 Informational | A procedure launch whose values are not an object gets its 400 before the permission check; the audit row of a direct start counts defaults too | No action |
 
-**Open obligations.** One complete green run of the final commit, and one green browser run of the fixed code, because both launch screens changed after the run the reviewer saw. The browser suite has since passed on `a4f7c56f`, in a local run. The hosted `build-and-test` and `browser-security` checks give both for the final commit.
+**Obligations, met by the hosted run in section 8.** One complete green run of the final commit, and one green browser run of the fixed code, because both launch screens changed after the run the reviewer saw. The browser suite has since passed on `a4f7c56f`, in a local run. The hosted `build-and-test` and `browser-security` checks give both for the final commit.
 
 The reviewer accepted the first two risks below as recorded limits.
 
@@ -111,4 +111,9 @@ Reports, repros and logs are archived with the steward's private project records
 
 ## 8. Pull request and closure
 
-None yet.
+| | |
+|---|---|
+| PR | #54, head `7d6a8a656a2c6b340a9640cd47e58729e29bd422`, base `afcf4b74` |
+| Required checks at the PR head (run 52440352145) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `cd1218c9e9ab09f34c2a828a92bd0032c2e5c10c` (2026-12-29) |
+| Post-merge CI on the merge commit (run 52447585693) | `build-and-test`: success. `browser-security`: success |

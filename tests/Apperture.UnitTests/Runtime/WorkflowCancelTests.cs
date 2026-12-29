@@ -129,7 +129,7 @@ public sealed class WorkflowCancelTests
     }
 
     private static IOptions<WorkflowStartRequestLeaseOptions> DefaultLeaseOptions() =>
-        Options.Create(new WorkflowStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(10) });
+        Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = TimeSpan.FromMinutes(10) });
 
     private static IWorkflowDefinitionResolver DefaultDefinitionResolver() =>
         new SingleDefinitionResolver(new WorkflowDefinition(

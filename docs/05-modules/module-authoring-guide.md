@@ -411,6 +411,17 @@ public interface IStepHandler
 
 Pass `CancellationToken` through to I/O; there is no separate module cancellation API.
 
+### Interrupted steps
+
+A step can run again after an interruption, for example when its worker stops, crashes or loses the database for longer than its claim lasts. Finished steps are not repeated, but the interrupted one starts from its beginning, possibly on another worker.
+
+- **Make a step safe to repeat.** Check what is already done, or give the other system a key it can recognise, such as the run id with the step name. Apperture does not promise that an effect in another system happens only once.
+- **When the token is cancelled, stop and throw.** It means that the worker is stopping, or that another worker has taken the run or soon could. Call `cancellationToken.ThrowIfCancellationRequested()`, or let the exception of a cancelled call through. The step is then recorded as interrupted and runs again. That is also so when the handler turns the cancellation into a declared failure.
+- **Return only when the work is done.** A normal return is always recorded as completed, also after the token was cancelled. A loop such as `while (!cancellationToken.IsCancellationRequested)` that then returns would record unfinished work as completed.
+- **Once another worker has taken the run,** nothing the step still does is recorded, and saving an operation item throws.
+- **Keep nothing in memory between steps.** The next step may run on another worker. Each step also gets its own services and database context.
+- **When a step fails**, its warning and error events are saved. Its other events are not, because they could announce work that did not succeed.
+
 ### Operator-visible outcomes (`OperatorExecutionResult`)
 
 Use one explicit model for run detail semantics (ADR-0022/0023). Preferred patterns:
@@ -538,7 +549,7 @@ Step handlers use **`context.Signals` only**. Do not resolve `IModulePlatformEve
 
 | Member | Purpose | v1 behavior |
 |--------|---------|-------------|
-| **`Events`** | Durable facts in `PlatformEvents` | Fail-fast when platform events enabled and validation/append fails |
+| **`Events`** | Durable facts in `PlatformEvents` | Fail-fast when platform events are enabled and validation fails. Saved together with the step's result, so a query during the step does not find them |
 | **`Logs`** | Correlated operator diagnostics | Best-effort via structured `ILogger`; **not** notification triggers |
 | **`Telemetry`** | Optional metrics | No-op in default hosts unless host wires an adapter |
 | **`Correlation`** | Emit context (`IntegrationId`, `RunId`, …) | Same fields as context; pass as first argument to `EmitAsync` |
