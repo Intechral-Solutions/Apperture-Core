@@ -157,6 +157,21 @@ public sealed class StartRequestClaimSqlServerTests
 
     [Theory]
     [MemberData(nameof(Cases))]
+    public async Task A_polling_worker_picks_up_a_run_whose_claim_ran_out(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        (await bench.Worker("gone", (_, _) => Task.CompletedTask).TryClaimAsync()).Should().BeTrue();
+        await using var services = bench.Services((_, _) => Task.CompletedTask);
+        using var worker = bench.HostedWorker(services);
+
+        await worker.StartAsync(default);
+        await bench.WaitForAsync(x => x.Statuses.All(s => s == "completed"), TimeSpan.FromSeconds(30));
+        await worker.StopAsync(default);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
     public async Task A_running_step_blocks_no_reader_and_holds_no_transaction(bool workflow, bool rcsi)
     {
         await using var bench = await Bench.CreateAsync(workflow, rcsi);
