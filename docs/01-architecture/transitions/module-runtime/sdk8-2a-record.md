@@ -115,6 +115,9 @@ M01 to M18 ran at `f2799d46`, F01 to F13 at `02824fe3`. All ran with row version
 | Round | Reviewer | Commit | Verdict |
 |---|---|---|---|
 | 1 | Separate agent, own clones and builds | `abee1218` | Reject: F-01 and F-02 block |
+| 2 | The same reviewer | `82ca2516` | Accept, with one obligation: state two more limits in section 7. F-01 to F-08 are closed |
+
+This record is the only file changed after `82ca2516`.
 
 In round 1 the reviewer ran 62 claim tests, 691 other integration tests, 496 audit tests, 6,711 unit, 39 architecture, 1,497 shared UI and 543 UI component tests. All passed. The SQL execution honesty script passed with 4,446 executed and 0 violations.
 
@@ -131,10 +134,24 @@ In round 1 the reviewer ran 62 claim tests, 691 other integration tests, 496 aud
 
 **Found by the implementer after round 1.** When a connection broke between two statements of a save, the next statement got a new connection without the transaction. The run could then fail although nothing was refused, and an item could be saved after another worker had taken the run. Both are fixed, and nothing is saved once its transaction is gone (F12 and F13).
 
+In round 2 the reviewer ran 124 claim tests, 691 other integration tests, 65 audit tests, 6,716 unit, 39 architecture, 1,497 shared UI and 543 UI component tests. All passed. The honesty script passed with 4,508 executed and 0 violations. The reviewer repeated F01 to F13 and all were caught.
+
+Round 2 found three more points, all Low. None is fixed in this change:
+
+| ID | Finding | Handling |
+|---|---|---|
+| F-09 Low | If the database refuses the login when a step finishes, the save is not tried again, and the step runs again after its claim ends | Open, for SDK-8.2b |
+| F-10 Low | A save that always times out repeats the step without end | Stated in section 7. A cap or a hold belongs to SDK-8.2c |
+| F-11 Low | An event's dedupe key can still fail a finished run, if another writer saves the same key at the same moment or two keys differ only by a trailing space | Open, for SDK-8.2b. No step in this repository sets a dedupe key |
+
+Three of the reviewer's five extra mutations escaped the tests: the fallback when ending a transaction fails, the rollback of a parked run (the reviewer's own probe shows that it works), and a connection lost while checking what was saved. Tests for them are open, for SDK-8.2b.
+
 ## 7. Remaining risks
 
 - **A handler that stops halfway and returns without an error** is recorded as completed. The owner accepted this on 2026-12-29. No module in this repository does it.
 - **A step can run twice.** An interrupted step is repeated, so an effect in another system can happen again. This was already so, for the whole run. Holding such a step for an operator is SDK-8.2c.
+- **A step can repeat without end.** If the database answers but every save of the step's result times out, for example because a table stays locked, the run stays `running` and each new claim runs the step again. Nothing limits this until SDK-8.2c.
+- **An item retry compares the clocks of two workers.** If the interrupted worker's clock is about 1.5 to 2 minutes ahead or more, its item can be taken for the one that finished. Keep worker clocks synchronized.
 - **A step that ignores its cancellation token** keeps running after its claim is lost, possibly beside its replacement. Nothing it does is recorded, but its outside effects are real.
 - **File import and API polling keep data in worker memory between steps.** After a worker is lost, their next step fails with a clear message instead of continuing.
 - **A module that opens its own service scope** and writes platform events or items there bypasses the claim check. No module in this repository does.
@@ -143,4 +160,4 @@ In round 1 the reviewer ran 62 claim tests, 691 other integration tests, 496 aud
 
 ## 8. Pull request and closure
 
-None yet.
+The pull request, its checks and the merge are recorded here after the merge.
