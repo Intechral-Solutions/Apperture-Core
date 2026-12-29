@@ -50,7 +50,7 @@ None. Values stay in the same rows, under the same keys and in a form that both 
 
 **Mutations.** Each of these mistakes was made on `88990baf` and made at least one test fail:
 
-- each of the 14 new rules for descriptions switched off, including a name used by two modules;
+- each of the 15 new rules for descriptions switched off, including a name used by two modules;
 - limits and choices ignored; a password allowed in a web address; an unknown time zone accepted;
 - the startup check removed from the worker, the management host and the module test harness;
 - another module's settings listed, read or accepted;

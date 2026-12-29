@@ -19,12 +19,15 @@ public sealed class CompositeIntegrationSettingDefinitionRegistry : IIntegration
                 list.AddRange(ModuleSettingDefinitions.For(moduleId, configuration.Settings));
         }
 
+        // SQL Server compares keys without looking at capital letters.
+        var taken = new Dictionary<string, PlatformSettingDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var definition in list)
         {
-            if (!_byKey.TryAdd(definition.Key, definition))
+            _byKey[definition.Key] = definition;
+            if (!taken.TryAdd(definition.Key, definition))
             {
                 throw new InvalidOperationException(
-                    $"The setting '{definition.Key}' of module '{definition.ModuleId}' has the same name as a setting of {Owner(_byKey[definition.Key])}.");
+                    $"The setting '{definition.Key}' of module '{definition.ModuleId}' has the same name as a setting of {Owner(taken[definition.Key])}.");
             }
         }
 

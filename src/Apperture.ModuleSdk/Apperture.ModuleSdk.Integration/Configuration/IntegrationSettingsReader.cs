@@ -27,6 +27,13 @@ public static class IntegrationSettingsReader
                     $"The class '{typeof(T).Name}' reads the setting '{asked.Name}', which the module does not declare. Add it to the module's settings class.");
             }
 
+            // Left alone, the class would supply a value of its own, such as 0, that no operator can see.
+            if (!field.Required && field.Default is null && (asked.Required || asked.Default is not null))
+            {
+                throw new InvalidOperationException(
+                    $"The class '{typeof(T).Name}' cannot tell when the setting '{field.Name}' is not set, because the module declares it as optional and without a default. Make its property nullable, or give the setting a default in the module's settings class.");
+            }
+
             saved.TryGetValue(field.Name, out var raw);
             if (raw is UnusableSetting unusable)
             {

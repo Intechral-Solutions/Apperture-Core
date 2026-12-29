@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Apperture.Management.Client;
+using Apperture.Persistence.SqlServer;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Sample.HelloWorld.Contracts;
 using Unisa.CampusNexus.PaymentPlans;
 using Xunit;
@@ -179,6 +182,39 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
         var set = await authoring.PutAsJsonAsync($"/api/integrations/{integrationId}/settings/{foreignKey}", new { value = "10" });
         set.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await set.Content.ReadAsStringAsync()).Should().Contain("Unknown integration setting key");
+        // The module filter answers before the check that a setting has a list of options.
+        (await reader.GetAsync($"/api/integrations/{integrationId}/settings/{foreignKey}/options")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await reader.GetAsync($"/api/integrations/{integrationId}/settings/{HelloWorldDemoSettingKeys.GreetingPrefix}/options"))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
         rows.Where(r => r.IsSensitive).Should().OnlyContain(r => string.IsNullOrEmpty(r.CurrentValue));
+    }
+
+    [Theory]
+    [InlineData("Sample.ApiPolling", "modules.sample.apipolling.pageSize", "0", "must be 1 or more")]
+    [InlineData("Sample.ApiPolling", "modules.sample.apipolling.pageSize", "ten", "must be a whole number")]
+    [InlineData(ManagementGovernanceTestConstants.HelloWorldModuleId, HelloWorldDemoSettingKeys.EmitNotificationOnComplete, "perhaps", "must be true or false")]
+    public async Task A_setting_value_that_breaks_a_rule_returns_400_and_saves_and_audits_nothing(string moduleId, string key, string value, string reason)
+    {
+        AssertSqlAvailable();
+        using var client = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalIntegrationAuthoringOperator);
+        var create = await client.PostAsJsonAsync("/api/integrations", new { displayName = $"Settings {Guid.NewGuid():N}"[..28], moduleId });
+        create.StatusCode.Should().Be(HttpStatusCode.Created);
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var integrationId = created.RootElement.GetProperty("id").GetString()!;
+        var before = await CountRowsAsync(integrationId);
+
+        var set = await client.PutAsJsonAsync($"/api/integrations/{integrationId}/settings/{key}", new { value });
+
+        set.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await set.Content.ReadAsStringAsync()).Should().Contain(reason);
+        (await CountRowsAsync(integrationId)).Should().Be(before);
+    }
+
+    private async Task<(int Settings, int SettingAudits)> CountRowsAsync(string integrationId)
+    {
+        await using var scope = _fixture.Factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
+        return (await db.PlatformSettingValues.CountAsync(v => v.ScopeId == integrationId),
+            await db.AuditLogs.CountAsync(a => a.Action.StartsWith("integration.settings.")));
     }
 }

@@ -50,8 +50,10 @@ public sealed class IntegrationSettingsAccessor : IIntegrationSettingsAccessor
         var saved = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var row in rows.Where(r => r.HasPlatformOverride))
         {
-            if (!row.IsSensitive)
-                saved[row.Key] = row.Problem is null ? row.CurrentValue : new UnusableSetting(row.Problem);
+            if (row.Problem is not null)
+                saved[row.Key] = new UnusableSetting(row.Problem);
+            else if (!row.IsSensitive)
+                saved[row.Key] = row.CurrentValue;
             else if (row.IsSecretConfigured && row.CurrentValue is string secretRef)
                 saved[row.Key] = new SecretInput(ct => ReadSecretAsync(integrationId, row.Key, secretRef, ct));
         }

@@ -536,7 +536,7 @@ public IntegrationConfiguration GetIntegrationConfiguration() => IntegrationConf
         .Connection<ImportConnections>(c => c.Db));
 ```
 
-- **Settings** use the attributes and types of [launch inputs](#launch-inputs-operations-and-procedures). The setting name is the key its value is stored under, so give it a name that starts with your module's, and do not change it later. Two modules cannot use the same name.
+- **Settings** use the attributes and types of [launch inputs](#launch-inputs-operations-and-procedures). The setting name is the key its value is stored under, so give it a name that starts with your module's, and do not change it later. To turn a secret into an ordinary setting, or the reverse, use a new name: the saved secret or value stays under the old one. Two modules cannot use the same name.
 - **Connections** take their slot name from the property, or from `[Connection(Name = "...")]`. The property type is what the step resolves. This is the only declaration of a slot: nothing has to be registered at startup.
 - **Needs.** A procedure listed with `ForProcedure` cannot start without the settings and connections named there, and needs no others. A procedure that is not listed needs everything that is required.
 - **At startup** both hosts refuse a faulty description and name the module and the setting, connection or procedure.
@@ -548,7 +548,7 @@ var settings = await context.ReadSettingsAsync<ImportSettings>(cancellationToken
 var token = settings.Token is null ? null : await settings.Token.ReadAsync(cancellationToken);
 ```
 
-The step receives checked values, with the defaults for what is not saved. A saved value that is no longer allowed, or a required one that is missing, fails the step and names the setting. The default never stands in for it. A run without an integration receives the defaults. A service can take `IIntegrationSettingsAccessor` instead, which works while a step runs. A saved setting does not yet become the default of a launch input: read whichever of the two you mean.
+The step receives checked values, with the defaults for what is not saved. A saved value that is no longer allowed, or a required one that is missing, fails the step and names the setting. The default never stands in for it. This covers every setting in the class the step asks for, so let a step read a smaller class with only the settings it uses. In that class, a setting that the module declares as optional and without a default must be nullable too. A run without an integration receives the defaults. A service can take `IIntegrationSettingsAccessor` instead, which works while a step runs. A saved setting does not yet become the default of a launch input: read whichever of the two you mean.
 
 In tests, use `WithSetting(name, value)` on `ModuleTestHarness` and `IntegrationProcedureTestHost`.
 

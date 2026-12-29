@@ -92,6 +92,21 @@
                 else if (string.Equals(Row.InputKind, PlatformSettingUiHelpers.InputKindToggle, StringComparison.OrdinalIgnoreCase)
                          || string.Equals(Row.ValueType, "Boolean", StringComparison.OrdinalIgnoreCase))
                 {
+                    @if (Row.Problem is not null)
+                    {
+                        // A checkbox would show the unusable value as "Off".
+                        <select class="ui-input ui-input--inline"
+                                value="@EditValue"
+                                disabled="@IsSaving"
+                                aria-label="@Row.DisplayName"
+                                @onchange="OnTextInput">
+                            <option value="@Row.CurrentValue">@Row.CurrentValue (not usable)</option>
+                            <option value="true">On</option>
+                            <option value="false">Off</option>
+                        </select>
+                    }
+                    else
+                    {
                     <label class="flex items-center gap-2 text-sm">
                         <input type="checkbox"
                                checked="@IsBoolChecked(EditValue)"
@@ -99,11 +114,13 @@
                                @onchange="OnBoolChanged" />
                         <span>@(IsBoolChecked(EditValue) ? "On" : "Off")</span>
                     </label>
+                    }
                 }
                 else if (string.Equals(Row.InputKind, PlatformSettingUiHelpers.InputKindNumber, StringComparison.OrdinalIgnoreCase)
                          || string.Equals(Row.ValueType, "Integer", StringComparison.OrdinalIgnoreCase))
                 {
-                    <input type="number"
+                    @* A number box shows nothing for text that is not a number. *@
+                    <input type="@(Row.Problem is null ? "number" : "text")"
                            class="ui-input ui-input--narrow"
                            value="@EditValue"
                            min="@Row.MinInteger"

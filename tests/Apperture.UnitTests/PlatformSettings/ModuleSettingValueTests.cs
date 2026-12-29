@@ -203,6 +203,75 @@ public sealed class ModuleSettingValueTests
         (await read.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("'b.note', which the module does not declare");
     }
 
+    private sealed class OptionalNumber
+    {
+        [Input(Name = "a.rows")] public int? Rows { get; init; }
+
+        [Input(Name = "a.on")] public bool? On { get; init; }
+
+        [Input(Name = "a.token")] public SecretInput? Token { get; init; }
+    }
+
+    private sealed class ZeroRows
+    {
+        [Input(Name = "a.rows")] public int Rows { get; init; }
+    }
+
+    private sealed class OwnDefaultRows
+    {
+        [Input(Name = "a.rows")] public int Rows { get; init; } = 500;
+    }
+
+    private sealed class PlainOn
+    {
+        [Input(Name = "a.on")] public bool On { get; init; }
+    }
+
+    private sealed class CertainToken
+    {
+        [Input(Name = "a.token")] public SecretInput Token { get; init; } = null!;
+    }
+
+    private sealed class OnlyOn
+    {
+        [Input(Name = "a.on")] public bool? On { get; init; }
+    }
+
+    [Fact]
+    public async Task A_smaller_class_of_a_step_cannot_make_up_a_value_for_a_setting_that_is_not_set()
+    {
+        var steps = new Rig(IntegrationConfiguration.Empty.WithSettings<OptionalNumber>()).Steps;
+
+        async Task Refused<T>(string key) where T : class =>
+            (await steps.Invoking(s => s.ReadAsync<T>().AsTask()).Should().ThrowAsync<InvalidOperationException>())
+                .Which.Message.Should().Contain($"cannot tell when the setting '{key}' is not set");
+
+        await Refused<ZeroRows>("a.rows");
+        await Refused<OwnDefaultRows>("a.rows");
+        await Refused<PlainOn>("a.on");
+        await Refused<CertainToken>("a.token");
+        (await steps.ReadAsync<OnlyOn>()).On.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_row_that_was_never_a_secret_spoils_only_its_own_setting()
+    {
+        var rig = new Rig(IntegrationConfiguration.Empty.WithSettings<OptionalNumber>(), new PlatformSettingValue
+        {
+            Key = "a.token", ScopeKind = PlatformSettingScopeConstants.IntegrationKind, ScopeId = IntegrationA, ValueJson = "51423", RowVersion = [1],
+        });
+
+        var rows = await rig.Service.ListAsync(IntegrationA);
+
+        var token = rows.Single(r => r.Key == "a.token");
+        token.Problem.Should().Contain("a.token").And.Contain("Enter it again").And.NotContain("51423");
+        token.IsSecretConfigured.Should().BeFalse();
+        token.CurrentValue.ToString().Should().NotContain("51423");
+        (await rig.Steps.ReadAsync<OnlyOn>()).On.Should().BeNull();
+        var read = () => rig.Steps.ReadAsync<OptionalNumber>().AsTask();
+        (await read.Should().ThrowAsync<IntegrationConfigurationException>()).Which.SettingKey.Should().Be("a.token");
+    }
+
     [Fact]
     public void A_secret_never_shows_its_value()
     {
@@ -227,7 +296,7 @@ public sealed class ModuleSettingValueTests
         {
         }
 
-        public Rig(IntegrationConfiguration declared) : this(declared, IntegrationA, [])
+        public Rig(IntegrationConfiguration declared, params PlatformSettingValue[] saved) : this(declared, IntegrationA, saved)
         {
         }
 

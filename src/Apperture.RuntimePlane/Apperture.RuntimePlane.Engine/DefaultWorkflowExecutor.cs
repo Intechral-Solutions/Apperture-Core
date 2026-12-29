@@ -37,7 +37,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
             NoOpModuleTelemetry.Instance,
             NullLoggerFactory.Instance,
             operationItemStore: null,
-            executionScope: null)
+            executionScope: null,
+            settings: null)
     {
     }
 
@@ -53,7 +54,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
             NoOpModuleTelemetry.Instance,
             NullLoggerFactory.Instance,
             operationItemStore: null,
-            executionScope: null)
+            executionScope: null,
+            settings: null)
     {
     }
 
@@ -73,7 +75,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
             moduleTelemetry,
             loggerFactory,
             operationItemStore,
-            executionScope: null)
+            executionScope: null,
+            settings: null)
     {
     }
 
@@ -86,7 +89,7 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
         ILoggerFactory loggerFactory,
         IOperationItemStore? operationItemStore,
         IIntegrationExecutionScopeAccessor? executionScope,
-        IIntegrationSettingsAccessor? settings = null)
+        IIntegrationSettingsAccessor? settings)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));

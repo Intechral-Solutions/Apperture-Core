@@ -45,6 +45,19 @@ public static class PlatformSettingsValueCodec
     /// </summary>
     public static (object Value, string? Problem) ReadStored(PlatformSettingDefinition definition, string valueJson)
     {
+        if (definition.Input is { Type: InputType.Secret } secret)
+        {
+            try
+            {
+                return (ParseFromStoredJson(definition, valueJson), null);
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException)
+            {
+                // The setting was something else before its module made it a secret. What was saved is not shown.
+                return ("", $"{secret.DisplayName} was not saved as a secret. Enter it again.");
+            }
+        }
+
         if (ModuleInput(definition) is not { } input)
             return (ParseFromStoredJson(definition, valueJson), null);
 
