@@ -48,6 +48,31 @@ public sealed class NavigationLinksTests
         ItemLink.TryCreate(type, id, null, out _).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("user", "new")]
+    [InlineData("user", "requests")]
+    [InlineData("user", "from-entra")]
+    [InlineData("user", "Requests")]
+    [InlineData("role", "new")]
+    [InlineData("application", "new")]
+    [InlineData("integration", "new")]
+    [InlineData("connection", "new")]
+    [InlineData("schedule", "NEW")]
+    public void An_id_that_names_another_page_leads_nowhere(string type, string id)
+    {
+        NavigationLinks.TryResolve(new ItemLink(type, id), out var href).Should().BeFalse();
+        href.Should().BeNull();
+    }
+
+    [Fact]
+    public void An_empty_filter_entry_is_ignored()
+    {
+        var link = JsonSerializer.Deserialize<PageLink>("""{"PageKey":"runs","Filters":[null,{"Name":"status","Value":"failed"},{}]}""");
+
+        NavigationLinks.TryResolve(link, out var href).Should().BeTrue();
+        href.Should().Be("/runs?status=failed");
+    }
+
     [Fact]
     public void A_missing_link_leads_nowhere()
     {

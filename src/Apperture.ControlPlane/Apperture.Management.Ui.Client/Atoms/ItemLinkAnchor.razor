@@ -5,7 +5,7 @@
    is shown as plain text, never as a dead link. *@
 @if (NavigationLinks.TryResolve(Link, out var href))
 {
-    <DrillInLink Href="@href" Title="@Title" Class="@Class" AdditionalAttributes="AdditionalAttributes">@ChildContent</DrillInLink>
+    <DrillInLink Href="@href" Title="@Title" Class="@Class" AdditionalAttributes="WithoutHref()">@ChildContent</DrillInLink>
 }
 else
 {
@@ -20,4 +20,9 @@ else
 
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    // The address always comes from the link.
+    private Dictionary<string, object>? WithoutHref() =>
+        AdditionalAttributes?.Where(a => !string.Equals(a.Key, "href", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(a => a.Key, a => a.Value);
 }

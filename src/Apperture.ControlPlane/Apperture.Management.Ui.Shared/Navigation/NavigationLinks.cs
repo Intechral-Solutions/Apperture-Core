@@ -24,7 +24,12 @@ public static class NavigationLinks
         if (page is null)
             return false;
 
-        href = FillParameter(page.RoutePattern, link.Id);
+        // An id can equal a literal sibling address, such as "new". The router would open that page instead.
+        var address = FillParameter(page.RoutePattern, link.Id);
+        if (NavigationRegistry.Match(address) != page)
+            return false;
+
+        href = address;
         return true;
     }
 
@@ -36,7 +41,9 @@ public static class NavigationLinks
             return false;
 
         var query = (link!.Filters ?? [])
-            .Where(f => page.LinkFilters.Contains(f.Name, StringComparer.Ordinal) && !string.IsNullOrWhiteSpace(f.Value))
+            .Where(f => f is not null
+                && page.LinkFilters.Contains(f.Name, StringComparer.Ordinal)
+                && !string.IsNullOrWhiteSpace(f.Value))
             .Select(f => $"{f.Name}={Uri.EscapeDataString(f.Value)}")
             .ToList();
 

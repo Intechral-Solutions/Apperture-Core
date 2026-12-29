@@ -51,12 +51,11 @@ public sealed class NavigationBaselineTests
             Developer & internal | /config/developer | #config-developer
         """;
 
-    /// <summary>Tokens that a menu entry uses. Every combination of them is compared.</summary>
-    private static readonly string[] Tokens =
-    [
-        "ViewAudit", "ViewIntegrations", "ViewGovernance", "ViewManagedContacts", "ViewNotificationDefinitions",
-        "ViewPlatformSettings", "ViewComponents", "ManageModules", "ViewAuthConfiguration",
-    ];
+    /// <summary>Every token there is, used by an entry or not. Every combination of them is compared.</summary>
+    private static readonly string[] Tokens = typeof(DomainMenuCapabilityTokens).GetFields()
+        .Where(f => f.IsLiteral)
+        .Select(f => (string)f.GetRawConstantValue()!)
+        .ToArray();
 
     [Fact]
     public void Menu_is_unchanged_for_every_combination_of_capabilities()

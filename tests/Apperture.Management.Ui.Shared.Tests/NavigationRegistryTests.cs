@@ -79,7 +79,9 @@ public sealed class NavigationRegistryTests
                 continue;
 
             var nearest = parents[^1].Href!.Split('?')[0];
-            NavigationRegistry.Match(nearest)?.Key.Should().Be(page.BreadcrumbParent, page.Key);
+            var owner = NavigationRegistry.Match(nearest);
+            owner.Should().NotBeNull("'{0}' links to '{1}'", page.Key, nearest);
+            owner!.Key.Should().Be(page.BreadcrumbParent, page.Key);
         }
     }
 
@@ -128,7 +130,11 @@ public sealed class NavigationRegistryTests
     public void Every_address_matches_its_own_page()
     {
         foreach (var page in NavigationRegistry.Pages)
-            NavigationRegistry.Match(SamplePath(page.RoutePattern))?.Key.Should().Be(page.Key);
+        {
+            var match = NavigationRegistry.Match(SamplePath(page.RoutePattern));
+            match.Should().NotBeNull(page.Key);
+            match!.Key.Should().Be(page.Key);
+        }
     }
 
     [Theory]
@@ -156,6 +162,23 @@ public sealed class NavigationRegistryTests
     public void An_unknown_address_belongs_to_nothing() =>
         NavigationRegistry.MatchNearest("/not-a-page/at-all").Should().BeNull();
 
+    /// <summary>These addresses have no page. Before the page list, some prefixes still lit an area.</summary>
+    [Theory]
+    [InlineData("/dashboard/unknown", "Control Center")]
+    [InlineData("/control", "")]
+    [InlineData("/control/x", "")]
+    [InlineData("/runtimes/x", "")]
+    [InlineData("/operations/x", "")]
+    [InlineData("/workflows/x", "")]
+    [InlineData("/attention", "")]
+    [InlineData("/attention/x", "")]
+    public void An_address_without_a_page_takes_the_area_of_the_page_above_it_or_none(string path, string area)
+    {
+        var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
+        NavigationRegistry.Match(path).Should().BeNull();
+        RouteToSectionResolver.Resolve(path, menus.GetValueOrDefault, menus.Keys).Should().Be(area);
+    }
+
     [Fact]
     public void Every_item_kind_has_one_main_page_and_each_view_one_page()
     {
@@ -182,6 +205,7 @@ public sealed class NavigationRegistryTests
     [InlineData("/config/platform-settings", "Platform settings")]
     [InlineData("/config/developer", "Developer & internal")]
     [InlineData("/config/governance/roles/new", "New")]
+    [InlineData("/access-request", "Request access")]
     public void Pages_the_trail_rules_missed_or_mislabelled_take_their_title_from_the_list(string path, string title) =>
         ManagementBreadcrumbResolver.ResolveOrientation(path).Title.Should().Be(title);
 

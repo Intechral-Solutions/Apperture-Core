@@ -323,7 +323,6 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
         menus.Should().Contain("await Task.Yield()");
         menus.Should().Contain("GetDefaultMenus()");
         menus.Should().Contain("_hasFetchedFromSource");
-        menus.Should().Contain("MiddleDomainsEqual");
         menus.Should().Contain("WhenFetchedAsync");
     }
 

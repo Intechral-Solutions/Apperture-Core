@@ -58,6 +58,8 @@ Paths: `UI` is `src/Apperture.ControlPlane/Apperture.Management.Ui.Client/`, `US
 - An unknown capability token denies. The pinned permissive test is rewritten.
 - The menu stays filtered on the server. If the call fails, the client keeps the last menu it received in this session. With none, the panel shows Retry and a link to Control Center. It never shows the unfiltered copy. The rail is still seeded with area names, without entries, for a stable first paint.
 - NAV-2.1 migrates menus, ownership and titles. Existing trail matchers stay, except those whose root changes in NAV-2.3. NAV-3.1 moves the remaining structure to `BreadcrumbParent`.
+- NAV-2.1 changes these details on purpose. Four pages get a static title of their own: `/access-request`, `/config/platform-settings` and `/config/developer` had none, and `/config/governance/roles/new` said "Role". An address that has no page takes the area of the page above it, or none; until now `/control`, `/runtimes`, `/operations`, `/workflows`, `/attention` and `/dashboard` lit an area for any address below them. A test pins each.
+- An item id that equals a literal sibling address, such as `new` or `requests`, resolves to nothing, because the router would open that other page.
 - Module contributions keep today's rule: only into known domains. NAV-2 adds no module icon or item type.
 
 ## 3. Item links

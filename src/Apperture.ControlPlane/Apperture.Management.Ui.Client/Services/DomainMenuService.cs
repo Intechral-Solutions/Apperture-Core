@@ -30,7 +30,7 @@ public class DomainMenuService
     private readonly TaskCompletionSource _firstFetchTcs =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Raised after a load changes what the rail shows, so shell chrome can rebuild.</summary>
+    /// <summary>Raised after a load succeeds or first fails. The rail decides whether anything it shows changed.</summary>
     public event Action? Changed;
 
     /// <summary>
@@ -74,7 +74,8 @@ public class DomainMenuService
 
             if (dict is not null && dict.Values.Any(d => d is not null && d.Items.Count > 0))
             {
-                notify = LoadFailed || !MiddleDomainsEqual(_menus, dict);
+                // Always tell the rail: an open panel is waiting for the entries even when the rail icons stay the same.
+                notify = true;
                 _menus = dict;
                 _lastLoaded = DateTime.UtcNow;
                 _hasFetchedFromSource = true;
@@ -146,27 +147,4 @@ public class DomainMenuService
 
     public DomainMenu? GetDomain(string domainName) =>
         _menus.TryGetValue(domainName, out var def) ? def : null;
-
-    private static bool MiddleDomainsEqual(
-        IReadOnlyDictionary<string, DomainMenu> left,
-        IReadOnlyDictionary<string, DomainMenu> right)
-    {
-        var leftKeys = SectionOwnerConstants.GetMiddleDomains(left.Keys)
-            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        var rightKeys = SectionOwnerConstants.GetMiddleDomains(right.Keys)
-            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        if (leftKeys.Length != rightKeys.Length)
-            return false;
-
-        for (var i = 0; i < leftKeys.Length; i++)
-        {
-            if (!string.Equals(leftKeys[i], rightKeys[i], StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-
-        return true;
-    }
 }
