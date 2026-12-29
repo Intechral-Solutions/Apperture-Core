@@ -6,7 +6,7 @@ namespace Apperture.Persistence.SqlServer;
 /// Persisted workflow start request payload at the control-plane boundary.
 /// This is the durable handoff record that can later be consumed by the instance plane.
 /// </summary>
-public sealed class WorkflowStartRequestEntity
+public sealed class WorkflowStartRequestEntity : IClaimableStartRequest
 {
     public string RunId { get; set; } = "";
     public string WorkflowInstanceId { get; set; } = "";
@@ -40,6 +40,13 @@ public sealed class WorkflowStartRequestEntity
     public string Status { get; set; } = WorkflowLifecycleStatusNames.Requested;
     public DateTimeOffset? ClaimedAt { get; set; }
     public string? ClaimedBy { get; set; }
+
+    /// <inheritdoc />
+    public long ClaimGeneration { get; set; }
+
+    /// <inheritdoc />
+    public DateTimeOffset? ClaimExpiresAt { get; set; }
+
     public string? LastError { get; set; }
 }
 

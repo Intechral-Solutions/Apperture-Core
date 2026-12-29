@@ -73,7 +73,8 @@ public sealed class SqlPlatformEventStore : IPlatformEventStore
         return new PlatformEventQueryPage(rows.Select(ToEnvelope).ToList(), hasMore);
     }
 
-    private static PlatformEventEntity ToEntity(PlatformEventEnvelope e) =>
+    /// <summary>The row for an event, for a caller that saves it together with other changes.</summary>
+    public static PlatformEventEntity ToEntity(PlatformEventEnvelope e) =>
         new()
         {
             Id = e.Id.Value,

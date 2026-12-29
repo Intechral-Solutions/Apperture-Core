@@ -30,7 +30,7 @@ public sealed class OperationProcessorDefinitionResolutionAuditTests
             executor,
             operationRegistry,
             "worker",
-            Options.Create(new OperationStartRequestLeaseOptions { LeaseTimeout = TimeSpan.FromMinutes(5) }), procedures: null,
+            Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = TimeSpan.FromMinutes(5) }), procedures: null,
             audit: audit);
 
         var ex = new DefinitionNotExecutableException("op.def", ExecutionDefinitionKind.Operation, "not effectively active");

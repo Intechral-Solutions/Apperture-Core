@@ -6,6 +6,7 @@ using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Options;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Engine;
+using Apperture.RuntimePlane.Engine.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -68,7 +69,8 @@ public sealed class StartRequestWorker : BackgroundService
                     return;
                 }
 
-                var executor = scope.ServiceProvider.GetRequiredService<Apperture.RuntimePlane.Abstractions.IWorkflowExecutor>();
+                // Each step runs in a scope of its own, apart from the context the processors save the run with.
+                var executor = new ScopedStepExecutor(_scopeFactory);
                 var definitionResolver = scope.ServiceProvider.GetRequiredService<IWorkflowDefinitionResolver>();
                 var moduleRegistry = scope.ServiceProvider.GetRequiredService<IModuleRegistryService>();
                 var audit = scope.ServiceProvider.GetService<IAuditService>();
@@ -101,13 +103,11 @@ public sealed class StartRequestWorker : BackgroundService
                     integrationExecution,
                     lifecycleEmitter);
 
-                // Best-effort: attempt a small batch each poll.
-                var now = DateTimeOffset.UtcNow;
-                var staleBefore = now - _leaseOptions.Value.LeaseTimeout;
+                // Best-effort: attempt a small batch each poll. The database compares the expiry with its own clock, as the claim itself does.
                 var pending = await db.WorkflowStartRequests.AsNoTracking()
                     .Where(x =>
                         (x.Status == WorkflowLifecycleStatusNames.Requested && x.ClaimedAt == null) ||
-                        (x.Status == WorkflowLifecycleStatusNames.Running && x.ClaimedAt != null && x.ClaimedAt < staleBefore) ||
+                        (x.Status == WorkflowLifecycleStatusNames.Running && (x.ClaimExpiresAt == null || x.ClaimExpiresAt < DateTimeOffset.UtcNow)) ||
                         (x.Status == WorkflowLifecycleStatusNames.Parked && db.WorkflowExternalControlRequests.Any(c =>
                             c.RunId == x.RunId &&
                             c.ControlKind == WorkflowExternalControlKindNames.Resume &&
@@ -146,11 +146,10 @@ public sealed class StartRequestWorker : BackgroundService
                 }
 
                 // Best-effort: attempt to process a small batch of operation starts each poll.
-                var operationStaleBefore = now - _operationLeaseOptions.Value.LeaseTimeout;
                 var pendingOperations = await db.OperationStartRequests.AsNoTracking()
                     .Where(x =>
                         (x.Status == WorkflowLifecycleStatusNames.Requested && x.ClaimedAt == null) ||
-                        (x.Status == WorkflowLifecycleStatusNames.Running && x.ClaimedAt != null && x.ClaimedAt < operationStaleBefore))
+                        (x.Status == WorkflowLifecycleStatusNames.Running && (x.ClaimExpiresAt == null || x.ClaimExpiresAt < DateTimeOffset.UtcNow)))
                     .OrderBy(x => x.CreatedAt)
                     .Select(x => x.RunId)
                     .Take(10)

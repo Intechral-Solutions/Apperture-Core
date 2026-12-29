@@ -273,8 +273,8 @@ Adds: the D-24 contract in SDK-8.5; the secrets assembly in the module architect
 | Package | Contents |
 |---|---|
 | SDK-8.1 | A step without a handler fails its run, and an incomplete module stops worker startup |
-| SDK-8.2a | Claims that a displaced worker cannot write over, and short transactions |
-| SDK-8.2b | Heartbeat during a step, time limits, cancel and shutdown |
+| SDK-8.2a | Claims that a displaced worker cannot write over, short transactions, a heartbeat during a step, and recovery at the interrupted step |
+| SDK-8.2b | Time limits, cancel and shutdown |
 | SDK-8.2c | Progress saved after each step; an interrupted step is held for an operator unless its module declares it safe to repeat; the waiting state; optional step kinds. Park and resume keep working |
 | SDK-8.2d | Several jobs at once on one worker |
 | SDK-8.3 | Metadata checks. The parameter-schema part moves to INP-1.1a |
@@ -282,6 +282,8 @@ Adds: the D-24 contract in SDK-8.5; the secrets assembly in the module architect
 | SDK-8.6 | One registration entry per module, an explicit module list read at startup, the SDK as versioned packages, the module requirements page, and the route for custom views |
 
 SDK-8.2 replaces the step timeout and lease renewal scope in Part 1. A lease renewal alone would leave lost progress, blocked reads and repeated steps. The module and SDK packages load without the full hosts. The requirements page is a read-only list of what a module needs and what is connected or missing. Operator acceptance and refusal of undeclared use come after RC1. No package promises exactly-once effects in an external system.
+
+*Amended 2026-12-29.* The heartbeat moved from SDK-8.2b to SDK-8.2a. Until then the long transaction kept a second worker away from a running step. Without it, a step longer than its claim would run twice.
 
 ### 6.8 OPS-1
 
