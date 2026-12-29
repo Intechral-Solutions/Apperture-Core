@@ -80,7 +80,7 @@ public sealed class ManagementHostGovernanceHttpTests
     {
         await using var scope = _fixture.Factory!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
-        await db.Bindings.Where(b => b.Id == HardBlockedBindingId).ExecuteDeleteAsync();
+        await db.Bindings.Where(b => b.IntegrationId == HardBlockedIntegrationId).ExecuteDeleteAsync();
         await db.Integrations.Where(i => i.Id == HardBlockedIntegrationId).ExecuteDeleteAsync();
         await db.Connections.Where(c => c.Id == HardBlockedConnectionId).ExecuteDeleteAsync();
         await db.ResourceContexts.Where(c => c.Id == HardBlockedContextId).ExecuteDeleteAsync();
@@ -137,6 +137,8 @@ public sealed class ManagementHostGovernanceHttpTests
             ConnectionId = HardBlockedConnectionId,
             State = (int)BindingState.Active
         });
+        // With its database bound, the probe above is the only thing that blocks the integration.
+        db.Bindings.Add(ManagementHostGovernanceFixture.DatabaseBinding("bndgovhardblockeddb00001", HardBlockedIntegrationId));
         await db.SaveChangesAsync();
     }
 

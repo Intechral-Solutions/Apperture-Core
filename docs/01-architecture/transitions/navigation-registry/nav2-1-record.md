@@ -55,4 +55,4 @@ Archived with the steward's private project records, in `evidence/2026-12-29-nav
 | PR | #56, head `eed91899233fe1f30ae6e8b8d06b26ba1f1e5a74`, base `ed335a03` |
 | Required checks at the PR head (run 52606960486) | `build-and-test`: success. `browser-security`: success |
 | Merge commit on `master` | `1266bca8fc4e1cf3f417730ddb4ab703d3a4eb88` (2026-12-29) |
-| Post-merge CI on the merge commit (run 52622665307) | Still running when this was written |
+| Post-merge CI on the merge commit (run 52622665307) | `build-and-test`: success. `browser-security`: success |

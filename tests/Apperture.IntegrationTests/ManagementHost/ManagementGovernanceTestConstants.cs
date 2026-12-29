@@ -19,6 +19,7 @@ internal static class ManagementGovernanceTestConstants
 
     /// <summary>24-char integration id seeded for governed integration HTTP tests.</summary>
     internal const string SeededIntegrationId = "intgovertestseed00000001";
+    internal const string SeededDatabaseConnectionId = "cnngovseededdb0000000001";
 
     internal const string HelloWorldModuleId = "Sample.HelloWorld";
 
