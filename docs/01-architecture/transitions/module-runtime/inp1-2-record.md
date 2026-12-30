@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`: not yet tested or reviewed |
+| Status | `in progress`: reviewed. The full suites on the merged code are still to run |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the [operator input conventions](../../../05-modules/operator-input-conventions.md) |
 | How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
@@ -58,15 +58,43 @@ The procedure is worked out at each firing and not written to old rows, because 
 
 ## 4. Regression and mutation evidence
 
-To be added.
+**Broken versions.** 44 versions of the code were made, each with one rule deliberately broken, and the tests for that rule were run against each. A test caught every one at `63bde57c`. They cover where a value comes from, the link to a setting, what a schedule may store and who may change it, what a firing does, and what the forms show and send.
+
+The first round caught 40. Nothing had tested these four rules, and each has a test now:
+
+| Rule that was broken | Test that now catches it |
+|---|---|
+| A secret setting is never read into a run | `A_secret_is_never_read_into_a_run` |
+| A new schedule needs a procedure | `A_new_schedule_for_work_that_no_procedure_starts_is_refused` |
+| The procedure of a schedule cannot be exchanged | `The_procedure_of_a_schedule_cannot_be_exchanged` |
+| A corrected schedule no longer shows its old reason | `A_schedule_whose_inputs_no_longer_fit_starts_nothing_names_the_input_and_runs_again_once_corrected` |
+
+**Old code.** To be added.
 
 ## 5. Local runs
 
-None yet.
+These are checks made during the work. They are not the final evidence.
+
+| Commit | What ran | Result |
+|---|---|---|
+| `94205f51` | Page tests, architecture tests, 257 database and HTTP tests of this area | Passed |
+| `7c7e34dd` | 936 unit tests of this area, all 592 management page tests | Passed |
+| `63bde57c` | 723 unit tests for inputs and schedules, 22 database and HTTP tests of this change | Passed |
+
+The full suites on the merged code are still to be added.
 
 ## 6. Independent review
 
-Not yet done.
+A reviewer who did not write the code read it twice, each time from an exact commit.
+
+| Commit | Outcome |
+|---|---|
+| `94205f51` | Ready after fixes. Nothing blocking. One important finding: saving one input of a schedule sent back all of them, and could undo another person's change. Now only the changed inputs are sent, and they are applied to the locked row |
+| `5b7ce692` | Ready. Four minor remarks, each fixed or listed in section 7 |
+
+`7c7e34dd` and `63bde57c` came after the second look and were not reviewed again. They fix those remarks and add tests.
+
+What the tests do not show: the database test for A6 corrects the schedule directly in the database and uses a stand-in for readiness, and no page test checks that both launch pages send only what was entered.
 
 ## 7. Known limits
 
