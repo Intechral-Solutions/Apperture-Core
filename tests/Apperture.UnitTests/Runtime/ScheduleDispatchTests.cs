@@ -8,10 +8,14 @@ using Apperture.RuntimePlane.Dispatch.SqlServer;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Sample.FileImport;
+using Sample.FileImport.Contracts;
 using Sample.HelloWorld;
+using Unisa.CampusNexus.PaymentPlans;
 using Xunit;
 
 namespace Apperture.UnitTests.Runtime;
@@ -178,6 +182,121 @@ public sealed class ScheduleDispatchTests
         run?.OutcomeReason.Should().Contain("DirectoryApi");
     }
 
+    [Fact]
+    public async Task A_schedule_starts_its_procedure_with_its_own_inputs_the_settings_and_the_defaults()
+    {
+        var db = NewDb();
+        await SeedAsync(db, "Sample.FileImport", "Sample.FileImport.Import", "Sample.FileImport.procedures.import",
+            $$"""{"fixtureId":"{{FileImportFixtureIds.CustomersValid}}"}""");
+        var settings = new SavedTestSettings().With(FileImportSettingKeys.MaxRowsPerImport, 7);
+
+        await RunAsync(db, [new FileImportModule()], settings);
+
+        var request = await db.WorkflowStartRequests.AsNoTracking().SingleAsync();
+        request.ProcedureId.Should().Be("Sample.FileImport.procedures.import");
+        Json(request.ParametersJson).Should().BeEquivalentTo(new Dictionary<string, string>
+        {
+            ["fixtureId"] = FileImportFixtureIds.CustomersValid, ["maxRowsPerImport"] = "7", ["strictMode"] = "False", ["failOnFirstError"] = "False",
+        });
+        Json(request.InputSourcesJson).Should().BeEquivalentTo(new Dictionary<string, string>
+        {
+            ["fixtureId"] = InputSources.Schedule, ["maxRowsPerImport"] = InputSources.Setting,
+            ["strictMode"] = InputSources.Default, ["failOnFirstError"] = InputSources.Default,
+        });
+    }
+
+    [Fact]
+    public async Task A_schedule_whose_inputs_no_longer_fit_starts_nothing_names_the_input_and_runs_again_once_corrected()
+    {
+        var db = NewDb();
+        await SeedAsync(db, "Sample.HelloWorld", "Sample.HelloWorld.HelloWorld", "Sample.HelloWorld.procedures.greet", inputsJson: null);
+
+        var readiness = await RunAsync(db, [new HelloWorldModule()]);
+
+        readiness.ProcedureIds.Should().Equal("Sample.HelloWorld.procedures.greet");
+        (await db.WorkflowStartRequests.AsNoTracking().CountAsync()).Should().Be(0);
+        var held = await db.ScheduleRuns.AsNoTracking().SingleAsync();
+        held.Outcome.Should().Be("BlockedByInputs");
+        held.OutcomeReason.Should().Contain("Name is required");
+        held.RunId.Should().BeNull();
+        var schedule = await db.ScheduleDefinitions.SingleAsync();
+        schedule.Enabled.Should().BeTrue("it must run again without being turned on");
+        (await db.AuditLogs.AsNoTracking().SingleAsync(a => a.Action == SchedulerAuditActionNames.BlockedByInputs)).Outcome.Should().Be("blocked");
+
+        schedule.InputsJson = """{"name":"Ada"}""";
+        await db.SaveChangesAsync();
+        await RunAsync(db, [new HelloWorldModule()], asOfUtc: DateTimeOffset.UtcNow.AddMinutes(2));
+
+        Json((await db.WorkflowStartRequests.AsNoTracking().SingleAsync()).ParametersJson)["name"].Should().Be("Ada");
+    }
+
+    [Theory]
+    [InlineData(UnisaCampusNexusPaymentPlansConstants.ProcedureProcessDailyFiles)]
+    [InlineData(UnisaCampusNexusPaymentPlansConstants.ProcedureProcessTransFiles)]
+    public async Task Each_of_two_procedures_on_one_workflow_is_checked_and_started_as_itself(string procedureId)
+    {
+        var db = NewDb();
+        var module = new UnisaCampusNexusPaymentPlansModule();
+        await SeedAsync(db, UnisaCampusNexusPaymentPlansConstants.ModuleId, TargetOf(module), procedureId, inputsJson: null);
+
+        var readiness = await RunAsync(db, [module]);
+
+        readiness.ProcedureIds.Should().Equal(procedureId);
+        (await db.WorkflowStartRequests.AsNoTracking().SingleAsync()).ProcedureId.Should().Be(procedureId);
+    }
+
+    [Fact]
+    public async Task A_schedule_that_does_not_say_which_of_two_procedures_it_starts_is_held()
+    {
+        var db = NewDb();
+        var module = new UnisaCampusNexusPaymentPlansModule();
+        await SeedAsync(db, UnisaCampusNexusPaymentPlansConstants.ModuleId, TargetOf(module), procedureId: null, inputsJson: null);
+
+        await RunAsync(db, [module]);
+
+        (await db.WorkflowStartRequests.AsNoTracking().CountAsync()).Should().Be(0);
+        var held = await db.ScheduleRuns.AsNoTracking().SingleAsync();
+        held.Outcome.Should().Be("BlockedByInputs");
+        held.OutcomeReason.Should().Contain("Choose the procedure").And.Contain("Process TRANS files").And.Contain("Process daily files");
+    }
+
+    [Fact]
+    public async Task A_schedule_from_before_that_names_no_procedure_runs_as_the_only_one_that_starts_its_target()
+    {
+        var db = NewDb();
+        await SeedAsync(db, "Sample.HelloWorld", "Sample.HelloWorld.HelloWorld", procedureId: null, """{"name":"Ada"}""");
+
+        await RunAsync(db, [new HelloWorldModule()]);
+
+        (await db.WorkflowStartRequests.AsNoTracking().SingleAsync()).ProcedureId.Should().Be("Sample.HelloWorld.procedures.greet");
+    }
+
+    private static string TargetOf(IModule module) => module.GetManifest().Procedures![0].TargetDefinitionId;
+
+    private static Dictionary<string, string> Json(string? json) =>
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(json!)!.ToDictionary(p => p.Key, p => p.Value.ToString());
+
+    private static async Task SeedAsync(AppertureDbContext db, string moduleId, string workflowDefinitionId, string? procedureId, string? inputsJson)
+    {
+        SeedIntegration(db, "int1", moduleId, IntegrationState.Active);
+        SeedScheduleWithWorkflowTarget(
+            db, "s1", "a1", workflowDefinitionId, "* * * * *", "UTC", lastAttemptedUtc: DeterministicLastAttemptedUtc, integrationId: "int1");
+        var schedule = db.ScheduleDefinitions.Local.Single();
+        schedule.ProcedureId = procedureId;
+        schedule.InputsJson = inputsJson;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<TestDispatchReadinessEvaluator> RunAsync(
+        AppertureDbContext db, IModule[] modules, SavedTestSettings? settings = null, DateTimeOffset? asOfUtc = null)
+    {
+        var services = BuildSchedulerServices(db, modules, moduleEnabled: true, settings);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IScheduleDispatchRunner>().RunCycleAsync(new RuntimePlaneId("local"), asOfUtc ?? DeterministicAsOfUtc);
+        return (TestDispatchReadinessEvaluator)scope.ServiceProvider.GetRequiredService<IIntegrationDispatchReadinessEvaluator>();
+    }
+
     /// <summary>
     /// First-run with no prior state uses bounded 5-minute lookback (not 24h).
     /// Hourly cron yields 0 or 1 firing in that window, preventing burst dispatch.
@@ -302,7 +421,7 @@ public sealed class ScheduleDispatchTests
         }
     }
 
-    private static ServiceCollection BuildSchedulerServices(AppertureDbContext db, IModule[] modules, bool moduleEnabled)
+    private static ServiceCollection BuildSchedulerServices(AppertureDbContext db, IModule[] modules, bool moduleEnabled, SavedTestSettings? settings = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(db);
@@ -326,7 +445,7 @@ public sealed class ScheduleDispatchTests
         services.AddSingleton<ISchedulerHostIdentity>(new DefaultSchedulerHostIdentity("test"));
         services.AddSingleton<ISchedulerClaimOptions>(new DefaultSchedulerClaimOptions(5));
         services.AddScoped<IIntegrationDispatchReadinessEvaluator, TestDispatchReadinessEvaluator>();
-        services.AddTestLaunchInputs();
+        services.AddTestLaunchInputs(settings);
         services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
         return services;
     }
@@ -335,17 +454,22 @@ public sealed class ScheduleDispatchTests
     {
         public IntegrationReadinessProjection? NextResult { get; set; }
 
+        public List<string?> ProcedureIds { get; } = [];
+
         public ValueTask<IntegrationReadinessProjection?> EvaluateForDispatchAsync(
             IntegrationId integrationId,
             string? procedureId,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(NextResult ?? new IntegrationReadinessProjection(
+            CancellationToken cancellationToken = default)
+        {
+            ProcedureIds.Add(procedureId);
+            return ValueTask.FromResult(NextResult ?? new IntegrationReadinessProjection(
                 integrationId.Value,
                 "Sample.HelloWorld",
                 true,
                 0,
                 0,
                 Array.Empty<IntegrationReadinessIssue>()));
+        }
     }
 
     private static async Task<(int StartRequestCount, string RunOutcome)> RunSchedulerCycleAndGetResultsAsync(bool moduleEnabled, string? workflowDefinitionId)

@@ -70,6 +70,31 @@ public sealed class WorkflowRetryServiceTests
         recorded.OutcomeCode.Should().Be(AuditOutcomeCodes.Requested);
     }
 
+    /// <summary>A setting that changed since the first run must not change its retry, and the retry still says where each value came from.</summary>
+    [Fact]
+    public async Task A_retry_keeps_the_values_and_sources_of_the_original_when_the_setting_has_changed()
+    {
+        const string emit = "modules.sample.helloworld.demo.emitNotificationOnComplete";
+        var db = NewDb();
+        SeedTerminalRun(db, "r1", "i1", "failed");
+        var original = SeedStartRequest(db, "r1", "i1", "failed");
+        original.ProcedureId = "Sample.HelloWorld.procedures.greet";
+        original.ParametersJson = """{"name":"Ada","emitDemoPlatformEvent":false}""";
+        original.InputSourcesJson = """{"name":"schedule","emitDemoPlatformEvent":"setting"}""";
+        await db.SaveChangesAsync();
+        var inputs = TestLaunchInputs.For(new SavedTestSettings().With(emit, true), new HelloWorldModule());
+
+        await CreateService(db, allowAuthz: true, inputs: inputs).RequestRetryAsync(new OperationRunId("r1"));
+
+        var retry = await db.WorkflowStartRequests.SingleAsync(x => x.RunId != "r1");
+        using var values = System.Text.Json.JsonDocument.Parse(retry.ParametersJson!);
+        values.RootElement.GetProperty("name").GetString().Should().Be("Ada");
+        values.RootElement.GetProperty("emitDemoPlatformEvent").GetBoolean().Should().BeFalse();
+        var sources = Apperture.Shared.Kernel.Inputs.InputSources.FromJson(retry.InputSourcesJson);
+        sources["name"].Should().Be("schedule");
+        sources["emitDemoPlatformEvent"].Should().Be("setting");
+    }
+
     [Fact]
     public async Task RequestRetryAsync_FromBlockedWorkRecovery_IsRecordedUnderTheRecoveryAction()
     {
