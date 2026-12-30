@@ -1,3 +1,4 @@
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.PlatformEvents;
 using Apperture.Core.Domain.Operations;
@@ -57,6 +58,8 @@ internal static class WorkerHostStartupValidation
         ModuleInputValidator.ThrowIfInvalid(modules);
         IntegrationConfigurationValidator.ThrowIfInvalid(modules);
 
+        ThrowIfTimeLimitsInvalid(modules);
+
         // Definition ownership guardrail:
         // - WorkflowDefinition.Id must be globally unique across loaded modules.
         // - WorkflowDefinition.ModuleId must match the owning module's manifest id.
@@ -74,6 +77,36 @@ internal static class WorkerHostStartupValidation
                     throw new InvalidOperationException($"Duplicate workflow definition id '{d.Id.Value}' across loaded modules.");
             }
         }
+
+        // Last, because the checks above say more exactly what is wrong with two equal ids.
+        _ = StepTimeLimitSettings.For(modules);
+    }
+
+    private static void ThrowIfTimeLimitsInvalid(IReadOnlyList<IModule> modules)
+    {
+        var problems = new List<string>();
+        foreach (var m in modules)
+        {
+            foreach (var d in DrainDefinitions(m).GetAwaiter().GetResult())
+            {
+                foreach (var (stepName, limit) in d.StepTimeLimits)
+                {
+                    if (!d.StepNames.Contains(stepName, StringComparer.Ordinal))
+                        problems.Add($"workflow '{d.Id.Value}' sets a time limit for '{stepName}', which is not one of its steps");
+                    else if (limit <= TimeSpan.Zero)
+                        problems.Add($"workflow '{d.Id.Value}', step '{stepName}' has a time limit of {limit}, which must be longer than zero");
+                }
+            }
+
+            foreach (var o in DrainOperations(m).GetAwaiter().GetResult())
+            {
+                if (o.TimeLimit <= TimeSpan.Zero)
+                    problems.Add($"operation '{o.Id.Value}' has a time limit of {o.TimeLimit}, which must be longer than zero");
+            }
+        }
+
+        if (problems.Count > 0)
+            throw new InvalidOperationException("The worker cannot start because of these time limits: " + string.Join("; ", problems) + ".");
     }
 
     public static void ValidateHandlerOwnership(IStepHandlerRegistry registry, IReadOnlyList<IModule> modules)

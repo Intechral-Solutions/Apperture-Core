@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Domain.Operations;
 using Apperture.ModuleSdk;
@@ -131,6 +132,43 @@ public sealed class WorkerHostStepHandlerStartupTests
         build.Should().NotThrow();
     }
 
+    [Fact]
+    public async Task Host_does_not_start_when_a_time_limit_cannot_apply()
+    {
+        using var host = BuildHost(new StartRecorder(), new TestModule("Test.One", ["A"], ["Act"], ["A", "Act"])
+        {
+            StepLimits = new() { ["A"] = TimeSpan.Zero, ["Missing"] = TimeSpan.FromMinutes(1) },
+            OperationLimit = TimeSpan.FromSeconds(-1)
+        });
+
+        var start = () => host.StartAsync();
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Contain("step 'A'").And.Contain("'Missing', which is not one of its steps").And.Contain("operation 'Test.One.Act'");
+    }
+
+    [Fact]
+    public async Task Host_does_not_start_when_two_steps_differ_only_in_capital_letters()
+    {
+        using var host = BuildHost(new StartRecorder(), StepsThatDifferInCapitals());
+
+        var start = () => host.StartAsync();
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Contain("module 'Test.One'").And.Contain("differ only in capital letters");
+    }
+
+    [Fact]
+    public void The_management_host_refuses_two_steps_that_differ_only_in_capital_letters()
+    {
+        var register = () => new ServiceCollection().AddKnownModules([StepsThatDifferInCapitals()]);
+
+        register.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("module 'Test.One'").And.Contain("differ only in capital letters");
+    }
+
+    private static TestModule StepsThatDifferInCapitals() => new("Test.One", ["Load", "load"], [], ["Load", "load"]);
+
     private static IHost BuildHost(StartRecorder other, params IModule[] modules)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
@@ -156,13 +194,17 @@ public sealed class WorkerHostStepHandlerStartupTests
     private sealed class TestModule(string id, string[] workflowSteps, string[] operations, string[] handlers, string? workflowModuleId = null, string? operationModuleId = null)
         : ModuleBase, IOperationDefinitionProvider, IModuleStepHandlerRegistrar
     {
+        public Dictionary<string, TimeSpan> StepLimits { get; init; } = [];
+
+        public TimeSpan? OperationLimit { get; init; }
+
         public override ModuleManifest GetManifest() => new(id, id, "1.0.0", "Test module");
 
         public override async IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
-            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps);
+            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps) { StepTimeLimits = StepLimits };
         }
 
         public async IAsyncEnumerable<OperationDefinition> GetOperationsAsync(
@@ -170,7 +212,7 @@ public sealed class WorkerHostStepHandlerStartupTests
         {
             await Task.CompletedTask;
             foreach (var name in operations)
-                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, operationModuleId ?? id, OperationCategory.Command, null, []);
+                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, operationModuleId ?? id, OperationCategory.Command, null, []) { TimeLimit = OperationLimit };
         }
 
         public void RegisterStepHandlers(IStepHandlerRegistry registry)

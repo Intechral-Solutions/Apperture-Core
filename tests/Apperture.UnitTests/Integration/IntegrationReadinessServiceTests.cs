@@ -56,7 +56,7 @@ public sealed class IntegrationReadinessServiceTests
             .ForProcedure("needs-it", needs => needs.Setting<OptionalTokenSettings>(s => s.Token))
             .ForProcedure("without", _ => { });
         var definitions = new CompositeIntegrationSettingDefinitionRegistry(
-            new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([new ModuleIntegrationConfigurationBinding("mod", configuration)]));
+            new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([new ModuleIntegrationConfigurationBinding("mod", configuration)]), []);
         var saved = new PlatformSettingRepositoryFake(new PlatformSettingValue
         {
             Key = "test.token", ScopeKind = PlatformSettingScopeConstants.IntegrationKind, ScopeId = IntId.Value, ValueJson = "5", RowVersion = [1],

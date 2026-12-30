@@ -57,6 +57,9 @@ public sealed record PlatformSettingDefinition
 
     public bool RequiresRestart { get; init; } = true;
 
+    /// <summary>Rarely needed, so the editor keeps it out of sight until it is asked for.</summary>
+    public bool IsAdvanced { get; init; }
+
     /// <summary>
     /// When true, values are stored via <c>ISecretStore</c>; platform setting persistence holds only an opaque secret reference.
     /// Read APIs expose configuration status, never plaintext or the reference GUID.

@@ -1,4 +1,5 @@
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Workflow;
 using Apperture.ModuleSdk.Abstractions;
@@ -28,6 +29,7 @@ public sealed class StartRequestWorker : BackgroundService
     private readonly RuntimeShutdownRequestApplier _shutdownApplier = new();
     private readonly IOptions<WorkflowStartRequestLeaseOptions> _leaseOptions;
     private readonly IOptions<OperationStartRequestLeaseOptions> _operationLeaseOptions;
+    private readonly IOptions<StepExecutionOptions> _stepExecution;
     private readonly IHostApplicationLifetime _appLifetime;
 
     public StartRequestWorker(
@@ -35,6 +37,7 @@ public sealed class StartRequestWorker : BackgroundService
         ILogger<StartRequestWorker> logger,
         IOptions<WorkflowStartRequestLeaseOptions> leaseOptions,
         IOptions<OperationStartRequestLeaseOptions> operationLeaseOptions,
+        IOptions<StepExecutionOptions> stepExecution,
         IOptions<RuntimeHostIdentityOptions> runtimeHostIdentityOptions,
         IHostApplicationLifetime appLifetime)
     {
@@ -47,6 +50,7 @@ public sealed class StartRequestWorker : BackgroundService
         _runtimeId = runtimeHostIdentityOptions.Value.RuntimeId;
         _leaseOptions = leaseOptions;
         _operationLeaseOptions = operationLeaseOptions;
+        _stepExecution = stepExecution;
         _appLifetime = appLifetime;
     }
 
@@ -54,20 +58,60 @@ public sealed class StartRequestWorker : BackgroundService
     {
         _logger.LogInformation("StartRequestWorker started. WorkerId={WorkerId}", _workerId);
 
+        // Looked for before the first claim, and then beside the runs, so a long step cannot hold a shutdown request up.
+        if (!await TryApplyShutdownAsync(stoppingToken).ConfigureAwait(false))
+            await Task.WhenAll(ProcessRequestsAsync(stoppingToken), WatchForShutdownAsync(stoppingToken)).ConfigureAwait(false);
+
+        _logger.LogInformation("StartRequestWorker stopped. WorkerId={WorkerId}", _workerId);
+    }
+
+    private async Task WatchForShutdownAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            do
+                await Task.Delay(_pollInterval, stoppingToken).ConfigureAwait(false);
+            while (!await TryApplyShutdownAsync(stoppingToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // normal shutdown
+        }
+    }
+
+    /// <summary>True when a shutdown was asked for and the host is now stopping.</summary>
+    private async Task<bool> TryApplyShutdownAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
+            if (!await _shutdownApplier.TryApplyQueuedShutdownAsync(db, _runtimeId, _workerId, stoppingToken).ConfigureAwait(false))
+                return false;
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Looking for a shutdown request failed. It is tried again.");
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        _logger.LogWarning("Applied runtime shutdown request. Stopping worker host.");
+        _appLifetime.StopApplication();
+        return true;
+    }
+
+    private async Task ProcessRequestsAsync(CancellationToken stoppingToken)
+    {
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 using var scope = _scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
-
-                // Runtime governance proving ground: shutdown requests stop the host.
-                if (await _shutdownApplier.TryApplyQueuedShutdownAsync(db, _runtimeId, _workerId, stoppingToken).ConfigureAwait(false))
-                {
-                    _logger.LogWarning("Applied runtime shutdown request. Stopping worker host.");
-                    _appLifetime.StopApplication();
-                    return;
-                }
 
                 // Each step runs in a scope of its own, apart from the context the processors save the run with.
                 var executor = new ScopedStepExecutor(_scopeFactory);
@@ -77,6 +121,7 @@ public sealed class StartRequestWorker : BackgroundService
                 var integrationExecution = scope.ServiceProvider.GetService<IOptions<IntegrationExecutionOptions>>();
                 var lifecycleEmitter = scope.ServiceProvider.GetService<ExecutionLifecyclePlatformEventEmitter>();
                 var procedures = scope.ServiceProvider.GetRequiredService<IProcedureRegistryService>();
+                var timeLimits = scope.ServiceProvider.GetRequiredService<IIntegrationSettingsResolver>();
                 var processor = new WorkflowStartRequestProcessor(
                     db,
                     executor,
@@ -88,7 +133,9 @@ public sealed class StartRequestWorker : BackgroundService
                     moduleRegistry,
                     audit,
                     integrationExecution,
-                    lifecycleEmitter);
+                    lifecycleEmitter,
+                    _stepExecution,
+                    timeLimits);
                 var operationRegistry = scope.ServiceProvider.GetRequiredService<IOperationRegistryService>();
                 var operationProcessor = new OperationStartRequestProcessor(
                     db,
@@ -101,7 +148,9 @@ public sealed class StartRequestWorker : BackgroundService
                     moduleRegistry,
                     audit,
                     integrationExecution,
-                    lifecycleEmitter);
+                    lifecycleEmitter,
+                    _stepExecution,
+                    timeLimits);
 
                 // Best-effort: attempt a small batch each poll. The database compares the expiry with its own clock, as the claim itself does.
                 var pending = await db.WorkflowStartRequests.AsNoTracking()
@@ -185,9 +234,6 @@ public sealed class StartRequestWorker : BackgroundService
                 break;
             }
         }
-
-        _logger.LogInformation("StartRequestWorker stopped. WorkerId={WorkerId}", _workerId);
     }
-
 }
 

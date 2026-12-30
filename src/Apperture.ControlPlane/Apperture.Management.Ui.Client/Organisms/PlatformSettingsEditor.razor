@@ -25,36 +25,52 @@ else
                      Message="These controls exercise supported input types for UI refinement. They are not production operational settings and have no runtime effect." />
     }
 
-    @if (_visibleRows.Count == 0)
+    @if (_visibleRows.Count == 0 && _advancedRows.Count == 0)
     {
         <EmptyState Title="No settings in this category"
                     Message="There are no settings in this tab for the current scope." />
     }
-    else
+    else if (_visibleRows.Count > 0)
     {
         <div class="ui-section-panel mt-4 px-3">
             @foreach (var row in _visibleRows)
             {
-                <PlatformSettingRow Row="row"
-                                    IntegrationId="@IntegrationId"
-                                    IntegrationScope="@IntegrationScope"
-                                    IsRequired="@IsSettingRequired(row.Key)"
-                                    CanManage="CanManage"
-                                    EditValue="@GetEditValue(row.Key)"
-                                    EditValues="@GetEditValues(row)"
-                                    IsSaving="@(string.Equals(SavingKey, row.Key, StringComparison.Ordinal))"
-                                    Error="@GetError(row.Key)"
-                                    EditValueChanged="@(v => EditValueChanged.InvokeAsync((row.Key, v)))"
-                                    EditValuesChanged="@(v => EditValuesChanged.InvokeAsync((row.Key, v)))"
-                                    OnSave="@(() => OnSave.InvokeAsync(row))"
-                                    OnClear="@(() => OnClear.InvokeAsync(row))"
-                                    OnReset="@(() => OnReset.InvokeAsync(row))" />
+                @SettingRow(row)
             }
         </div>
+    }
+
+    @if (_advancedRows.Count > 0)
+    {
+        <ManagementAdvancedSection Title="@AdvancedTitle"
+                                   Subtitle="Most integrations never need these."
+                                   InitiallyOpen="_advancedOpen"
+                                   Class="mt-4">
+            @foreach (var row in _advancedRows)
+            {
+                @SettingRow(row)
+            }
+        </ManagementAdvancedSection>
     }
 }
 
 @code {
+    private RenderFragment SettingRow(PlatformSettingResolvedDto row) =>
+        @<PlatformSettingRow Row="row"
+                             IntegrationId="@IntegrationId"
+                             IntegrationScope="@IntegrationScope"
+                             IsRequired="@IsSettingRequired(row.Key)"
+                             CanManage="CanManage"
+                             EditValue="@GetEditValue(row.Key)"
+                             EditValues="@GetEditValues(row)"
+                             IsSaving="@(string.Equals(SavingKey, row.Key, StringComparison.Ordinal))"
+                             Error="@GetError(row.Key)"
+                             EditValueChanged="@(v => EditValueChanged.InvokeAsync((row.Key, v)))"
+                             EditValuesChanged="@(v => EditValuesChanged.InvokeAsync((row.Key, v)))"
+                             OnSave="@(() => OnSave.InvokeAsync(row))"
+                             OnClear="@(() => OnClear.InvokeAsync(row))"
+                             OnReset="@(() => OnReset.InvokeAsync(row))" />;
+
     [Parameter] public IReadOnlyList<PlatformSettingResolvedDto> Rows { get; set; } = Array.Empty<PlatformSettingResolvedDto>();
 
     [Parameter] public string ActiveCategory { get; set; } = "";
@@ -93,6 +109,20 @@ else
 
     private IReadOnlyList<PlatformSettingResolvedDto> _visibleRows = Array.Empty<PlatformSettingResolvedDto>();
 
+    private IReadOnlyList<PlatformSettingResolvedDto> _advancedRows = Array.Empty<PlatformSettingResolvedDto>();
+
+    private bool _advancedOpen;
+
+    /// <summary>Says how many are changed, so that a change is noticed while the section is closed.</summary>
+    private string AdvancedTitle
+    {
+        get
+        {
+            var changed = _advancedRows.Count(r => r.HasPlatformOverride);
+            return changed == 0 ? "Advanced settings" : $"Advanced settings ({changed} changed)";
+        }
+    }
+
     private bool ShowCategoryTabs => _categories.Count > 1;
 
     private bool ShowDemoBanner =>
@@ -101,7 +131,7 @@ else
     protected override void OnParametersSet()
     {
         _categories = PlatformSettingUiHelpers.GetOrderedCategories(Rows.Select(r => r.Category));
-        _visibleRows = string.IsNullOrEmpty(ActiveCategory)
+        var rows = string.IsNullOrEmpty(ActiveCategory)
             ? Rows
                 .OrderBy(r => PlatformSettingUiHelpers.GetCategoryOrder(r.Category))
                 .ThenBy(r => r.DisplayName, StringComparer.Ordinal)
@@ -110,6 +140,10 @@ else
                 .Where(r => string.Equals(r.Category, ActiveCategory, StringComparison.Ordinal))
                 .OrderBy(r => r.DisplayName, StringComparer.Ordinal)
                 .ToList();
+        _visibleRows = rows.Where(r => !r.IsAdvanced).ToList();
+        _advancedRows = rows.Where(r => r.IsAdvanced).ToList();
+        // Opened for a problem, and not closed again under the operator's hands once it is solved.
+        _advancedOpen |= _advancedRows.Any(r => r.Problem is not null);
     }
 
     private Task OnActiveCategoryChanged(string category) =>

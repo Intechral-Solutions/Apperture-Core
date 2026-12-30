@@ -1,8 +1,9 @@
 using Apperture.Core.Application.Integration;
+using Apperture.ModuleSdk.Abstractions;
 
 namespace Apperture.Core.Application.PlatformSettings;
 
-/// <summary>The settings an integration can have: Apperture's own and those of every module.</summary>
+/// <summary>The settings an integration can have: Apperture's own, those of every module, and the time limits of the modules' steps.</summary>
 public sealed class CompositeIntegrationSettingDefinitionRegistry : IIntegrationSettingDefinitionRegistry
 {
     private readonly IReadOnlyList<PlatformSettingDefinition> _definitions;
@@ -10,7 +11,8 @@ public sealed class CompositeIntegrationSettingDefinitionRegistry : IIntegration
 
     public CompositeIntegrationSettingDefinitionRegistry(
         IntegrationSettingDefinitionRegistry platformRegistry,
-        IIntegrationConfigurationRegistry modules)
+        IIntegrationConfigurationRegistry modules,
+        IEnumerable<IModule> knownModules)
     {
         var list = new List<PlatformSettingDefinition>(platformRegistry.GetAll());
         foreach (var moduleId in modules.GetRegisteredModuleIds())
@@ -18,6 +20,8 @@ public sealed class CompositeIntegrationSettingDefinitionRegistry : IIntegration
             if (modules.TryGetModuleConfiguration(moduleId, out var configuration))
                 list.AddRange(ModuleSettingDefinitions.For(moduleId, configuration.Settings));
         }
+
+        list.AddRange(StepTimeLimitSettings.For(knownModules));
 
         // SQL Server compares keys without looking at capital letters.
         var taken = new Dictionary<string, PlatformSettingDefinition>(StringComparer.OrdinalIgnoreCase);

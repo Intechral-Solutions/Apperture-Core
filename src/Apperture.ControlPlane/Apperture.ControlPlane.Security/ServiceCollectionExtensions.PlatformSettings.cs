@@ -5,6 +5,7 @@ using Apperture.Core.Application.Notifications.Instances;
 using Apperture.Core.Application.PlatformEvents;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
+using Apperture.ModuleSdk.Abstractions;
 using Apperture.Persistence.SqlServer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +42,8 @@ public static class PlatformSettingsServiceCollectionExtensions
         services.AddSingleton<IIntegrationSettingDefinitionRegistry>(sp =>
             new CompositeIntegrationSettingDefinitionRegistry(
                 sp.GetRequiredService<IntegrationSettingDefinitionRegistry>(),
-                sp.GetRequiredService<IIntegrationConfigurationRegistry>()));
+                sp.GetRequiredService<IIntegrationConfigurationRegistry>(),
+                sp.GetRequiredService<IEnumerable<IModule>>()));
         services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
         services.AddScoped<IntegrationSettingsService>();
         services.AddScoped<IIntegrationSettingsService>(sp => sp.GetRequiredService<IntegrationSettingsService>());

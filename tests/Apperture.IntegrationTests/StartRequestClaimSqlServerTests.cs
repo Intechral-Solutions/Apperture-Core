@@ -3,13 +3,16 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Reflection;
 using Apperture.Core.Application.Execution;
+using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.OperationItems;
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Operations;
 using Apperture.Core.Domain.Workflow;
 using Apperture.IntegrationTests.Audit;
 using Apperture.ModuleSdk.Abstractions;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Migrations;
 using Apperture.Persistence.SqlServer.Options;
@@ -35,7 +38,7 @@ namespace Apperture.IntegrationTests;
 /// versioning off and on, because a reader waits for a writer in only one of the two.
 /// </summary>
 [Collection(SqlServerIntegrationCollection.Name)]
-public sealed class StartRequestClaimSqlServerTests
+public sealed partial class StartRequestClaimSqlServerTests
 {
     private const string Run = "run-1";
     private const string EventType = "test.step.did_something";
@@ -212,7 +215,7 @@ public sealed class StartRequestClaimSqlServerTests
             if (step.Name != bench.StepNames[^1])
                 return;
             await stopping.CancelAsync();
-            stop.ThrowIfCancellationRequested();
+            await Task.Delay(Timeout.Infinite, stop);
         });
         (await stopped.TryClaimAsync()).Should().BeTrue();
 
@@ -226,9 +229,7 @@ public sealed class StartRequestClaimSqlServerTests
             calls.Enqueue("B:" + step.Name);
             return Task.CompletedTask;
         });
-        (await next.TryClaimAsync()).Should().BeFalse("the claim has not run out");
-        await bench.ExpireClaimAsync();
-        (await next.TryClaimAsync()).Should().BeTrue();
+        (await next.TryClaimAsync()).Should().BeTrue("a worker that stops hands its run over");
         await next.ProcessAsync();
 
         calls.Should().Equal([.. bench.StepNames.Select(x => "A:" + x), "B:" + bench.StepNames[^1]]);
@@ -489,6 +490,35 @@ public sealed class StartRequestClaimSqlServerTests
         await bench.Scratch.MigrateToAsync(Iam102b_MfaReplacementCandidates.MigrationId);
         await bench.Scratch.MigrateToCurrentAsync();
         (await bench.ReadAsync(run: "finished")).Statuses.Should().AllBe("completed");
+    }
+
+    /// <summary>
+    /// The previous release always numbers its attempt as the first. So going back removes the attempts of the step an unfinished run is at, and
+    /// keeps every step that is done.
+    /// </summary>
+    [Fact]
+    public async Task Going_back_frees_only_the_step_an_unfinished_run_is_at()
+    {
+        await using var bench = await Bench.CreateAsync(workflow: true, rcsi: true);
+        foreach (var status in new[] { "parked", "running", "completed" })
+        {
+            await bench.SeedBeforeUpgradeAsync(status, status, status, claimed: false);
+            await bench.Scratch.ExecuteAsync($"""
+                UPDATE WorkflowInstances SET CurrentStepName = N'two' WHERE Id = N'i-{status}';
+                INSERT INTO WorkflowStepInstances (WorkflowInstanceId, StepName, Attempt, Status, StartedAt)
+                VALUES (N'i-{status}', N'one', 1, N'completed', SYSDATETIMEOFFSET()), (N'i-{status}', N'two', 1, N'interrupted', SYSDATETIMEOFFSET());
+                """);
+        }
+
+        await bench.Scratch.MigrateToAsync(Iam102b_MfaReplacementCandidates.MigrationId);
+
+        async Task<int> LeftAsync(string run, string step) => await bench.Scratch.ScalarAsync<int>(
+            $"SELECT COUNT(*) FROM WorkflowStepInstances WHERE WorkflowInstanceId = N'i-{run}' AND StepName = N'{step}';");
+        (await LeftAsync("parked", "two")).Should().Be(0);
+        (await LeftAsync("running", "two")).Should().Be(0);
+        (await LeftAsync("completed", "two")).Should().Be(1);
+        foreach (var run in new[] { "parked", "running", "completed" })
+            (await LeftAsync(run, "one")).Should().Be(1);
     }
 
     /// <summary>The rule module authors are given: return when the work is done, throw when it is not. A return is never second-guessed.</summary>
@@ -846,7 +876,7 @@ public sealed class StartRequestClaimSqlServerTests
         {
             await SaveItemAsync(step, first);
             await stopping.CancelAsync();
-            stop.ThrowIfCancellationRequested();
+            await Task.Delay(Timeout.Infinite, stop);
         });
         (await a.TryClaimAsync()).Should().BeTrue();
         await Record.ExceptionAsync(() => a.ProcessAsync(stopping.Token));
@@ -878,7 +908,7 @@ public sealed class StartRequestClaimSqlServerTests
             if (step.Name != bench.StepNames[^1])
                 return;
             await stopping.CancelAsync();
-            stop.ThrowIfCancellationRequested();
+            await Task.Delay(Timeout.Infinite, stop);
         });
         (await worker.TryClaimAsync()).Should().BeTrue();
         await Record.ExceptionAsync(() => worker.ProcessAsync(stopping.Token));
@@ -961,6 +991,33 @@ public sealed class StartRequestClaimSqlServerTests
 
         public AuditSqlScratch Scratch { get; }
 
+        /// <summary>A stopping worker tells its step to stop at once, unless a test sets something else.</summary>
+        public StepExecutionOptions Steps { get; set; } = new()
+        {
+            ShutdownWait = TimeSpan.Zero, StopGrace = TimeSpan.FromSeconds(5), CancelCheckInterval = TimeSpan.FromMilliseconds(200)
+        };
+
+        /// <summary>What the module sets in code, for every step.</summary>
+        public TimeSpan? TimeLimit { get; set; }
+
+        /// <summary>The integration the seeded run belongs to.</summary>
+        public string? Integration { get; set; }
+
+        /// <summary>Saves a time limit of an integration as it is stored, for the first step or the operation.</summary>
+        public async Task SaveTimeLimitAsync(string integration, string valueJson)
+        {
+            await using var db = Scratch.NewDb();
+            await new SqlPlatformSettingValueRepository(db).UpsertAsync(
+                new PlatformSettingValue
+                {
+                    Key = _workflow ? StepTimeLimitSettings.KeyOfStep("Test.Flow", "one") : StepTimeLimitSettings.KeyOfOperation("Test.Act"),
+                    ScopeKind = PlatformSettingScopeConstants.IntegrationKind,
+                    ScopeId = integration,
+                    ValueJson = valueJson
+                },
+                expectedRowVersion: null);
+        }
+
         /// <summary>A workflow of two steps, or the one step an operation has.</summary>
         public string[] StepNames => _workflow ? ["one", "two"] : ["Act"];
 
@@ -979,9 +1036,9 @@ public sealed class StartRequestClaimSqlServerTests
             AddRun(db, Run, "requested");
             var now = DateTimeOffset.UtcNow;
             if (_workflow)
-                db.WorkflowStartRequests.Add(new WorkflowStartRequestEntity { RunId = Run, WorkflowInstanceId = "i-" + Run, WorkflowDefinitionId = "Test.Flow", CreatedAt = now, Status = "requested" });
+                db.WorkflowStartRequests.Add(new WorkflowStartRequestEntity { RunId = Run, WorkflowInstanceId = "i-" + Run, WorkflowDefinitionId = "Test.Flow", IntegrationId = Integration, CreatedAt = now, Status = "requested" });
             else
-                db.OperationStartRequests.Add(new OperationStartRequestEntity { RunId = Run, OperationInstanceId = "i-" + Run, OperationDefinitionId = "Test.Act", CreatedAt = now, Status = "requested" });
+                db.OperationStartRequests.Add(new OperationStartRequestEntity { RunId = Run, OperationInstanceId = "i-" + Run, OperationDefinitionId = "Test.Act", IntegrationId = Integration, CreatedAt = now, Status = "requested" });
             await db.SaveChangesAsync();
         }
 
@@ -1027,20 +1084,25 @@ public sealed class StartRequestClaimSqlServerTests
             services.AddClaimedStepExecution();
             services.AddSingleton(code);
             services.AddScoped<IWorkflowExecutor, StepExecutor>();
-            services.AddSingleton<IWorkflowDefinitionResolver, Definitions>();
-            services.AddSingleton<IOperationRegistryService, Definitions>();
+            services.AddSingleton<IWorkflowDefinitionResolver>(new Definitions(TimeLimit));
+            services.AddSingleton<IOperationRegistryService>(new Definitions(TimeLimit));
+            services.AddSingleton<IIntegrationSettingDefinitionRegistry>(new CompositeIntegrationSettingDefinitionRegistry(
+                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [new Definitions(TimeLimit)]));
+            services.AddScoped<IPlatformSettingValueRepository, SqlPlatformSettingValueRepository>();
+            services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
             services.AddSingleton(Unused<IModuleRegistryService>.Create());
             services.AddSingleton(Unused<IProcedureRegistryService>.Create());
             return services.BuildServiceProvider(validateScopes: true);
         }
 
-        public StartRequestWorker HostedWorker(IServiceProvider services) =>
+        public StartRequestWorker HostedWorker(IServiceProvider services, IHostApplicationLifetime? lifetime = null) =>
             new(services.GetRequiredService<IServiceScopeFactory>(),
                 services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<StartRequestWorker>>(),
                 Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }),
                 Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }),
+                Options.Create(Steps),
                 Options.Create(new RuntimeHostIdentityOptions()),
-                Unused<IHostApplicationLifetime>.Create());
+                lifetime ?? Unused<IHostApplicationLifetime>.Create());
 
         public WorkerUnderTest Worker(string name, StepCode code, params IInterceptor[] interceptors)
         {
@@ -1050,16 +1112,17 @@ public sealed class StartRequestClaimSqlServerTests
             _owned.Add(services);
             var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
             var executor = new ScopedStepExecutor(services.GetRequiredService<IServiceScopeFactory>());
-            var definitions = new Definitions();
+            var definitions = new Definitions(TimeLimit);
+            var settings = scope.ServiceProvider.GetRequiredService<IIntegrationSettingsResolver>();
             if (_workflow)
             {
                 var p = new WorkflowStartRequestProcessor(
-                    db, executor, definitions, name, Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null);
+                    db, executor, definitions, name, Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps), settings: settings);
                 return new WorkerUnderTest(p.TryClaimAsync, p.ProcessClaimedAsync);
             }
 
             var o = new OperationStartRequestProcessor(
-                db, executor, definitions, name, Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null);
+                db, executor, definitions, name, Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps), settings: settings);
             return new WorkerUnderTest(o.TryClaimAsync, o.ProcessClaimedAsync);
         }
 
@@ -1075,6 +1138,19 @@ public sealed class StartRequestClaimSqlServerTests
             await connection.OpenAsync();
             await using var command = new SqlCommand("WAITFOR DELAY '00:00:05'", connection) { CommandTimeout = 1 };
             return await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+        }
+
+        /// <summary>The login exists nowhere, so SQL Server refuses it with error 18456.</summary>
+        public async Task<SqlException> RefusedLoginAsync()
+        {
+            var settings = new SqlConnectionStringBuilder(Scratch.ConnectionString)
+            {
+                UserID = "nobody-" + Guid.NewGuid().ToString("N"), Password = Guid.NewGuid().ToString("N"), IntegratedSecurity = false, ConnectRetryCount = 0
+            };
+            await using var connection = new SqlConnection(settings.ConnectionString);
+            var refused = await Assert.ThrowsAsync<SqlException>(() => connection.OpenAsync());
+            refused.Number.Should().Be(18456);
+            return refused;
         }
 
         public Task<int> OpenTransactionsAsync(string name) => Scratch.ScalarAsync<int>($"""
@@ -1165,12 +1241,24 @@ public sealed class StartRequestClaimSqlServerTests
         }
     }
 
-    private sealed class Definitions : IWorkflowDefinitionResolver, IOperationRegistryService
+    private sealed class Definitions(TimeSpan? timeLimit) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
     {
-        private static readonly OperationDefinition Act = new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []);
+        private OperationDefinition Act { get; } =
+            new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit };
+
+        private WorkflowDefinition Flow { get; } = new(new WorkflowDefinitionId("Test.Flow"), "Flow", "Test", ["one", "two"])
+        {
+            StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>()
+        };
+
+        public ModuleManifest GetManifest() => new("Test", "Test", "1.0.0", "");
+
+        public IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(CancellationToken cancellationToken = default) => new[] { Flow }.ToAsyncEnumerable();
+
+        public IAsyncEnumerable<OperationDefinition> GetOperationsAsync(CancellationToken cancellationToken = default) => new[] { Act }.ToAsyncEnumerable();
 
         public ValueTask<WorkflowDefinition?> GetByIdAsync(WorkflowDefinitionId id, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<WorkflowDefinition?>(new WorkflowDefinition(id, "Flow", "Test", ["one", "two"]));
+            ValueTask.FromResult<WorkflowDefinition?>(Flow);
 
         public ValueTask<IReadOnlyList<OperationDefinition>> ListAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<OperationDefinition>>([Act]);
         public ValueTask<OperationDefinition?> GetOperationAsync(OperationId operationId, CancellationToken cancellationToken = default) => ValueTask.FromResult<OperationDefinition?>(Act);

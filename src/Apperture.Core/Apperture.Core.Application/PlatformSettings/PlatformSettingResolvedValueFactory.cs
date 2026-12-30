@@ -37,6 +37,7 @@ public static class PlatformSettingResolvedValueFactory
             Source = source,
             IsEditable = def.Editable,
             RequiresRestart = def.RequiresRestart,
+            IsAdvanced = def.IsAdvanced,
             RowVersionBase64 = rowVersion is { Length: > 0 } ? Convert.ToBase64String(rowVersion) : null,
             MinInteger = def.MinInteger,
             MaxInteger = def.MaxInteger,

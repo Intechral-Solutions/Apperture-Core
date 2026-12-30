@@ -12,4 +12,10 @@ public sealed record OperationDefinition(
     string? ModuleId,
     OperationCategory Category,
     InputSpecification? Inputs,
-    IReadOnlyList<PermissionDescriptor> RequiredPermissions);
+    IReadOnlyList<PermissionDescriptor> RequiredPermissions)
+{
+    /// <summary>
+    /// How long the operation may run. Null for the worker's default. An operator can set another limit for an integration.
+    /// </summary>
+    public TimeSpan? TimeLimit { get; init; }
+}

@@ -920,7 +920,7 @@
     {
         await InvokeActionAsync(
             () => Client.CancelRunAsync(RunId),
-            ok: _ => "Cancel requested (cooperative). Refresh to observe applied outcome.");
+            ok: _ => "Cancel requested. A running step is told to stop within a few seconds, and work it has already done is not undone. Refresh to see the outcome.");
     }
 
     private async Task RetryAsync()

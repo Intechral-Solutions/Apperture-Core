@@ -31,6 +31,12 @@ AppHost sets `APERTURE_RUNTIME_ID=worker-local` and `ScheduleDispatch__RuntimePl
 
 Windows Service packaging, Docker orchestration, and Azure adapters are **deferred** (SWM-9 audit). Bootstrap config under ProgramData does not start WorkerHost for you. Direct Management process control remains out of scope.
 
+## Stopping a worker
+
+A stopping worker lets its current step go on for up to 60 seconds, then tells it to stop and gives it 30 seconds more. Once the step has ended, another worker continues the run at once. When the step ignores the signal, its run waits about 2 minutes for another worker instead. Give the process at least 2 minutes before it is killed (`stop_grace_period: 2m` in Compose, `terminationGracePeriodSeconds: 120` in Kubernetes). When it is killed sooner, nothing is lost, but the run waits about 2 minutes for another worker and the interrupted step runs again.
+
+The times are `StepExecution:ShutdownWait` and `StepExecution:StopGrace`. When you raise them, raise the platform's stop time as well: it must be their sum plus 30 seconds.
+
 ## Observe health (supported)
 
 | Surface | Purpose |
