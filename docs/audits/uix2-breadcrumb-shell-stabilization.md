@@ -63,6 +63,8 @@ UIX-2 addressed six related failures in the Management UI shell:
 | MainLayout does **not** subscribe to `Changed` | NavRail sole rebuild owner; layout SHC only if domain name changes |
 | `DashboardHome` load in `OnAfterRenderAsync` | Body swap after chrome first paint |
 
+NAV-2.3 added a second listener: `TopBarOrientation` also subscribes to `Changed`, because the area link in the trail depends on the person's menu. It redraws only when its links differ, after a `Task.Yield()`. `MainLayout` still does not subscribe.
+
 ## Pass 9 — Do not await shell mount inside App OnAfterRender (after pass 8)
 
 ### Evidence (after pass 8)

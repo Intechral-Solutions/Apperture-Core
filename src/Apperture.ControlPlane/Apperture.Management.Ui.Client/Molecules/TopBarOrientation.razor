@@ -128,8 +128,10 @@
     }
 
     private void OnMenusChanged() =>
-        _ = InvokeAsync(() =>
+        _ = InvokeAsync(async () =>
         {
+            // UIX-2: let the rail finish its own redraw first.
+            await Task.Yield();
             if (_disposed)
                 return;
 

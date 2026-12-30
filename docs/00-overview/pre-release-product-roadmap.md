@@ -418,7 +418,7 @@ LFC-1.0–LFC-1.3 closed against
    already resolved, so attaching a Connections leaf later needs no new permission; Services stores no
    grouping/domain membership; and `connection.browse` authorization derives from Connection authorization,
    never from future grouping membership. The gate also records a standing finding for this one to own:
-   **`/connections` is currently reachable from no rail item at all** (ADR-0040 rule 3 keeps it off-rail).
+   `/connections` was reachable from no rail item (ADR-0040 rule 3 kept it off-rail). NAV-2.3 resolved this: All Connections is in the Services area.
 
 Full rulings on the Components/Resource-Catalog/Services boundary:
 [`components-services-catalog/README.md`](../01-architecture/transitions/components-services-catalog/README.md).
@@ -462,7 +462,7 @@ as something they did *not* build remain accurate as written.
 
 ## Track 1 — Product Experience & UI Overhaul
 
-- Navigation / product shell — **NAV-1 rail overhaul is complete** (Control Center / Integrations / Business Data / Config). That shipped rail is **not** near-term item 8 (cross-context grouping), which the post-RC1 Workspace direction now supersedes.
+- Navigation / product shell — **NAV-1 rail overhaul is complete** (Control Center / Integrations / Business Data / Config); NAV-2.3 added Services. That shipped rail is **not** near-term item 8 (cross-context grouping), which the post-RC1 Workspace direction now supersedes.
 - Layout system
 - Progressive disclosure
 - Settings panels coherence

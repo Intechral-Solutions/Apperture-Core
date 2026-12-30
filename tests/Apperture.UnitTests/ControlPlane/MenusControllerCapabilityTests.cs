@@ -40,11 +40,7 @@ public sealed class MenusControllerCapabilityTests
     public void Every_defined_menu_capability_token_is_explicitly_mapped()
     {
         var everything = AllCapabilities();
-        var tokens = typeof(DomainMenuCapabilityTokens)
-            .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
-            .Where(f => f is { IsLiteral: true, FieldType: var t } && t == typeof(string))
-            .Select(f => (string)f.GetRawConstantValue()!)
-            .ToList();
+        var tokens = DefinedTokens();
 
         tokens.Should().NotBeEmpty();
         foreach (var token in tokens)
@@ -56,6 +52,37 @@ public sealed class MenusControllerCapabilityTests
         }
     }
 
+    /// <summary>Each capability alone opens only its own entries, so a token mapped to the wrong one fails here.</summary>
+    [Fact]
+    public void Each_capability_allows_only_its_own_tokens()
+    {
+        var expected = new Dictionary<string, string[]>
+        {
+            [nameof(OperatorCapabilitiesDto.CanViewAudit)] = [DomainMenuCapabilityTokens.ViewAudit],
+            [nameof(OperatorCapabilitiesDto.CanViewIntegrations)] = [DomainMenuCapabilityTokens.ViewIntegrations],
+            [nameof(OperatorCapabilitiesDto.CanViewConnections)] = [DomainMenuCapabilityTokens.ViewConnections],
+            [nameof(OperatorCapabilitiesDto.CanViewGovernance)] = [DomainMenuCapabilityTokens.ViewGovernance],
+            [nameof(OperatorCapabilitiesDto.CanViewManagedContacts)] = [DomainMenuCapabilityTokens.ViewManagedContacts],
+            [nameof(OperatorCapabilitiesDto.CanViewNotificationDefinitions)] =
+                [DomainMenuCapabilityTokens.ViewNotificationDefinitions, DomainMenuCapabilityTokens.ViewComponents],
+            [nameof(OperatorCapabilitiesDto.CanViewConnectorDefinitions)] = [DomainMenuCapabilityTokens.ViewComponents],
+            [nameof(OperatorCapabilitiesDto.CanViewPlatformSettings)] = [DomainMenuCapabilityTokens.ViewPlatformSettings],
+            [nameof(OperatorCapabilitiesDto.CanManageModules)] = [DomainMenuCapabilityTokens.ManageModules],
+            [nameof(OperatorCapabilitiesDto.CanViewAuthConfiguration)] = [DomainMenuCapabilityTokens.ViewAuthConfiguration],
+            [nameof(OperatorCapabilitiesDto.CanManageSchedules)] = [DomainMenuCapabilityTokens.ManageSchedules],
+        };
+        var tokens = DefinedTokens();
+        var capabilities = CapabilityNames();
+        capabilities.Should().Contain(expected.Keys);
+
+        foreach (var capability in capabilities)
+        {
+            var held = Capabilities(name => name == capability);
+            tokens.Where(token => MenusController.HasCapability(held, token))
+                .Should().BeEquivalentTo(expected.GetValueOrDefault(capability, []), "only '{0}' is held", capability);
+        }
+    }
+
     [Fact]
     public void Unknown_token_is_denied_even_with_every_capability()
     {
@@ -63,14 +90,27 @@ public sealed class MenusControllerCapabilityTests
     }
 
     /// <summary>Capabilities with every flag on, so a new flag is covered without editing this test.</summary>
-    private static OperatorCapabilitiesDto AllCapabilities()
+    private static OperatorCapabilitiesDto AllCapabilities() => Capabilities(_ => true);
+
+    private static OperatorCapabilitiesDto Capabilities(Func<string, bool> isHeld)
     {
-        var constructor = typeof(OperatorCapabilitiesDto).GetConstructors()
-            .OrderByDescending(c => c.GetParameters().Length)
-            .First();
+        var constructor = Constructor();
         var arguments = constructor.GetParameters()
-            .Select(p => p.ParameterType == typeof(bool) ? true : p.HasDefaultValue ? p.DefaultValue : null)
+            .Select(p => p.ParameterType == typeof(bool) ? isHeld(p.Name!) : p.HasDefaultValue ? p.DefaultValue : null)
             .ToArray();
         return (OperatorCapabilitiesDto)constructor.Invoke(arguments);
     }
+
+    private static List<string> CapabilityNames() =>
+        Constructor().GetParameters().Where(p => p.ParameterType == typeof(bool)).Select(p => p.Name!).ToList();
+
+    private static ConstructorInfo Constructor() =>
+        typeof(OperatorCapabilitiesDto).GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
+
+    private static List<string> DefinedTokens() =>
+        typeof(DomainMenuCapabilityTokens)
+            .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+            .Where(f => f is { IsLiteral: true, FieldType: var t } && t == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToList();
 }

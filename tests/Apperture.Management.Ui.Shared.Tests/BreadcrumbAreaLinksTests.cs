@@ -28,6 +28,23 @@ public sealed class BreadcrumbAreaLinksTests
         shown.Skip(1).Should().Equal(parents.Skip(1));
     }
 
+    /// <summary>The addresses before any menu is applied, which are also the ones shown while the menus load.</summary>
+    [Theory]
+    [InlineData("/runs", "Integrations=/integrations")]
+    [InlineData("/runs/r1", "Integrations=/integrations;Runs=/runs")]
+    [InlineData("/schedules", "Integrations=/integrations")]
+    [InlineData("/schedules/new", "Integrations=/integrations;Schedules=/schedules")]
+    [InlineData("/schedules/s1", "Integrations=/integrations;Schedules=/schedules")]
+    [InlineData("/connections", "Services=/connections")]
+    [InlineData("/connections/new", "Services=/connections;Connections=/connections")]
+    [InlineData("/connections/c1", "Services=/connections;Connections=/connections")]
+    public void The_trail_names_and_links_every_parent(string path, string expected)
+    {
+        var parents = ManagementBreadcrumbResolver.ResolveOrientation(path).Parents;
+
+        string.Join(';', parents.Select(p => $"{p.Label}={p.Href}")).Should().Be(expected);
+    }
+
     [Fact]
     public void A_trail_that_does_not_start_with_an_area_is_unchanged()
     {

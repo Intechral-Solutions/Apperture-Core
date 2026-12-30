@@ -303,7 +303,7 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
         layout.Should().Contain("never StateHasChanged the layout on navigation");
         layout.Should().Contain("_bodyReady");
         layout.Should().Contain("chrome-first");
-        // Sole Changed owner is NavRail — dual SHC after menus orphaned components.
+        // The layout never listens to menu Changed — dual layout+rail SHC after menus orphaned components.
         layout.Should().NotContain("DomainMenuService.Changed +=");
         layout.Should().NotContain("OnMenusChanged");
         layout.Should().NotContain("protected override async Task OnInitializedAsync");

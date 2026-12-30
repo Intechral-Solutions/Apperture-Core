@@ -2,6 +2,8 @@
 
 Working record for the operator information-architecture change. Runtime source of truth after ship: `ControlPanelMenuDefinitions`, `RouteToSectionResolver`, `control-panel-ui.md`.
 
+> **Later change:** NAV-2.3 added the Services area with All Connections, and moved Runs and Schedules to Integrations. See [navigation-registry](../navigation-registry/). The text below describes NAV-1 as it shipped.
+
 Legend: **redirect** = `NavigateTo(..., replace: true)`; **alias** = same page, new canonical URL preferred; **keep** = same URL; **new** = added in NAV-1.
 
 | Old destination | New destination | Redirect / alias | Functionality |

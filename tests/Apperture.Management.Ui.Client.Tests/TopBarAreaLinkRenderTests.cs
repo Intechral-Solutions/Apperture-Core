@@ -62,6 +62,21 @@ public sealed class TopBarAreaLinkRenderTests : BunitContext
     }
 
     [Fact]
+    public async Task The_area_link_still_follows_the_menus_after_moving_to_another_page()
+    {
+        _http.Respond("menus", HttpStatusCode.OK, RunsOnly);
+        await _menus.LoadMenusAsync();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/runs");
+        var bar = Render<TopBarOrientation>();
+        Links(bar).Should().Equal("/runs");
+
+        navigation.NavigateTo("/runs/r2");
+
+        bar.WaitForAssertion(() => Links(bar).Should().Equal("/runs", "/runs"));
+    }
+
+    [Fact]
     public async Task A_failed_load_keeps_the_links()
     {
         _http.Respond("menus", HttpStatusCode.InternalServerError);
