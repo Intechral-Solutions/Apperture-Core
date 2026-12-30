@@ -52,6 +52,18 @@ public sealed class LaunchInputServiceTests
         result.Sources[Rows].Should().Be(InputSources.Default);
     }
 
+    /// <summary>A link to a secret already stops the hosts. This is the second lock: a secret never reaches the saved values of a run.</summary>
+    [Fact]
+    public async Task A_secret_is_never_read_into_a_run()
+    {
+        var settings = new SavedTestSettings().With(FileImportSettingKeys.MaxRowsPerImport, 7, isSensitive: true);
+
+        var result = await For(settings).ResolveAsync(Import, "int-1", Fixture(), InputSources.Entered);
+
+        result.Values[Rows].Should().Be(1000L);
+        result.Sources[Rows].Should().Be(InputSources.Default);
+    }
+
     [Fact]
     public async Task A_saved_value_that_cannot_be_used_is_named_and_never_replaced_by_the_default()
     {

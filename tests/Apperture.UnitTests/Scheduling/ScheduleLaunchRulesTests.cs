@@ -190,7 +190,7 @@ public sealed class ScheduleLaunchRulesTests
 
         var change = () => rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(ProcedureId: "Sample.HelloWorld.procedures.opPing")).AsTask();
 
-        await change.Should().ThrowAsync<ScheduleInputException>();
+        (await change.Should().ThrowAsync<ScheduleInputException>()).Which.Message.Should().Contain("procedure of a schedule cannot be changed");
     }
 
     [Fact]
@@ -217,6 +217,18 @@ public sealed class ScheduleLaunchRulesTests
         var create = () => rig.Schedules.CreateScheduleAsync(rig.New() with { ProcedureId = procedureId }).AsTask();
 
         await create.Should().ThrowAsync<ScheduleInputException>();
+    }
+
+    [Fact]
+    public async Task A_new_schedule_for_work_that_no_procedure_starts_is_refused()
+    {
+        await using var rig = await Rig.CreateAsync();
+        var target = ScheduledTarget.For(ScheduledJobType.WorkflowExecution, "Sample.HelloWorld.Undescribed");
+
+        var create = () => rig.Schedules.CreateScheduleAsync(rig.New(inputs: null) with { ProcedureId = null, Target = target }).AsTask();
+
+        (await create.Should().ThrowAsync<ScheduleInputException>()).Which.Message.Should().Contain("No procedure of this integration starts");
+        rig.Harness.Db.ScheduleDefinitions.Should().BeEmpty();
     }
 
     private static Dictionary<string, object?> Named(string name) => new() { ["name"] = name };

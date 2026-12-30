@@ -34,7 +34,7 @@ internal sealed class SavedTestSettings : IIntegrationSettingsResolver
 {
     private readonly Dictionary<string, PlatformSettingResolvedValue> _values = new(StringComparer.Ordinal);
 
-    public SavedTestSettings With(string key, object value, PlatformSettingValueSource source = PlatformSettingValueSource.Database, string? problem = null)
+    public SavedTestSettings With(string key, object value, PlatformSettingValueSource source = PlatformSettingValueSource.Database, string? problem = null, bool isSensitive = false)
     {
         _values[key] = new PlatformSettingResolvedValue
         {
@@ -47,6 +47,7 @@ internal sealed class SavedTestSettings : IIntegrationSettingsResolver
             CurrentValue = value,
             Source = source,
             Problem = problem,
+            IsSensitive = isSensitive,
         };
         return this;
     }

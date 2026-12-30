@@ -25,7 +25,7 @@
 | A9 | A form sent unchanged records no value as entered | `ProcedureParameterFormTests`, `ManagementHostScheduleInputsHttpTests` |
 | A10 | A faulty link stops both hosts and is named | `InputFromSettingTests`, one row for each rule |
 | A11 | One firing starts at most one run, also after another worker takes it over | Existing suites, `OneLaunchPathSqlServerTests` |
-| A12 | Existing schedules are handled as section 3 says | `OneLaunchPathSqlServerTests`, with rows from before the migration |
+| A12 | Existing schedules are handled as section 3 says | `OneLaunchPathSqlServerTests`, with rows from before the migration. `ScheduleDispatchTests` for work that no procedure starts |
 
 ## 2. Changes
 

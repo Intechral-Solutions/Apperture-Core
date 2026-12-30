@@ -288,6 +288,9 @@ public sealed class ScheduleDispatchTests
         await RunAsync(db, [new HelloWorldModule()], asOfUtc: DateTimeOffset.UtcNow.AddMinutes(2));
 
         Json((await db.WorkflowStartRequests.AsNoTracking().SingleAsync()).ParametersJson)["name"].Should().Be("Ada");
+        var state = await db.ScheduleStates.AsNoTracking().SingleAsync();
+        state.LastOutcome.Should().Be("Dispatched");
+        state.LastOutcomeReason.Should().BeNull("the reason of the earlier firing would explain a success with a failure");
     }
 
     [Theory]
@@ -329,6 +332,28 @@ public sealed class ScheduleDispatchTests
         await RunAsync(db, [new HelloWorldModule()]);
 
         (await db.WorkflowStartRequests.AsNoTracking().SingleAsync()).ProcedureId.Should().Be("Sample.HelloWorld.procedures.greet");
+    }
+
+    /// <summary>An older schedule may start work that no procedure describes. It starts as it always did, without values.</summary>
+    [Fact]
+    public async Task A_schedule_from_before_whose_work_no_procedure_starts_runs_without_values()
+    {
+        var db = NewDb();
+        await SeedAsync(db, "Sample.HelloWorld", "Sample.HelloWorld.HelloWorld", procedureId: null, inputsJson: null);
+
+        await RunAsync(db, [new WithoutProcedures(new HelloWorldModule())]);
+
+        (await db.ScheduleRuns.AsNoTracking().SingleAsync()).Outcome.Should().Be("Dispatched");
+        var request = await db.WorkflowStartRequests.AsNoTracking().SingleAsync();
+        request.ProcedureId.Should().BeNull();
+        request.ParametersJson.Should().BeNull();
+    }
+
+    private sealed class WithoutProcedures(IModule inner) : IModule
+    {
+        public ModuleManifest GetManifest() => inner.GetManifest() with { Procedures = [] };
+
+        public IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(CancellationToken cancellationToken = default) => inner.GetDefinitionsAsync(cancellationToken);
     }
 
     private static string TargetOf(IModule module) => module.GetManifest().Procedures![0].TargetDefinitionId;
