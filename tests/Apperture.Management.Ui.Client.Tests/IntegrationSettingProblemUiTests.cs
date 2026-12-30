@@ -36,4 +36,30 @@ public sealed class IntegrationSettingProblemUiTests : GovernancePageTestBase
         page.FindAll("input[type=checkbox], input[type=number]").Should().BeEmpty("they cannot show this text");
         page.FindAll("input, select").Select(i => i.GetAttribute("value")).Should().Contain("many");
     }
+
+    [Fact]
+    public void An_unusable_yes_or_no_can_be_set_to_off_in_one_step()
+    {
+        Grant(Caps() with { CanViewIntegrations = true, CanUpdateIntegrations = true });
+        Client.Setup(c => c.GetIntegrationAsync("int-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new IntegrationDto("int-1", "Import", "Test.One", null, "Active", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+        var row = new PlatformSettingResolvedDto(
+            "test.on", "On", "", "Integrations", "Boolean", "Toggle", null, null, "perhaps", "Database", true, false, "AQ==", null, null, null,
+            HasPlatformOverride: true, Problem: "On is not usable.");
+        Client.Setup(c => c.ListIntegrationSettingsAsync("int-1", It.IsAny<CancellationToken>())).ReturnsAsync([row]);
+        Client.Setup(c => c.SetIntegrationSettingAsync("int-1", "test.on", It.IsAny<UpdatePlatformSettingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(row with { CurrentValue = "false", Problem = null });
+        Services.AddSingleton(new ResourceContextViewState(
+            new FakeJsRuntime(), new TestNavigationManager("https://localhost/", "https://localhost/integrations/int-1/settings"), Client.Object, new SessionStateService(Client.Object)));
+
+        var page = Render<IntegrationSettings>(p => p.Add(x => x.IntegrationId, "int-1"));
+        page.WaitForAssertion(() => page.FindAll("select").Should().ContainSingle());
+        page.Find("select").Change("false");
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Save").Click();
+
+        page.WaitForAssertion(() => Client.Invocations
+            .Where(i => i.Method.Name == "SetIntegrationSettingAsync")
+            .Should().ContainSingle().Which.Arguments.OfType<UpdatePlatformSettingRequest>().Single().Value.Should().Be("false"));
+        page.WaitForAssertion(() => page.FindAll("input[type=checkbox]").Should().ContainSingle());
+    }
 }
