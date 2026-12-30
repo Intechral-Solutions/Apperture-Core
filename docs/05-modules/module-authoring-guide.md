@@ -381,9 +381,23 @@ What Apperture does with it:
 3. **In the worker** the step receives the typed values. Values are never rounded.
 4. **On retry** the saved values are checked again. When they no longer fit, the retry is refused and names the inputs.
 
+**An input that follows a setting.** When an operator can save a usual value for the integration, link the input to that setting:
+
+```csharp
+[InputRange(1, 5000)]
+[FromSetting(typeof(ImportSettings), nameof(ImportSettings.MaxRows))]
+public int MaxRows { get; init; } = 500;
+```
+
+A run then uses the value it was given, else the saved setting, else the default. This is the same for a person, an API caller and a schedule. The run page shows which of them each value came from. A retry keeps the original values, even when the setting has changed since. A saved setting that cannot be used refuses the start and names the setting, unless a value is given for that run.
+
+The link is checked when both hosts start. The setting must be one of the same module's own, have the same type, and not be a secret. The input must accept everything the setting accepts, and may not state another default. An input without a default takes the setting's. Read a linked value from the inputs in the step, not from the settings: only the inputs hold what was entered for this run.
+
+Clearing the field returns it to the setting or the default. An operator therefore cannot replace a saved text with an empty one for a single run. If that matters, offer a choice for it.
+
 A step that runs for several procedures should read a smaller class that holds only the inputs they all declare. The module test host fails a test whose step looks up a name that nothing declares.
 
-`WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, or by a procedure that declares `null`, gets its values unchecked, with their natural JSON types. Only the names that Apperture sets itself for one of that workflow's procedures are refused. A procedure that declares `null` and starts an operation uses the operation's own inputs. A start that names a procedure which does not start that workflow or operation is refused. A retry whose saved procedure no longer exists, or starts something else, is repeated unchecked. Runs started by a schedule receive no values yet, so a step that a schedule can start must cope with missing ones.
+`WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, or by a procedure that declares `null`, gets its values unchecked, with their natural JSON types. Only the names that Apperture sets itself for one of that workflow's procedures are refused. A procedure that declares `null` and starts an operation uses the operation's own inputs. A start that names a procedure which does not start that workflow or operation is refused. A retry whose saved procedure no longer exists, or starts something else, is repeated unchecked. A schedule keeps the values entered for it and is checked like any other start. When its values no longer fit, for example because a new version of the module requires another input, it starts no run and says which input to correct.
 
 ---
 
@@ -548,9 +562,9 @@ var settings = await context.ReadSettingsAsync<ImportSettings>(cancellationToken
 var token = settings.Token is null ? null : await settings.Token.ReadAsync(cancellationToken);
 ```
 
-The step receives checked values, with the defaults for what is not saved. A saved value that is no longer allowed, or a required one that is missing, fails the step and names the setting. The default never stands in for it. This covers every setting in the class the step asks for, so let a step read a smaller class with only the settings it uses. In that class, a setting that the module declares as optional and without a default must be nullable too. A run without an integration receives the defaults. A service can take `IIntegrationSettingsAccessor` instead, which works while a step runs. A saved setting does not yet become the default of a launch input: read whichever of the two you mean.
+The step receives checked values, with the defaults for what is not saved. A saved value that is no longer allowed, or a required one that is missing, fails the step and names the setting. The default never stands in for it. This covers every setting in the class the step asks for, so let a step read a smaller class with only the settings it uses. In that class, a setting that the module declares as optional and without a default must be nullable too. A run without an integration receives the defaults. A service can take `IIntegrationSettingsAccessor` instead, which works while a step runs. To let a launch use a saved setting as its default, [link the input to it](#launch-inputs-operations-and-procedures).
 
-In tests, use `WithSetting(name, value)` on `ModuleTestHarness` and `IntegrationProcedureTestHost`.
+In tests, use `WithSetting(name, value)` on `ModuleTestHarness` and `IntegrationProcedureTestHost`. The procedure test host also fills linked inputs from it.
 
 ### Slots
 

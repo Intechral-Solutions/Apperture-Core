@@ -1,0 +1,80 @@
+# INP-1.2: one launch path
+
+| | |
+|---|---|
+| Status | `in progress`: not yet tested or reviewed |
+| Owner / implementer | Product owner / Claude |
+| Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the [operator input conventions](../../../05-modules/operator-input-conventions.md) |
+| How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
+
+## 1. Scope and acceptance criteria
+
+- **In scope:** one place that works out the values of a run, for a person, an API caller, a schedule and a retry; inputs that follow a setting; the source of each value; schedules with a procedure and inputs; permission to start a procedure in order to schedule it; conversion of the sample modules.
+- **Out of scope:** new form controls (INP-1.3), lookups (INP-1.4), wizards (INP-1.5).
+
+| Id | Criterion | Shown by |
+|---|---|---|
+| A1 | A scheduled Greet greets the name its schedule holds | `OneLaunchPathSqlServerTests`, both isolation modes |
+| A2 | Entered beats setting, and setting beats default, by hand and by schedule | `LaunchInputServiceTests`, one table for both |
+| A3 | Changing "Most rows per import" changes the next import, by hand and by schedule | `OneLaunchPathSqlServerTests` |
+| A4 | The run page and the API show where each value came from, and a retry keeps the original values | `RunRouteFamilyParityTests`, `ManagementHostScheduleInputsHttpTests`, `ScheduleProcedureFieldsTests`, `WorkflowRetryServiceTests` |
+| A5 | Values that do not fit are refused when a schedule is saved, and nothing is stored or audited | `ManagementHostScheduleInputsHttpTests` (compares rows), `ScheduleLaunchRulesTests` |
+| A6 | A schedule that stops fitting starts no run, names the input and runs again once corrected | `ScheduleDispatchTests`, `OneLaunchPathSqlServerTests` |
+| A7 | Two procedures on one workflow each run as themselves | `ScheduleDispatchTests` |
+| A8 | Without permission to start the procedure, a schedule cannot be created, given other inputs or turned on | `ManagementHostScheduleInputsHttpTests`, `ScheduleLaunchRulesTests` |
+| A9 | A form sent unchanged records no value as entered | `ProcedureParameterFormTests`, `ManagementHostScheduleInputsHttpTests` |
+| A10 | A faulty link stops both hosts and is named | `InputFromSettingTests`, one row for each rule |
+| A11 | One firing starts at most one run, also after another worker takes it over | Existing suites, `OneLaunchPathSqlServerTests` |
+| A12 | Existing schedules are handled as section 3 says | `OneLaunchPathSqlServerTests`, with rows from before the migration |
+
+## 2. Changes
+
+- **`ILaunchInputService`** works out every value and its source: what was given, else the saved setting, else the default. The scheduler used to start runs without values and without checking them.
+- **`[FromSetting]`** links an input to a setting of the same module. Nine settings of the sample modules are linked. They said "Not used yet" before.
+- **Schedules** store their procedure and what was entered. The scheduler used to look the procedure up by its workflow and take the first match. For a workflow with two procedures it therefore checked the readiness of the wrong one.
+- **Permission.** Creating a schedule, changing its procedure or inputs and turning it on now also need permission to start the procedure. Before, permission to manage schedules was enough to have any procedure started. No permission became wider.
+- **Audit.** `schedule.created` and `schedule.updated` name the procedure and the inputs, never their values. `scheduler.schedule.blocked_by_inputs` is new.
+- **Management API.** See [the contract](../../../04-api/contracts.md#schedule-api-epic-28-epic-38). A run's detail has `inputs`, with a label and source for each value.
+
+**What operators will notice**
+
+- The schedule pages ask for a procedure and its inputs. The choice of a workflow or operation is gone.
+- A form shows which values come from a saved setting. Changing one there is for that run or schedule only.
+- Every new schedule needs a procedure.
+- Someone who may manage schedules but may not start a procedure can no longer turn on a schedule for it.
+
+## 3. Migration
+
+`20261230120000_Inp12_OneLaunchPath` adds four columns that may be empty. It changes no row. **Stop the workers before the upgrade:** an earlier worker starts a schedule without its procedure and inputs.
+
+| A schedule from before | What happens |
+|---|---|
+| One procedure starts its target, and that needs no value | It runs as that procedure |
+| One procedure starts its target, and that has a required input | It starts no run and names the input. Edit the schedule once |
+| Several procedures start its target | It starts no run and asks which one. Choose it once |
+| No procedure starts its target, or it belongs to no integration | It starts as before, without values |
+
+The procedure is worked out at each firing and not written to old rows, because only the modules know which procedures start a target. Runs from before show no sources. Going back drops the columns, and with them the chosen procedures and entered values.
+
+## 4. Regression and mutation evidence
+
+To be added.
+
+## 5. Local runs
+
+None yet.
+
+## 6. Independent review
+
+Not yet done.
+
+## 7. Known limits
+
+- A setting that changes while a form is open is used with its new value, if the operator left that input alone.
+- An operator cannot replace a linked text setting with an empty text for one run. Clearing the field returns it to the setting or default.
+- A run that a schedule started before this change, without a value that is required, can no longer be retried. The refusal names the input.
+- When a worker stops after it started a scheduled run and before it recorded that, and the inputs stop fitting before another worker takes over, the firing is recorded as blocked although its run exists. No second run starts. Blocking by readiness behaves in the same way.
+
+## 8. Pull request and closure
+
+None yet.

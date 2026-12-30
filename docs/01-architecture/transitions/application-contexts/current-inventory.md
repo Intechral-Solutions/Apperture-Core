@@ -713,7 +713,7 @@ Parsed in `ScheduleDispatchRunner.ParseWorkflowDefinitionId` / `ParseOperationDe
 
 - Canonical create: `POST /api/integrations/{integrationId}/schedules` sets `ScheduleDefinition.IntegrationId` and assigns `ScheduleAssignments.RuntimePlaneId` (default `"local"`).
 - Dispatch requires Active integration when `IntegrationId` is set; missing id is **legacy**, still allowed, audited as `LegacyScheduleWithoutIntegration`.
-- Procedure id is **looked up**, not stored on the schedule: `IProcedureRegistryService.FindByTargetAsync(moduleId, Workflow|Operation, definitionId)`.
+- Procedure id is stored on the schedule since INP-1.2. An older schedule without one runs as the only procedure that starts its target; when several do, it is held until one is chosen (`ScheduleProcedures.FindAsync`).
 
 **Host:** real loop is `ScheduleDispatchBackgroundService` in **WorkerHost**. `SchedulerHostStub` is a no-op.
 

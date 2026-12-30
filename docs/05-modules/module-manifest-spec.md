@@ -167,7 +167,8 @@ Procedures are registered via `IProcedureRegistryService` from enabled module ma
 
 | Rule | Detail |
 |------|--------|
-| One description | The form, the launch check, a retry and the worker use the same `InputSpecification` |
+| One description | The form, the launch check, a schedule, a retry and the worker use the same `InputSpecification` |
+| Linked setting | `InputField.FromSetting` names the setting that gives the value when none is entered. `IntegrationConfigurationValidator` stops both hosts when that setting is missing, a secret, of another type, or allows what the input refuses |
 | Precedence | A procedure's inputs apply to its runs. An operation started without a procedure, or by one that declares `null`, uses its own |
 | `null` | When neither the procedure nor its operation declares inputs, values pass unchecked with their natural JSON types. Names that Apperture sets itself are still refused |
 | Startup | `ModuleInputValidator` stops the worker and the management host on a faulty description: unsupported type, duplicate or blank name, invalid default, impossible limit or one the property cannot hold, empty choice list, property that cannot be read and set publicly |
