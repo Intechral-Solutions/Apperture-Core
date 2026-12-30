@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`: the independent review is still to do |
+| Status | `in review`, not merged. The independent review accepted it |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.7. The owner added the limit per integration on 2026-12-29 |
 | How it works | [Start request claims](../../current-architecture-tracking.md#start-request-claims-current-baseline). For module authors: [Time limits](../../../05-modules/module-authoring-guide.md#time-limits) |
@@ -105,11 +105,24 @@ A separate agent first read `a4cf4396`, without running anything. The findings a
 | R-07 Informational | A stopping worker hands over only when the interruption is a cancellation. After another error the run waits for its claim to end | Accepted. Nothing is lost |
 | R-08 Medium | An existing HTTP test of the integration settings list fails, because it did not expect the new time limits in that list | The test now expects them, and that only they are advanced |
 
-R-08 came from the reviewer's own runs at `f912ef61`. There, 26 unit and 30 SQL Server tests of its own passed, including one for each of R-01 to R-05. The Release build passed. The complete solution suite was stopped by the two-hour limit for a command on this machine, with 13,057 passed and only R-08 failed. That is no complete run: six SQL Server test classes, among them the claim tests, had no result yet. The reviewer runs the suite in parts instead, and the hosted checks give the complete run.
+R-08 came from the reviewer's own runs at `f912ef61`. There, 26 unit and 30 SQL Server tests of its own passed, including one for each of R-01 to R-05. The Release build passed. The complete solution suite was stopped by the two-hour limit for a command on this machine, with 13,057 passed and only R-08 failed. That is no complete run: six SQL Server test classes, among them the claim tests, had no result yet. The reviewer therefore ran the suite in parts.
 
 The reviewer also noted that the test for R-03 covered the shared function but neither host. Each host now has its own test.
 
-The verdict is still to come.
+**Verdict: accepted** at `fda29913`, tree `c7ebf3ef`, on 2026-12-30, with R-01 to R-06 and R-08 closed, R-07 accepted and no obligations. Only this record changed after that commit. The reviewer's results there:
+
+| Check | Result |
+|---|---|
+| Integration tests, in five parts | 4,593 passed. Only the opt-in `AuditClassificationBenchmark` is not among them |
+| SQL honesty script | 0 violations |
+| Unit | 6,811 passed, 4 skipped |
+| UI shared code, UI components | 1,688 and 570 passed |
+| Architecture, AppHost diagnostics, end-to-end | 39, 7 and 1 passed |
+| Browser suite | 396 passed, 5 skipped |
+| The reviewer's own SQL Server tests | 30 passed |
+| Mistakes L01 to L21, and seven of the reviewer's own | 28 of 28 caught, in each isolation mode that their tests have |
+
+Only the browser suite ran as a formal verification of the exact commit. The others are local runs, and the complete solution suite has not run to its end in one piece. The hosted checks on the pull request do that.
 
 ## 6. Remaining risks
 
@@ -122,4 +135,4 @@ The verdict is still to come.
 
 ## 7. Pull request and closure
 
-To do.
+The pull request, its checks and the merge are recorded here after the merge.
