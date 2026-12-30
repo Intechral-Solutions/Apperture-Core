@@ -63,7 +63,7 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
     {
         Grant(Caps() with { CanViewIntegrations = true, CanUpdateIntegrations = true });
         Client.Setup(c => c.GetIntegrationAsync("int-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new IntegrationDto("int-1", "Import", "Test.One", null, "Active", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+            .ReturnsAsync(ItemRead.Found(new IntegrationDto("int-1", "Import", "Test.One", null, "Active", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow)));
         Client.Setup(c => c.ListIntegrationSettingsAsync("int-1", It.IsAny<CancellationToken>())).ReturnsAsync(rows);
         Services.AddSingleton(new ResourceContextViewState(
             new FakeJsRuntime(), new TestNavigationManager("https://localhost/", "https://localhost/integrations/int-1/settings"), Client.Object, new SessionStateService(Client.Object)));
