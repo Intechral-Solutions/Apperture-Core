@@ -40,26 +40,26 @@ public sealed class ApiPollingModuleContractTests
     public void Settings_contributor_registers_five_keys_with_defaults()
     {
         var module = new ApiPollingModule();
-        var settings = module.GetSettingDefinitions();
+        var settings = module.GetIntegrationConfiguration().Settings.Fields;
 
-        settings.Select(s => s.Key).Should().BeEquivalentTo(
+        settings.Select(s => s.Name).Should().BeEquivalentTo(
             ApiPollingSettingKeys.PageSize,
             ApiPollingSettingKeys.MaxRecordsPerSync,
             ApiPollingSettingKeys.IncludeDeleted,
             ApiPollingSettingKeys.FailOnRecordError,
             ApiPollingSettingKeys.StrictModeDefault);
 
-        settings.Should().OnlyContain(s => !s.IsRequired);
+        settings.Should().OnlyContain(s => !s.Required);
 
-        settings.Single(s => s.Key == ApiPollingSettingKeys.PageSize).DefaultValue
-            .Should().Be(ApiPollingSettingDefaults.PageSize);
-        settings.Single(s => s.Key == ApiPollingSettingKeys.MaxRecordsPerSync).DefaultValue
-            .Should().Be(ApiPollingSettingDefaults.MaxRecordsPerSync);
-        settings.Single(s => s.Key == ApiPollingSettingKeys.IncludeDeleted).DefaultValue
+        settings.Single(s => s.Name == ApiPollingSettingKeys.PageSize).Default
+            .Should().Be((long)ApiPollingSettingDefaults.PageSize);
+        settings.Single(s => s.Name == ApiPollingSettingKeys.MaxRecordsPerSync).Default
+            .Should().Be((long)ApiPollingSettingDefaults.MaxRecordsPerSync);
+        settings.Single(s => s.Name == ApiPollingSettingKeys.IncludeDeleted).Default
             .Should().Be(ApiPollingSettingDefaults.IncludeDeleted);
-        settings.Single(s => s.Key == ApiPollingSettingKeys.FailOnRecordError).DefaultValue
+        settings.Single(s => s.Name == ApiPollingSettingKeys.FailOnRecordError).Default
             .Should().Be(ApiPollingSettingDefaults.FailOnRecordError);
-        settings.Single(s => s.Key == ApiPollingSettingKeys.StrictModeDefault).DefaultValue
+        settings.Single(s => s.Name == ApiPollingSettingKeys.StrictModeDefault).Default
             .Should().Be(ApiPollingSettingDefaults.StrictModeDefault);
     }
 
@@ -67,11 +67,11 @@ public sealed class ApiPollingModuleContractTests
     public void Configuration_contributor_declares_directory_api_connection()
     {
         var module = new ApiPollingModule();
-        var connections = module.GetConnectionRequirements();
+        var connections = module.GetIntegrationConfiguration().Connections;
 
-        connections.Should().ContainSingle(c => c.Key == ApiPollingConnectionKeys.DirectoryApi);
-        connections.Single(c => c.Key == ApiPollingConnectionKeys.DirectoryApi).IsRequired.Should().BeTrue();
-        connections.Single(c => c.Key == ApiPollingConnectionKeys.DirectoryApi).CapabilityContractType
+        connections.Should().ContainSingle(c => c.Name == ApiPollingConnectionKeys.DirectoryApi);
+        connections.Single(c => c.Name == ApiPollingConnectionKeys.DirectoryApi).Required.Should().BeTrue();
+        connections.Single(c => c.Name == ApiPollingConnectionKeys.DirectoryApi).ContractType
             .Should().Be(typeof(ISampleDirectoryApiClient).FullName);
     }
 

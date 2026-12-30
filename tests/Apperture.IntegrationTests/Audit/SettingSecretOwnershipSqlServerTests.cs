@@ -1,6 +1,7 @@
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.Execution;
+using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.Notifications.Delivery;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
@@ -9,6 +10,7 @@ using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Audit;
 using Apperture.RuntimePlane.Engine.Integration;
+using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -126,7 +128,7 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         var reference = (await IntegrationRefAsync(c.Scratch, c.A, SecretKey))!;
         (await DescriptorAsync(c.Scratch, reference)).Should().Be(("integration-setting", $"integration-setting:{c.A}:{SecretKey}"));
         await using (var reading = Read(c.Scratch, c.A, c.Registry))
-            (await reading.Accessor.GetSecretAsync(SecretKey)).Should().Be(OwnMaterial, "the worker names the integration by its stored id and is not refused");
+            (await ReadSecretAsync(reading)).Should().Be(OwnMaterial, "the worker names the integration by its stored id and is not refused");
         (await AuditRowsAsync(c.Scratch, AuditActionNames.IntegrationSettingSecretResolutionRefused, $"{c.A}:{SecretKey}")).Should().BeEmpty();
 
         // A clear through the same spelling finds the row and retires the secret the stored id owns.
@@ -275,6 +277,22 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         }
     }
 
+    private sealed class SecretSettings
+    {
+        [Input(Name = SecretKey)]
+        public SecretInput? Token { get; init; }
+    }
+
+    private sealed class OrdinarySettings
+    {
+        [Input(Name = SecretKey)]
+        public string? Token { get; init; }
+    }
+
+    /// <summary>What a step does with a secret setting: read the settings, then ask for the text.</summary>
+    private static async Task<string> ReadSecretAsync(Reading reading) =>
+        await (await reading.Accessor.ReadAsync<SecretSettings>()).Token!.ReadAsync();
+
     /// <summary>The runtime accessor as the Worker Host composes it: the setting-secret boundary over the real store, with a recording protector and a logged command stream.</summary>
     private static Reading Read(AuditSqlScratch scratch, string integrationId, Registry registry, IAuditEventWriter? writer = null)
     {
@@ -288,7 +306,10 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
             new SqlIntegrationRepository(settingsDb));
         var accessor = new IntegrationSettingsAccessor(
             scope,
-            new RuntimeIntegrationSettingsResolver(registry, new SqlPlatformSettingValueRepository(settingsDb)),
+            new IntegrationConfigurationRegistry([new ModuleIntegrationConfigurationBinding("Sample.Mod", registry.SecretKeyIsSensitive
+                ? IntegrationConfiguration.Empty.WithSettings<SecretSettings>()
+                : IntegrationConfiguration.Empty.WithSettings<OrdinarySettings>())]),
+            new IntegrationSettingsResolver(registry, new SqlPlatformSettingValueRepository(settingsDb)),
             boundary);
         return new Reading(resolution, accessor, scope.BeginScope("Sample.Mod", integrationId));
     }
@@ -303,7 +324,7 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         var before = await SnapshotAsync(c.Scratch, foreign);
         await using var reading = Read(c.Scratch, c.A, c.Registry);
 
-        var act = () => reading.Accessor.GetSecretAsync(SecretKey).AsTask();
+        var act = () => ReadSecretAsync(reading);
 
         var thrown = (await act.Should().ThrowAsync<IntegrationConfigurationException>()).Which;
         thrown.Code.Should().Be("missing_secret", "the module sees the approved not-configured behaviour");
@@ -336,7 +357,7 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         await ReplaceIntegrationAsync(c.Scratch, c.Principal, c.Registry, c.A, OwnMaterial);
         await using var reading = Read(c.Scratch, c.A, c.Registry);
 
-        (await reading.Accessor.GetSecretAsync(SecretKey)).Should().Be(OwnMaterial);
+        (await ReadSecretAsync(reading)).Should().Be(OwnMaterial);
 
         reading.Resolution.Protector.UnprotectedWithKeyId.Should().ContainSingle();
         (await AuditRowsAsync(c.Scratch, AuditActionNames.IntegrationSettingSecretResolutionRefused, $"{c.A}:{SecretKey}")).Should().BeEmpty();
@@ -351,7 +372,7 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         await InsertIntegrationRowAsync(c.Scratch, c.A, SecretKey, foreign);
         await using var reading = Read(c.Scratch, c.A, c.Registry, new ThrowingWriter());
 
-        var act = () => reading.Accessor.GetSecretAsync(SecretKey).AsTask();
+        var act = () => ReadSecretAsync(reading);
 
         (await act.Should().ThrowAsync<IntegrationConfigurationException>()).Which.Code.Should().Be("missing_secret");
         reading.Resolution.Protector.UnprotectedWithKeyId.Should().BeEmpty();
@@ -451,12 +472,12 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
 
         // While the key is ordinary the text is just a value.
         await using (var ordinary = Read(c.Scratch, c.A, c.Registry))
-            ordinary.Accessor.GetOrDefault(SecretKey, "").Should().Be(foreign);
+            (await ordinary.Accessor.ReadAsync<OrdinarySettings>()).Token.Should().Be(foreign);
 
         // A module declares the key sensitive: the same text is now treated as a reference, and is refused.
         c.Registry.SecretKeyIsSensitive = true;
         await using var sensitive = Read(c.Scratch, c.A, c.Registry);
-        var act = () => sensitive.Accessor.GetSecretAsync(SecretKey).AsTask();
+        var act = () => ReadSecretAsync(sensitive);
 
         (await act.Should().ThrowAsync<IntegrationConfigurationException>()).Which.Code.Should().Be("missing_secret");
         sensitive.Resolution.Protector.UnprotectedWithKeyId.Should().BeEmpty();
@@ -491,14 +512,14 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         await InsertIntegrationRowAsync(c.Scratch, c.A, SecretKey, "an ordinary value a module once stored");
         await using (var reading = Read(c.Scratch, c.A, c.Registry))
         {
-            var act = () => reading.Accessor.GetSecretAsync(SecretKey).AsTask();
+            var act = () => ReadSecretAsync(reading);
             (await act.Should().ThrowAsync<IntegrationConfigurationException>()).Which.Code.Should().Be("missing_secret");
         }
 
         await ReplaceIntegrationAsync(c.Scratch, c.Principal, c.Registry, c.A, OwnMaterial);
 
         await using var after = Read(c.Scratch, c.A, c.Registry);
-        (await after.Accessor.GetSecretAsync(SecretKey)).Should().Be(OwnMaterial);
+        (await ReadSecretAsync(after)).Should().Be(OwnMaterial);
     }
 
     // ---- A3.8: legacy references are never adopted; they are retired only on H1's evidence ----
@@ -514,7 +535,7 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         var before = await SnapshotAsync(c.Scratch, legacy);
         await using var reading = Read(c.Scratch, c.A, c.Registry);
 
-        var act = () => reading.Accessor.GetSecretAsync(SecretKey).AsTask();
+        var act = () => ReadSecretAsync(reading);
 
         (await act.Should().ThrowAsync<IntegrationConfigurationException>()).Which.Code.Should().Be("missing_secret");
         reading.Resolution.Protector.UnprotectedWithKeyId.Should().BeEmpty("a legacy secret cannot say which integration made it, so it is not read");
@@ -561,7 +582,7 @@ public sealed class SettingSecretOwnershipSqlServerTests : IClassFixture<AuditIs
         (await StateAsync(c.Scratch, legacy)).Should().Be(SecretState.Disabled);
         (await IntegrationRefAsync(c.Scratch, c.A, SecretKey)).Should().NotBe(legacy);
         await using var reading = Read(c.Scratch, c.A, c.Registry);
-        (await reading.Accessor.GetSecretAsync(SecretKey)).Should().Be("a-value");
+        (await ReadSecretAsync(reading)).Should().Be("a-value");
     }
 
     public static IEnumerable<object[]> LegacyOtherHolders() =>

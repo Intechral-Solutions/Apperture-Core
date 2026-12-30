@@ -41,7 +41,7 @@ public static class PlatformSettingsServiceCollectionExtensions
         services.AddSingleton<IIntegrationSettingDefinitionRegistry>(sp =>
             new CompositeIntegrationSettingDefinitionRegistry(
                 sp.GetRequiredService<IntegrationSettingDefinitionRegistry>(),
-                sp.GetServices<IModuleIntegrationSettingDefinitionContributor>()));
+                sp.GetRequiredService<IIntegrationConfigurationRegistry>()));
         services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
         services.AddScoped<IntegrationSettingsService>();
         services.AddScoped<IIntegrationSettingsService>(sp => sp.GetRequiredService<IntegrationSettingsService>());

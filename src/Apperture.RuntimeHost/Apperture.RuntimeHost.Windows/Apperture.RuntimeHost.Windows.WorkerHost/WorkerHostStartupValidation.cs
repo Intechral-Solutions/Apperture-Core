@@ -3,6 +3,7 @@ using Apperture.Core.Application.PlatformEvents;
 using Apperture.Core.Domain.Operations;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Microsoft.Extensions.Logging;
@@ -54,6 +55,7 @@ internal static class WorkerHostStartupValidation
 
         ModuleSignalManifestValidator.ThrowIfInvalid(modules);
         ModuleInputValidator.ThrowIfInvalid(modules);
+        IntegrationConfigurationValidator.ThrowIfInvalid(modules);
 
         ThrowIfTimeLimitsInvalid(modules);
 

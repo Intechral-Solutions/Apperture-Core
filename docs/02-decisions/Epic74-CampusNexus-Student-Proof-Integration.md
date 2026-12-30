@@ -18,7 +18,7 @@ Introduce a dedicated proof module **`Proof.CampusNexus.StudentReview`** with:
 
 - **Module** (`Proof.CampusNexus.StudentReview`): three-step workflow `Validate` → `SyncRecentStudents` → `Complete`; OData query parameters (`entitySet`, `odataOrderBy`, `odataTop`, `odataSelect`) with documented defaults; `OperatorExecutionResult` inline summary on sync; procedure declaration for future UI launch.
 - **Persistence** (`Proof.CampusNexus.StudentReview.Persistence`): tables `ProofStudentReviewSnapshots` (upsert key `(IntegrationId, CnsStudentId)`) and `ProofStudentReviewRuns`; migration history table `__EFMigrationsHistory_ProofStudentReview`.
-- **Hosts**: Management.Host registers the module and hosts `ProofCampusNexusStudentReviewSlotBootstrapHostedService` for slots `CnsApi` and `IntegrationDb`. WorkerHost calls `AddProofCampusNexusStudentReviewIntegration(registerCapabilitySlotBootstrap: false)` and constructs `ProofCampusNexusStudentReviewModule` with `ILoggerFactory` for the sync handler. Proof EF migrations run against the **integration SQL database** on first sync when pending migrations exist (idempotent `MigrateAsync`).
+- **Hosts**: Management.Host registers the module, whose connections class declares the slots `CnsApi` and `IntegrationDb` (INP-1.1b). WorkerHost constructs `ProofCampusNexusStudentReviewModule` with `ILoggerFactory` for the sync handler. Proof EF migrations run against the **integration SQL database** on first sync when pending migrations exist (idempotent `MigrateAsync`).
 - **Execution**: `WorkflowStartRequestProcessor` merges server-injected step parameters (`__appertureRunId`, `__appertureWorkflowInstanceId`) so the sync step can attribute run rows.
 
 ## Schedule-driven execution

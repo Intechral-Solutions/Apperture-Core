@@ -122,12 +122,5 @@ public sealed class ApiPollingModule : IModule, IModuleStepHandlerRegistrar, IIn
         registry.Register(ModuleIdValue, "Complete", new ApiPollingCompleteStepHandler(_store));
     }
 
-    public IReadOnlyList<IntegrationSettingDefinition> GetSettingDefinitions() =>
-        ApiPollingIntegrationConfiguration.Settings;
-
-    public IReadOnlyList<ConnectionRequirementDefinition> GetConnectionRequirements() =>
-        ApiPollingIntegrationConfiguration.Connections;
-
-    public IReadOnlyList<ProcedureRequirementSet> GetProcedureRequirements() =>
-        ApiPollingIntegrationConfiguration.Procedures;
+    public IntegrationConfiguration GetIntegrationConfiguration() => ApiPollingIntegrationConfiguration.Create();
 }

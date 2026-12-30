@@ -80,8 +80,6 @@ builder.Services.AddSampleApiPollingPersistence(
     sp => sp.GetRequiredService<Apperture.Bootstrap.IBootstrapConnectionProfile>().ConnectionString,
     applyMigrationsOnStartup: true);
 builder.Services.AddProofStudentReviewPersistenceAdapter();
-builder.Services.AddProofCampusNexusStudentReviewIntegration();
-builder.Services.AddSampleHelloWorldIntegration();
 builder.Services.AddAppertureAuthentication(builder.Configuration);
 builder.Services.AddBrowserRequestTrust(builder.Configuration, builder.Environment);
 builder.Services.AddAuthorization();

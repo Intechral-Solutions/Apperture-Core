@@ -15,13 +15,15 @@ namespace Apperture.UnitTests.ModuleSdk;
 public sealed class ModuleConfigurationReadinessTests
 {
     [Fact]
-    public void HelloWorld_ready_with_no_config()
+    public void HelloWorld_greeting_waits_for_its_database_and_the_ping_does_not()
     {
         var module = new HelloWorldModule();
-        var result = new IntegrationConfigurationTestContext().EvaluateIntegration(module);
+        var ctx = new IntegrationConfigurationTestContext();
 
-        result.State.Should().Be(ConfigurationReadinessState.Ready);
-        result.Reasons.Should().BeEmpty();
+        ctx.EvaluateProcedure(module, "Sample.HelloWorld.procedures.greet").Reasons.Should().ContainSingle(r =>
+            r.Code == ConfigurationReadinessReasonCodes.MissingConnectionBinding && r.ConnectionKey == "Db");
+        ctx.EvaluateProcedure(module, "Sample.HelloWorld.procedures.opPing").IsExecutable.Should().BeTrue();
+        ctx.WithConnectionBinding("Db", new object()).EvaluateIntegration(module).State.Should().Be(ConfigurationReadinessState.Ready);
     }
 
     [Fact]

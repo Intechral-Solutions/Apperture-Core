@@ -52,6 +52,9 @@ public sealed record PlatformSettingResolvedValue
     /// <summary>Effective secret reference is present (DB or configuration). Never implies plaintext availability.</summary>
     public bool IsSecretConfigured { get; init; }
 
+    /// <summary>Why the saved value cannot be used, or null. The value is kept, so that it can be corrected.</summary>
+    public string? Problem { get; init; }
+
     /// <summary>True when a platform/integration database override exists for this setting.</summary>
     public bool HasPlatformOverride { get; init; }
 }

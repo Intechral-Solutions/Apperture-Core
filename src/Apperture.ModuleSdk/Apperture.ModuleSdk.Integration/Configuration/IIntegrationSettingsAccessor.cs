@@ -1,36 +1,16 @@
 namespace Apperture.ModuleSdk.Integration.Configuration;
 
 /// <summary>
-/// Runtime access to resolved integration-instance settings for the current execution context.
-/// Implementations live in platform/runtime adapters — not in module projects.
+/// The settings of the integration that the current step runs for. A step reads them from its context
+/// (<c>context.ReadSettingsAsync&lt;T&gt;()</c>); this is for a service that a step calls.
 /// </summary>
 public interface IIntegrationSettingsAccessor
 {
-    /// <summary>Gets a converted value or throws <see cref="IntegrationConfigurationException"/> when missing/invalid.</summary>
-    T GetRequired<T>(string key);
-
-    /// <summary>Gets a converted value, or <paramref name="defaultValue"/> when unset.</summary>
-    T GetOrDefault<T>(string key, T defaultValue);
-
-    /// <summary>True when a non-sensitive value is present or a sensitive value has secret presence.</summary>
-    bool IsConfigured(string key);
-
-    /// <summary>True when a sensitive setting has a resolvable secret reference (never implies plaintext in APIs).</summary>
-    bool IsSecretConfigured(string key);
-
     /// <summary>
-    /// Resolves sensitive setting plaintext for authorized module code.
-    /// Must not be logged by callers; platform adapters redact in diagnostics.
+    /// The saved settings as the class that describes them, or as another class that names only some of them. A setting that was
+    /// never saved has the default its module declares.
     /// </summary>
-    ValueTask<string> GetSecretAsync(string key, CancellationToken cancellationToken = default);
-}
-
-/// <summary>
-/// Preferred typed options binding over raw key access.
-/// Platform adapters bind declared settings onto <typeparamref name="TOptions"/>.
-/// </summary>
-public interface IIntegrationOptions<TOptions>
-    where TOptions : class
-{
-    TOptions Value { get; }
+    /// <exception cref="IntegrationConfigurationException">A saved value breaks its rules, or a required setting is missing. The message names every such setting.</exception>
+    ValueTask<T> ReadAsync<T>(CancellationToken cancellationToken = default)
+        where T : class;
 }

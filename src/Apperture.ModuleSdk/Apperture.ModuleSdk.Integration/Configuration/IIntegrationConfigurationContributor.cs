@@ -1,15 +1,7 @@
 namespace Apperture.ModuleSdk.Integration.Configuration;
 
-/// <summary>
-/// Module contribution of typed integration settings, connection requirements,
-/// and optional procedure-specific requirement subsets.
-/// </summary>
+/// <summary>A module whose integrations have settings or need connections.</summary>
 public interface IIntegrationConfigurationContributor
 {
-    IReadOnlyList<IntegrationSettingDefinition> GetSettingDefinitions();
-
-    IReadOnlyList<ConnectionRequirementDefinition> GetConnectionRequirements();
-
-    IReadOnlyList<ProcedureRequirementSet> GetProcedureRequirements() =>
-        Array.Empty<ProcedureRequirementSet>();
+    IntegrationConfiguration GetIntegrationConfiguration();
 }

@@ -1,3 +1,4 @@
+using System.Data;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.ResourceContexts;
@@ -89,7 +90,7 @@ public sealed class BindingCrossContextReadinessTests
         // Global constraint: the check must apply to every binding with a ConnectionId "in both the SDK-6C
         // configuration-evidence path and the legacy slot-binding path -- do not scope it to only one
         // branch." The two tests above both use an empty IntegrationConfigurationRegistry, which always
-        // takes the legacy branch. This test registers a real ModuleIntegrationConfiguration so
+        // takes the legacy branch. This test registers a real IntegrationConfiguration so
         // TryGetModuleConfiguration returns true and EvaluateAsync takes the configuration-evidence branch
         // instead, proving the backstop isn't accidentally scoped to the legacy branch only.
         using var db = new AppertureDbContext(
@@ -130,20 +131,8 @@ public sealed class BindingCrossContextReadinessTests
         var connectionRepository = new SqlConnectionRepository(db);
         var bindingRepository = new SqlBindingRepository(db);
 
-        var moduleConfiguration = new ModuleIntegrationConfiguration(
-            moduleId,
-            Array.Empty<IntegrationSettingDefinition>(),
-            new[]
-            {
-                new ConnectionRequirementDefinition
-                {
-                    Key = "primary",
-                    DisplayName = "Primary",
-                    Description = "Primary connection requirement.",
-                    CapabilityContractType = "test.contract",
-                }
-            },
-            Array.Empty<ProcedureRequirementSet>());
+        var configurations = new IntegrationConfigurationRegistry(
+            [new ModuleIntegrationConfigurationBinding(moduleId, IntegrationConfiguration.Empty.WithConnections<PrimaryConnection>())]);
 
         var evaluator = new IntegrationDispatchReadinessEvaluator(
             integrationRepository,
@@ -153,7 +142,7 @@ public sealed class BindingCrossContextReadinessTests
             connectionRepository,
             new BindingEligibilityService(connectionRepository, new PermissiveRegistry()),
             new AdvisoryConnectionVerificationReadinessPolicy(),
-            new FixedModuleConfigurationRegistry(moduleConfiguration),
+            configurations,
             NoOpConfigurationEvidenceBuilder(connectionRepository),
             TimeProvider.System);
 
@@ -212,7 +201,7 @@ public sealed class BindingCrossContextReadinessTests
     internal static IntegrationConfigurationEvidenceBuilder NoOpConfigurationEvidenceBuilder(IConnectionRepository connectionRepository)
     {
         var settingsResolver = new Mock<IIntegrationSettingsResolver>();
-        settingsResolver.Setup(x => x.ListResolvedAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        settingsResolver.Setup(x => x.ListResolvedAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<PlatformSettingResolvedValue>());
         var moduleRegistry = new Mock<IModuleRegistryService>();
         moduleRegistry.Setup(x => x.ListModulesAsync(It.IsAny<CancellationToken>()))
@@ -224,34 +213,10 @@ public sealed class BindingCrossContextReadinessTests
             moduleRegistry.Object);
     }
 
-    /// <summary>
-    /// Minimal <see cref="IIntegrationConfigurationRegistry"/> stand-in that always resolves to one fixed
-    /// <see cref="ModuleIntegrationConfiguration"/> for a matching module id. Used instead of the real
-    /// <c>IntegrationConfigurationRegistry</c> production class here because that class requires a full
-    /// <c>IIntegrationConfigurationContributor</c> (with its own validation pass) just to build a
-    /// declaration -- this test only needs one minimal connection requirement to route
-    /// <c>EvaluateAsync</c> down the SDK-6C configuration-evidence branch.
-    /// </summary>
-    private sealed class FixedModuleConfigurationRegistry : IIntegrationConfigurationRegistry
+    private sealed class PrimaryConnection
     {
-        private readonly ModuleIntegrationConfiguration _configuration;
-
-        public FixedModuleConfigurationRegistry(ModuleIntegrationConfiguration configuration) =>
-            _configuration = configuration;
-
-        public IReadOnlyList<string> GetRegisteredModuleIds() => new[] { _configuration.ModuleId };
-
-        public bool TryGetModuleConfiguration(string moduleId, out ModuleIntegrationConfiguration configuration)
-        {
-            if (string.Equals(moduleId, _configuration.ModuleId, StringComparison.Ordinal))
-            {
-                configuration = _configuration;
-                return true;
-            }
-
-            configuration = null!;
-            return false;
-        }
+        [Connection(Name = "primary", Label = "Primary")]
+        public required IDbConnection Primary { get; init; }
     }
 
     private sealed class PermissiveRegistry : IConnectorDefinitionRegistry

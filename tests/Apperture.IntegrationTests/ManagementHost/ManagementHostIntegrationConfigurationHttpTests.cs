@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Apperture.Management.Client;
+using Apperture.Persistence.SqlServer;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Sample.HelloWorld.Contracts;
 using Unisa.CampusNexus.PaymentPlans;
 using Xunit;
@@ -46,7 +49,7 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
     }
 
     [Fact]
-    public async Task Get_configuration_declarations_hello_world_returns_optional_settings_and_empty_connections()
+    public async Task Get_configuration_declarations_hello_world_returns_optional_settings_and_the_connection_greet_needs()
     {
         AssertSqlAvailable();
         using var client = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalIntegrationReader);
@@ -57,11 +60,12 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
         var dto = await response.Content.ReadFromJsonAsync<IntegrationConfigurationDeclarationsDto>(JsonOptions);
         dto.Should().NotBeNull();
         dto!.ModuleId.Should().Be(ManagementGovernanceTestConstants.HelloWorldModuleId);
-        dto.Connections.Should().BeEmpty();
+        dto.Connections.Should().ContainSingle(c => c.Key == "Db" && c.IsRequired && c.CapabilityLabel == "Relational database");
         dto.Settings.Should().NotBeEmpty();
         dto.Settings.Should().OnlyContain(s => !s.IsRequired);
         dto.Settings.Should().Contain(s => s.Key == HelloWorldDemoSettingKeys.GreetingPrefix);
-        dto.Procedures.Should().BeEmpty();
+        dto.Procedures.Single(p => p.ProcedureId == "Sample.HelloWorld.procedures.greet").RequiredConnectionKeys.Should().Equal("Db");
+        dto.Procedures.Single(p => p.ProcedureId == "Sample.HelloWorld.procedures.opPing").RequiredConnectionKeys.Should().BeEmpty();
     }
 
     [Fact]
@@ -170,6 +174,76 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
         rows.Should().NotBeNull();
         rows!.Should().NotBeEmpty();
         rows.Should().Contain(r => r.Key == HelloWorldDemoSettingKeys.GreetingPrefix);
+        rows.Should().OnlyContain(r => r.Key.StartsWith("modules.sample.helloworld."), "another module's settings are not this integration's");
+
+        // Another module's setting is as unknown here as one that does not exist.
+        const string foreignKey = "modules.sample.apipolling.pageSize";
+        (await reader.GetAsync($"/api/integrations/{integrationId}/settings/{foreignKey}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var set = await authoring.PutAsJsonAsync($"/api/integrations/{integrationId}/settings/{foreignKey}", new { value = "10" });
+        set.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await set.Content.ReadAsStringAsync()).Should().Contain("Unknown integration setting key");
+        // The module filter answers before the check that a setting has a list of options.
+        (await reader.GetAsync($"/api/integrations/{integrationId}/settings/{foreignKey}/options")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await reader.GetAsync($"/api/integrations/{integrationId}/settings/{HelloWorldDemoSettingKeys.GreetingPrefix}/options"))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
         rows.Where(r => r.IsSensitive).Should().OnlyContain(r => string.IsNullOrEmpty(r.CurrentValue));
+    }
+
+    [Theory]
+    [InlineData("Sample.ApiPolling", "modules.sample.apipolling.pageSize", "0", "must be 1 or more")]
+    [InlineData("Sample.ApiPolling", "modules.sample.apipolling.pageSize", "ten", "must be a whole number")]
+    [InlineData(ManagementGovernanceTestConstants.HelloWorldModuleId, HelloWorldDemoSettingKeys.EmitNotificationOnComplete, "perhaps", "must be true or false")]
+    public async Task A_setting_value_that_breaks_a_rule_returns_400_and_saves_and_audits_nothing(string moduleId, string key, string value, string reason)
+    {
+        AssertSqlAvailable();
+        using var client = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalIntegrationAuthoringOperator);
+        var create = await client.PostAsJsonAsync("/api/integrations", new { displayName = $"Settings {Guid.NewGuid():N}"[..28], moduleId });
+        create.StatusCode.Should().Be(HttpStatusCode.Created);
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var integrationId = created.RootElement.GetProperty("id").GetString()!;
+        var before = await CountRowsAsync(integrationId);
+
+        var set = await client.PutAsJsonAsync($"/api/integrations/{integrationId}/settings/{key}", new { value });
+
+        set.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await set.Content.ReadAsStringAsync()).Should().Contain(reason);
+        (await CountRowsAsync(integrationId)).Should().Be(before);
+    }
+
+    [Fact]
+    public async Task Greet_without_a_database_is_refused_before_a_run_exists_and_the_ping_starts()
+    {
+        AssertSqlAvailable();
+        using var author = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalIntegrationAuthoringOperator);
+        var create = await author.PostAsJsonAsync("/api/integrations", new
+        {
+            displayName = $"No database {Guid.NewGuid():N}"[..28], moduleId = ManagementGovernanceTestConstants.HelloWorldModuleId,
+        });
+        create.StatusCode.Should().Be(HttpStatusCode.Created);
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var integrationId = created.RootElement.GetProperty("id").GetString()!;
+        await using var scope = _fixture.Factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
+        await db.Integrations.Where(i => i.Id == integrationId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.State, (int)Apperture.Core.Domain.Integration.IntegrationState.Active));
+
+        using var launcher = _fixture.CreateAuthenticatedClient(ManagementGovernanceTestConstants.ExternalProcedureLauncher);
+        var greet = await launcher.PostAsJsonAsync(
+            $"/api/integrations/{integrationId}/procedures/Sample.HelloWorld.procedures.greet/launch", new { parameters = new { name = "Ada" } });
+        greet.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await greet.Content.ReadAsStringAsync()).Should().Contain("integration_hard_blocked");
+        (await db.OperationRuns.CountAsync(r => r.IntegrationId == integrationId)).Should().Be(0);
+
+        var ping = await launcher.PostAsJsonAsync(
+            $"/api/integrations/{integrationId}/procedures/Sample.HelloWorld.procedures.opPing/launch", new { parameters = new { message = "hi" } });
+        ping.StatusCode.Should().Be(HttpStatusCode.Accepted, await ping.Content.ReadAsStringAsync());
+    }
+
+    private async Task<(int Settings, int SettingAudits)> CountRowsAsync(string integrationId)
+    {
+        await using var scope = _fixture.Factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
+        return (await db.PlatformSettingValues.CountAsync(v => v.ScopeId == integrationId),
+            await db.AuditLogs.CountAsync(a => a.Action.StartsWith("integration.settings.")));
     }
 }

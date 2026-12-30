@@ -1,57 +1,34 @@
 using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.FileImport.Contracts;
 
 namespace Sample.FileImport;
 
+/// <summary>What is saved for each File Import integration.</summary>
+[InputSpec("Sample.FileImport.settings")]
+public sealed class FileImportSettings
+{
+    [Input(
+        Name = FileImportSettingKeys.StrictModeDefault,
+        Label = "Strict mode default",
+        Help = "When on, any failed row makes the whole import fail. Not used yet: a run uses the value entered when it starts.")]
+    public bool StrictModeDefault { get; init; } = FileImportSettingDefaults.StrictModeDefault;
+
+    [Input(
+        Name = FileImportSettingKeys.MaxRowsPerImport,
+        Label = "Most rows per import",
+        Help = "Rows after this number are skipped. Not used yet: a run uses the value entered when it starts.")]
+    [InputRange(Min = "1")]
+    public int MaxRowsPerImport { get; init; } = FileImportSettingDefaults.MaxRowsPerImport;
+
+    [Input(
+        Name = FileImportSettingKeys.FailOnFirstError,
+        Label = "Fail on first error",
+        Help = "When on, the import stops at the first failed row and skips the rest. Not used yet: a run uses the value entered when it starts.")]
+    public bool FailOnFirstError { get; init; } = FileImportSettingDefaults.FailOnFirstError;
+}
+
 internal static class FileImportIntegrationConfiguration
 {
-    internal static IReadOnlyList<IntegrationSettingDefinition> Settings { get; } =
-    [
-        StrictModeDefault(),
-        MaxRowsPerImport(),
-        FailOnFirstError(),
-    ];
-
-    internal static IReadOnlyList<ConnectionRequirementDefinition> Connections { get; } = [];
-
-    internal static IReadOnlyList<ProcedureRequirementSet> Procedures { get; } = [];
-
-    private static IntegrationSettingDefinition StrictModeDefault() =>
-        new()
-        {
-            Key = FileImportSettingKeys.StrictModeDefault,
-            DisplayName = "Strict mode default",
-            Description =
-                "When enabled and the procedure does not pass strictMode, any row failure finalizes the batch as Failed and emits import.failed.",
-            ValueKind = IntegrationSettingValueKind.Boolean,
-            IsRequired = false,
-            DefaultValue = FileImportSettingDefaults.StrictModeDefault,
-            Order = 1,
-        };
-
-    private static IntegrationSettingDefinition MaxRowsPerImport() =>
-        new()
-        {
-            Key = FileImportSettingKeys.MaxRowsPerImport,
-            DisplayName = "Max rows per import",
-            Description =
-                "Rows beyond this limit are Skipped with skipped_max_rows (not silently ignored). Overridable via maxRowsPerImport parameter.",
-            ValueKind = IntegrationSettingValueKind.Integer,
-            IsRequired = false,
-            DefaultValue = FileImportSettingDefaults.MaxRowsPerImport,
-            Order = 2,
-        };
-
-    private static IntegrationSettingDefinition FailOnFirstError() =>
-        new()
-        {
-            Key = FileImportSettingKeys.FailOnFirstError,
-            DisplayName = "Fail on first error",
-            Description =
-                "Stop after the first failed row; remaining known rows are Skipped with skipped_fail_on_first_error.",
-            ValueKind = IntegrationSettingValueKind.Boolean,
-            IsRequired = false,
-            DefaultValue = FileImportSettingDefaults.FailOnFirstError,
-            Order = 3,
-        };
+    internal static IntegrationConfiguration Create() => IntegrationConfiguration.Empty.WithSettings<FileImportSettings>();
 }

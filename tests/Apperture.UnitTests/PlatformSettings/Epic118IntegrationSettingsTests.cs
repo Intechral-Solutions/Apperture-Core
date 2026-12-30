@@ -36,7 +36,7 @@ public sealed class Epic118IntegrationSettingsTests
         });
 
         var resolver = new IntegrationSettingsResolver(new TestIntegrationSettingDefinitionRegistry(), repo);
-        var resolved = await resolver.GetResolvedAsync(IntegrationId, def.Key);
+        var resolved = await resolver.GetResolvedAsync(IntegrationId, "mod-1", def.Key);
 
         resolved!.Source.Should().Be(PlatformSettingValueSource.Database);
         resolved.CurrentValue.Should().Be($"{IntegrationId}:beta");
@@ -52,7 +52,7 @@ public sealed class Epic118IntegrationSettingsTests
             new TestIntegrationSettingDefinitionRegistry(),
             new PlatformSettingRepositoryFake());
 
-        var resolved = await resolver.GetResolvedAsync(IntegrationId, def.Key);
+        var resolved = await resolver.GetResolvedAsync(IntegrationId, "mod-1", def.Key);
 
         resolved!.Source.Should().Be(PlatformSettingValueSource.DefinitionDefault);
         resolved.CurrentValue.Should().Be("int-test:alpha");

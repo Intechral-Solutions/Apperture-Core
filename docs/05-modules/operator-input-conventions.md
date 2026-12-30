@@ -2,7 +2,7 @@
 
 How a module asks people for values, and what Apperture does with the answers. This is the approved direction for RC1 (INP-1, [program gate](../01-architecture/rc1-program-gate.md) section 6.10).
 
-**Built today:** launch inputs described by a class (INP-1.1a). [How to write one](module-authoring-guide.md#launch-inputs-operations-and-procedures) is in the module authoring guide. Everything else here is planned, and names in samples of later packages are proposals.
+**Built today:** launch inputs (INP-1.1a) and the settings and connections of an integration (INP-1.1b), each described by a class. The module authoring guide shows how to write them: [launch inputs](module-authoring-guide.md#launch-inputs-operations-and-procedures), [settings and connections](module-authoring-guide.md#describe-settings-and-connections). Everything else here is planned, and names in samples of later packages are proposals.
 
 ## Main rule
 
@@ -47,7 +47,7 @@ RC1 modules are trusted. Defences against deliberately hostile views, and their 
 | Structured | List of values, grid of rows |
 | Platform references | Secret, connection, approved file location, earlier run |
 
-INP-1.1a provides short and long text, whole number, decimal, yes or no, one choice, date, time, date and time with offset, and duration. The platform owns the list, and later systems add to it. File upload, approver and recurrence are reserved for later.
+INP-1.1a provides short and long text, whole number, decimal, yes or no, one choice, date, time, date and time with offset, and duration. INP-1.1b adds web address, time zone and, for settings only, secret. The platform owns the list, and later systems add to it. File upload, approver and recurrence are reserved for later.
 
 ## Rules for values
 

@@ -6,6 +6,7 @@ using Apperture.Core.Domain.Operations;
 using Apperture.Core.Domain.Procedures;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel.Inputs;
 
@@ -96,9 +97,11 @@ public sealed class IntegrationProcedureTestHost
     private readonly IModule _module;
     private readonly IReadOnlyList<IOperationItemRetryHandler> _retryHandlers;
     private readonly Dictionary<string, object?> _slots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, object?> _settings = new(StringComparer.Ordinal);
 
     public IntegrationProcedureTestHost(IModule module, IEnumerable<IOperationItemRetryHandler>? retryHandlers = null)
     {
+        IntegrationConfigurationValidator.ThrowIfInvalid([module]);
         _module = module;
         _retryHandlers = retryHandlers?.ToList() ?? [];
     }
@@ -111,6 +114,17 @@ public sealed class IntegrationProcedureTestHost
         _slots[slotName] = slotValue;
         return this;
     }
+
+    /// <summary>Saves a setting for the integration. A setting that is not saved has the default the module declares.</summary>
+    public IntegrationProcedureTestHost WithSetting(string name, object? value)
+    {
+        _settings[name] = value;
+        return this;
+    }
+
+    /// <summary>Saves a secret setting for the integration.</summary>
+    public IntegrationProcedureTestHost WithSecret(string name, string plaintext) =>
+        WithSetting(name, new SecretInput(_ => ValueTask.FromResult(plaintext)));
 
     public async Task<IntegrationProcedureExecution> ExecuteProcedureAsync(
         string procedureId,
@@ -217,7 +231,7 @@ public sealed class IntegrationProcedureTestHost
             ?? throw new InvalidOperationException($"Workflow definition '{workflowDefinitionId.Value}' was not found.");
 
         var registry = BuildRegistry();
-        var recorder = new TestExecutionRecorder(_module.GetManifest(), identity, timeProvider, ResolveSlot);
+        var recorder = new TestExecutionRecorder(_module.GetManifest(), identity, timeProvider, ResolveSlot, DeclaredSettings, _settings);
 
         object? lastResult = null;
         try
@@ -270,7 +284,7 @@ public sealed class IntegrationProcedureTestHost
             ?? throw new InvalidOperationException($"Operation definition '{operationId.Value}' was not found.");
 
         var registry = BuildRegistry();
-        var recorder = new TestExecutionRecorder(_module.GetManifest(), identity, timeProvider, ResolveSlot);
+        var recorder = new TestExecutionRecorder(_module.GetManifest(), identity, timeProvider, ResolveSlot, DeclaredSettings, _settings);
         var parameters = Accept(procedureInputs ?? definition.Inputs, input, InputCheckOptions.Launch, identity);
 
         try
@@ -297,6 +311,9 @@ public sealed class IntegrationProcedureTestHost
                 ex);
         }
     }
+
+    private InputSpecification DeclaredSettings =>
+        (_module as IIntegrationConfigurationContributor)?.GetIntegrationConfiguration().Settings ?? IntegrationConfiguration.Empty.Settings;
 
     private StepRegistry BuildRegistry()
     {
@@ -373,13 +390,15 @@ public sealed class IntegrationProcedureTestHost
             ModuleManifest manifest,
             IntegrationExecutionIdentity identity,
             TestTimeProvider timeProvider,
-            Func<string, object?> slotResolver)
+            Func<string, object?> slotResolver,
+            InputSpecification declaredSettings,
+            IReadOnlyDictionary<string, object?> settings)
         {
             _events = new RecordingPlatformEvents(manifest, timeProvider);
             _logs = new RecordingOperationalLogs();
             _telemetry = new RecordingTelemetry();
             _operationItems = new InMemoryOperationItems(identity, timeProvider);
-            Context = new TestStepExecutionContext(identity, _events, _logs, _telemetry, _operationItems, slotResolver);
+            Context = new TestStepExecutionContext(identity, _events, _logs, _telemetry, _operationItems, slotResolver, declaredSettings, settings);
         }
 
         public TestStepExecutionContext Context { get; }
@@ -426,6 +445,8 @@ public sealed class IntegrationProcedureTestHost
     private sealed class TestStepExecutionContext : IStepExecutionContext
     {
         private readonly Func<string, object?> _slotResolver;
+        private readonly InputSpecification _declaredSettings;
+        private readonly IReadOnlyDictionary<string, object?> _settings;
 
         public TestStepExecutionContext(
             IntegrationExecutionIdentity identity,
@@ -433,10 +454,14 @@ public sealed class IntegrationProcedureTestHost
             IModuleOperationalLogger logs,
             IModuleTelemetry telemetry,
             IOperationItemWriter operationItems,
-            Func<string, object?> slotResolver)
+            Func<string, object?> slotResolver,
+            InputSpecification declaredSettings,
+            IReadOnlyDictionary<string, object?> settings)
         {
             Identity = identity;
             _slotResolver = slotResolver;
+            _declaredSettings = declaredSettings;
+            _settings = settings;
             Signals = new TestSignals(this, events, logs, telemetry, operationItems);
             PlatformEvents = events;
         }
@@ -458,6 +483,10 @@ public sealed class IntegrationProcedureTestHost
         public ValueTask<T?> ResolveSlotAsync<T>(string slotName, CancellationToken cancellationToken = default)
             where T : class =>
             ValueTask.FromResult(_slotResolver(slotName) as T);
+
+        public ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default)
+            where T : class =>
+            ValueTask.FromResult(IntegrationSettingsReader.Read<T>(_declaredSettings, _settings));
     }
 
     private sealed class TestSignals : IStepExecutionSignals

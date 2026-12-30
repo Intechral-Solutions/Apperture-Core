@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 
 namespace Apperture.Shared.Kernel.Inputs;
 
@@ -48,6 +49,13 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
     /// <inheritdoc cref="For{T}"/>
     public static InputSpecification For(Type type) => PlanFor(type).Specification;
 
+    /// <summary>The name that a property of an input class has in a request or in storage.</summary>
+    public static string NameOf(PropertyInfo property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return InputClassReader.NameOf(property);
+    }
+
     /// <summary>Reads a saved specification. A faulty one is refused with every fault named.</summary>
     public static InputSpecification FromJson(string json) => InputSpecificationJson.Read(json);
 
@@ -85,14 +93,11 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
                 continue;
 
             given.TryGetValue(field.Name, out var raw);
-            if (!InputValueConverter.TryConvert(field.Type, raw, out var value, out var problem))
+            if (!field.TryRead(raw, options.ApplyLimits, out var value, out var problem))
             {
-                problems.Add(new InputProblem(field.Name, $"{field.DisplayName} {problem}"));
+                problems.Add(problem!);
                 continue;
             }
-
-            if (field.Required && value is string text && string.IsNullOrWhiteSpace(text))
-                value = null;
 
             if (value is null)
             {
@@ -103,13 +108,7 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
                 continue;
             }
 
-            if (options.ApplyLimits && InputSpecificationRules.LimitProblem(field, value) is { } limit)
-            {
-                problems.Add(new InputProblem(field.Name, $"{field.DisplayName} {limit}"));
-                continue;
-            }
-
-            result[field.Name] = field.Type == InputType.Choice ? InputSpecificationRules.MatchChoice(field, (string)value) ?? value : value;
+            result[field.Name] = value;
         }
 
         return new InputCheckResult(result, problems);

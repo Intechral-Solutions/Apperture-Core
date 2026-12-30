@@ -16,6 +16,8 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
     private static readonly WorkflowDefinitionId DefinitionId = new("Sample.HelloWorld.HelloWorld");
     private static readonly OperationId OperationDefId = new("Sample.HelloWorld.DoWork");
     private const string ModuleId = "Sample.HelloWorld";
+    internal const string ProcedureGreet = "Sample.HelloWorld.procedures.greet";
+    internal const string ProcedurePing = "Sample.HelloWorld.procedures.opPing";
 
     public ModuleManifest GetManifest() => new(ModuleId, "Hello World", "1.0.0", "Sample workflow: Validate → DoWork → Complete")
     {
@@ -45,7 +47,7 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
         Procedures =
         [
             new ModuleProcedureDeclaration(
-                "Sample.HelloWorld.procedures.greet",
+                ProcedureGreet,
                 "Greet",
                 "Runs HelloWorld with a name shown in operator output.",
                 Category: "Demo",
@@ -53,7 +55,7 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
                 DefinitionId.Value,
                 InputSpecification.For<GreetInputs>()),
             new ModuleProcedureDeclaration(
-                "Sample.HelloWorld.procedures.opPing",
+                ProcedurePing,
                 "Operation ping",
                 "Starts the Sample.HelloWorld.DoWork operation with a message (procedure launch / provenance).",
                 Category: "Demo",
@@ -106,12 +108,5 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
         registry.Register(ModuleId, "Complete", new HelloWorldCompleteStepHandler());
     }
 
-    public IReadOnlyList<IntegrationSettingDefinition> GetSettingDefinitions() =>
-        HelloWorldIntegrationConfiguration.Settings;
-
-    public IReadOnlyList<ConnectionRequirementDefinition> GetConnectionRequirements() =>
-        HelloWorldIntegrationConfiguration.Connections;
-
-    public IReadOnlyList<ProcedureRequirementSet> GetProcedureRequirements() =>
-        HelloWorldIntegrationConfiguration.Procedures;
+    public IntegrationConfiguration GetIntegrationConfiguration() => HelloWorldIntegrationConfiguration.Create();
 }

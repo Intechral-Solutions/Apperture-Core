@@ -88,12 +88,5 @@ public sealed class UnisaCampusNexusPaymentPlansModule : IModule, IModuleStepHan
         registry.Register(mid, "Complete", new CompleteStepHandler());
     }
 
-    public IReadOnlyList<IntegrationSettingDefinition> GetSettingDefinitions() =>
-        UnisaIntegrationConfiguration.Settings;
-
-    public IReadOnlyList<ConnectionRequirementDefinition> GetConnectionRequirements() =>
-        UnisaIntegrationConfiguration.Connections;
-
-    public IReadOnlyList<ProcedureRequirementSet> GetProcedureRequirements() =>
-        UnisaIntegrationConfiguration.Procedures;
+    public IntegrationConfiguration GetIntegrationConfiguration() => UnisaIntegrationConfiguration.Create();
 }

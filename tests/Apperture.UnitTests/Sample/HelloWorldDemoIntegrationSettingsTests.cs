@@ -14,20 +14,23 @@ public sealed class HelloWorldDemoIntegrationSettingsTests
         var module = new HelloWorldModule();
         module.Should().BeAssignableTo<IIntegrationConfigurationContributor>();
 
-        var defs = module.GetSettingDefinitions();
-        defs.Should().Contain(d => d.Key == HelloWorldDemoSettingKeys.EmitNotificationOnComplete);
-        defs.Should().Contain(d => d.Key == HelloWorldDemoSettingKeys.GreetingPrefix);
+        var defs = module.GetIntegrationConfiguration().Settings.Fields;
+        defs.Should().Contain(d => d.Name == HelloWorldDemoSettingKeys.EmitNotificationOnComplete);
+        defs.Should().Contain(d => d.Name == HelloWorldDemoSettingKeys.GreetingPrefix);
 
-        defs.Should().OnlyContain(d => !d.IsRequired);
+        defs.Should().OnlyContain(d => !d.Required);
 
-        var emit = defs.Single(d => d.Key == HelloWorldDemoSettingKeys.EmitNotificationOnComplete);
-        emit.DefaultValue.Should().Be(true);
+        var emit = defs.Single(d => d.Name == HelloWorldDemoSettingKeys.EmitNotificationOnComplete);
+        emit.Default.Should().Be(true);
     }
 
     [Fact]
-    public void HelloWorldModule_has_no_required_connections()
+    public void Greet_needs_the_database_and_the_ping_does_not()
     {
-        var module = new HelloWorldModule();
-        module.GetConnectionRequirements().Should().BeEmpty();
+        var configuration = new HelloWorldModule().GetIntegrationConfiguration();
+
+        configuration.Connections.Should().ContainSingle().Which.Name.Should().Be("Db");
+        configuration.Procedures.Single(p => p.ProcedureId == "Sample.HelloWorld.procedures.greet").Connections.Should().Equal("Db");
+        configuration.Procedures.Single(p => p.ProcedureId == "Sample.HelloWorld.procedures.opPing").Connections.Should().BeEmpty();
     }
 }

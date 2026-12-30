@@ -1,4 +1,5 @@
 using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ModuleSdk.Integration.Readiness;
 
@@ -9,8 +10,7 @@ namespace Apperture.ModuleSdk.Integration.Readiness;
 public static class ConfigurationReadinessEvaluator
 {
     public static ConfigurationReadinessResult EvaluateIntegration(
-        IReadOnlyList<IntegrationSettingDefinition> settings,
-        IReadOnlyList<ConnectionRequirementDefinition> connections,
+        IntegrationConfiguration configuration,
         ConfigurationEvidenceSnapshot evidence,
         DateTimeOffset evaluatedAtUtc)
     {
@@ -32,8 +32,8 @@ public static class ConfigurationReadinessEvaluator
                 RemediationHint: "Enable the integration before launching procedures."));
         }
 
-        EvaluateSettings(settings, requiredKeys: null, evidence, reasons);
-        EvaluateConnections(connections, requiredKeys: null, evidence, reasons);
+        EvaluateSettings(configuration.Settings.Fields, requiredKeys: null, evidence, reasons);
+        EvaluateConnections(configuration.Connections, requiredKeys: null, evidence, reasons);
 
         foreach (var check in evidence.ModuleCheckFailures)
         {
@@ -50,17 +50,15 @@ public static class ConfigurationReadinessEvaluator
 
     public static ProcedureReadinessResult EvaluateProcedure(
         string procedureId,
-        IReadOnlyList<IntegrationSettingDefinition> settings,
-        IReadOnlyList<ConnectionRequirementDefinition> connections,
-        IReadOnlyList<ProcedureRequirementSet> procedureRequirements,
+        IntegrationConfiguration configuration,
         ConfigurationEvidenceSnapshot evidence,
         DateTimeOffset evaluatedAtUtc)
     {
-        var set = procedureRequirements.FirstOrDefault(p =>
+        var set = configuration.Procedures.FirstOrDefault(p =>
             string.Equals(p.ProcedureId, procedureId, StringComparison.Ordinal));
 
-        IReadOnlyCollection<string>? requiredSettings = set?.RequiredSettingKeys;
-        IReadOnlyCollection<string>? requiredConnections = set?.RequiredConnectionKeys;
+        IReadOnlyCollection<string>? requiredSettings = set?.Settings;
+        IReadOnlyCollection<string>? requiredConnections = set?.Connections;
 
         // When no procedure set exists, fall back to all module-required declarations.
         if (set is null)
@@ -87,8 +85,8 @@ public static class ConfigurationReadinessEvaluator
                 RemediationHint: "Enable the integration before launching procedures."));
         }
 
-        EvaluateSettings(settings, requiredSettings, evidence, reasons);
-        EvaluateConnections(connections, requiredConnections, evidence, reasons);
+        EvaluateSettings(configuration.Settings.Fields, requiredSettings, evidence, reasons);
+        EvaluateConnections(configuration.Connections, requiredConnections, evidence, reasons);
 
         foreach (var check in evidence.ModuleCheckFailures)
         {
@@ -104,7 +102,7 @@ public static class ConfigurationReadinessEvaluator
     }
 
     private static void EvaluateSettings(
-        IReadOnlyList<IntegrationSettingDefinition> settings,
+        IReadOnlyList<InputField> settings,
         IReadOnlyCollection<string>? requiredKeys,
         ConfigurationEvidenceSnapshot evidence,
         List<ConfigurationReadinessReason> reasons)
@@ -112,21 +110,26 @@ public static class ConfigurationReadinessEvaluator
         foreach (var setting in settings)
         {
             var mustHave = requiredKeys is null
-                ? setting.IsRequired
-                : requiredKeys.Contains(setting.Key);
+                ? setting.Required
+                : requiredKeys.Contains(setting.Name);
 
             if (!mustHave)
-                continue;
-
-            if (setting.IsSensitive)
             {
-                if (!evidence.SecretPresence.TryGetValue(setting.Key, out var presence) || presence == SecretPresenceState.Missing)
+                // Nothing has to be set here, but a step that reads the saved value would fail.
+                if (evidence.InvalidSettingKeys.Contains(setting.Name))
+                    reasons.Add(InvalidSetting(setting, ConfigurationReadinessSeverity.Advisory));
+                continue;
+            }
+
+            if (setting.Type == InputType.Secret)
+            {
+                if (!evidence.SecretPresence.TryGetValue(setting.Name, out var presence) || presence == SecretPresenceState.Missing)
                 {
                     reasons.Add(new ConfigurationReadinessReason(
                         ConfigurationReadinessReasonCodes.MissingSecret,
-                        $"Required secret '{setting.DisplayName}' is not configured.",
-                        SettingKey: setting.Key,
-                        RemediationHint: $"Set the secret for '{setting.Key}'."));
+                        $"Required secret '{setting.Label ?? setting.Name}' is not configured.",
+                        SettingKey: setting.Name,
+                        RemediationHint: $"Set the secret for '{setting.Name}'."));
                     continue;
                 }
 
@@ -134,42 +137,46 @@ public static class ConfigurationReadinessEvaluator
                 {
                     reasons.Add(new ConfigurationReadinessReason(
                         ConfigurationReadinessReasonCodes.InvalidSecretReference,
-                        $"Secret for '{setting.DisplayName}' has an invalid reference.",
-                        SettingKey: setting.Key,
-                        RemediationHint: $"Replace the secret for '{setting.Key}'."));
+                        $"Secret for '{setting.Label ?? setting.Name}' has an invalid reference.",
+                        SettingKey: setting.Name,
+                        RemediationHint: $"Replace the secret for '{setting.Name}'."));
                 }
 
                 continue;
             }
 
             // Prefer explicit invalid evidence over missing when the key is flagged.
-            if (evidence.InvalidSettingKeys.Contains(setting.Key))
+            if (evidence.InvalidSettingKeys.Contains(setting.Name))
             {
-                reasons.Add(new ConfigurationReadinessReason(
-                    ConfigurationReadinessReasonCodes.InvalidSetting,
-                    $"Setting '{setting.DisplayName}' has an invalid value.",
-                    SettingKey: setting.Key,
-                    RemediationHint: $"Correct the value for '{setting.Key}'."));
+                reasons.Add(InvalidSetting(setting, ConfigurationReadinessSeverity.Blocking));
                 continue;
             }
 
-            if (!evidence.SettingValues.TryGetValue(setting.Key, out var value) || value is null || IsBlank(value))
+            if (!evidence.SettingValues.TryGetValue(setting.Name, out var value) || value is null || IsBlank(value))
             {
                 // Defaults satisfy optional presence when the declaration supplies a safe default.
-                if (setting.DefaultValue is not null && !setting.IsSensitive)
+                if (setting.Default is not null)
                     continue;
 
                 reasons.Add(new ConfigurationReadinessReason(
                     ConfigurationReadinessReasonCodes.MissingSetting,
-                    $"Required setting '{setting.DisplayName}' is not configured.",
-                    SettingKey: setting.Key,
-                    RemediationHint: $"Configure '{setting.Key}'."));
+                    $"Required setting '{setting.Label ?? setting.Name}' is not configured.",
+                    SettingKey: setting.Name,
+                    RemediationHint: $"Configure '{setting.Name}'."));
             }
         }
     }
 
+    private static ConfigurationReadinessReason InvalidSetting(InputField setting, ConfigurationReadinessSeverity severity) =>
+        new(
+            ConfigurationReadinessReasonCodes.InvalidSetting,
+            $"Setting '{setting.Label ?? setting.Name}' has a saved value that is no longer allowed.",
+            severity,
+            SettingKey: setting.Name,
+            RemediationHint: $"Correct the value for '{setting.Name}'.");
+
     private static void EvaluateConnections(
-        IReadOnlyList<ConnectionRequirementDefinition> connections,
+        IReadOnlyList<ConnectionRequirement> connections,
         IReadOnlyCollection<string>? requiredKeys,
         ConfigurationEvidenceSnapshot evidence,
         List<ConfigurationReadinessReason> reasons)
@@ -177,27 +184,27 @@ public static class ConfigurationReadinessEvaluator
         foreach (var connection in connections)
         {
             var mustHave = requiredKeys is null
-                ? connection.IsRequired
-                : requiredKeys.Contains(connection.Key);
+                ? connection.Required
+                : requiredKeys.Contains(connection.Name);
 
-            if (!evidence.Connections.TryGetValue(connection.Key, out var snap))
+            if (!evidence.Connections.TryGetValue(connection.Name, out var snap))
             {
                 if (!mustHave)
                 {
                     reasons.Add(new ConfigurationReadinessReason(
                         ConfigurationReadinessReasonCodes.OptionalDependencyUnavailable,
-                        $"Optional connection '{connection.DisplayName}' is not bound.",
+                        $"Optional connection '{connection.Label}' is not bound.",
                         ConfigurationReadinessSeverity.Advisory,
-                        ConnectionKey: connection.Key,
-                        RemediationHint: $"Bind a compatible connection to '{connection.Key}' when needed."));
+                        ConnectionKey: connection.Name,
+                        RemediationHint: $"Bind a compatible connection to '{connection.Name}' when needed."));
                     continue;
                 }
 
                 reasons.Add(new ConfigurationReadinessReason(
                     ConfigurationReadinessReasonCodes.MissingConnectionBinding,
-                    $"Required connection '{connection.DisplayName}' is not bound.",
-                    ConnectionKey: connection.Key,
-                    RemediationHint: $"Bind a compatible connection to '{connection.Key}'."));
+                    $"Required connection '{connection.Label}' is not bound.",
+                    ConnectionKey: connection.Name,
+                    RemediationHint: $"Bind a compatible connection to '{connection.Name}'."));
                 continue;
             }
 
@@ -207,17 +214,17 @@ public static class ConfigurationReadinessEvaluator
                 {
                     reasons.Add(new ConfigurationReadinessReason(
                         ConfigurationReadinessReasonCodes.OptionalDependencyUnavailable,
-                        $"Optional connection '{connection.DisplayName}' is not bound.",
+                        $"Optional connection '{connection.Label}' is not bound.",
                         ConfigurationReadinessSeverity.Advisory,
-                        ConnectionKey: connection.Key));
+                        ConnectionKey: connection.Name));
                     continue;
                 }
 
                 reasons.Add(new ConfigurationReadinessReason(
                     ConfigurationReadinessReasonCodes.MissingConnectionBinding,
-                    $"Required connection '{connection.DisplayName}' is not bound.",
-                    ConnectionKey: connection.Key,
-                    RemediationHint: $"Bind a compatible connection to '{connection.Key}'."));
+                    $"Required connection '{connection.Label}' is not bound.",
+                    ConnectionKey: connection.Name,
+                    RemediationHint: $"Bind a compatible connection to '{connection.Name}'."));
                 continue;
             }
 
@@ -230,9 +237,9 @@ public static class ConfigurationReadinessEvaluator
                     mustHave
                         ? ConfigurationReadinessReasonCodes.ConnectionDisabled
                         : ConfigurationReadinessReasonCodes.OptionalDependencyUnavailable,
-                    $"Connection '{connection.DisplayName}' is retired and cannot be used.",
+                    $"Connection '{connection.Label}' is retired and cannot be used.",
                     severity,
-                    ConnectionKey: connection.Key,
+                    ConnectionKey: connection.Name,
                     RemediationHint: "Select another connection. A retired connection cannot be brought back."));
                 continue;
             }
@@ -246,9 +253,9 @@ public static class ConfigurationReadinessEvaluator
                     mustHave
                         ? ConfigurationReadinessReasonCodes.ConnectionUnavailable
                         : ConfigurationReadinessReasonCodes.OptionalDependencyUnavailable,
-                    $"Connection '{connection.DisplayName}' is unavailable.",
+                    $"Connection '{connection.Label}' is unavailable.",
                     severity,
-                    ConnectionKey: connection.Key));
+                    ConnectionKey: connection.Name));
                 continue;
             }
 
@@ -256,9 +263,9 @@ public static class ConfigurationReadinessEvaluator
             {
                 reasons.Add(new ConfigurationReadinessReason(
                     ConfigurationReadinessReasonCodes.IncompatibleConnectionType,
-                    $"Bound connection for '{connection.DisplayName}' is not compatible.",
+                    $"Bound connection for '{connection.Label}' is not compatible.",
                     mustHave ? ConfigurationReadinessSeverity.Blocking : ConfigurationReadinessSeverity.Advisory,
-                    ConnectionKey: connection.Key,
+                    ConnectionKey: connection.Name,
                     RemediationHint: "Select a connection that matches the required capability."));
                 continue;
             }
@@ -268,16 +275,16 @@ public static class ConfigurationReadinessEvaluator
     }
 
     private static void EvaluateVerification(
-        ConnectionRequirementDefinition connection,
+        ConnectionRequirement connection,
         ConnectionEvidenceSnapshot snap,
         bool mustHave,
         List<ConfigurationReadinessReason> reasons)
     {
-        if (connection.VerificationExpectation == ConnectionVerificationExpectation.UnsupportedOk)
+        if (connection.Verification == ConnectionVerificationExpectation.UnsupportedOk)
             return;
 
         var advisoryOnly =
-            connection.VerificationExpectation == ConnectionVerificationExpectation.Advisory || !mustHave;
+            connection.Verification == ConnectionVerificationExpectation.Advisory || !mustHave;
 
         var severity = advisoryOnly
             ? ConfigurationReadinessSeverity.Advisory
@@ -290,27 +297,27 @@ public static class ConfigurationReadinessEvaluator
             case ConnectionVerificationStatusKind.ConfiguredUnverified:
                 reasons.Add(new ConfigurationReadinessReason(
                     ConfigurationReadinessReasonCodes.VerificationUnverified,
-                    $"Connection '{connection.DisplayName}' has not been verified.",
+                    $"Connection '{connection.Label}' has not been verified.",
                     severity,
-                    ConnectionKey: connection.Key,
+                    ConnectionKey: connection.Name,
                     RemediationHint: "Run connection verification."));
                 break;
             case ConnectionVerificationStatusKind.StaleAfterConfigurationChange:
                 reasons.Add(new ConfigurationReadinessReason(
                     ConfigurationReadinessReasonCodes.VerificationStale,
-                    $"Verification for '{connection.DisplayName}' is stale after a configuration change.",
+                    $"Verification for '{connection.Label}' is stale after a configuration change.",
                     severity,
-                    ConnectionKey: connection.Key,
+                    ConnectionKey: connection.Name,
                     RemediationHint: "Re-run connection verification."));
                 break;
             case ConnectionVerificationStatusKind.UnsupportedVerification:
-                if (connection.VerificationExpectation == ConnectionVerificationExpectation.Required)
+                if (connection.Verification == ConnectionVerificationExpectation.Required)
                 {
                     reasons.Add(new ConfigurationReadinessReason(
                         ConfigurationReadinessReasonCodes.VerificationUnsupported,
-                        $"Connection '{connection.DisplayName}' does not support verification but verification is required.",
+                        $"Connection '{connection.Label}' does not support verification but verification is required.",
                         severity,
-                        ConnectionKey: connection.Key));
+                        ConnectionKey: connection.Name));
                 }
                 break;
             case ConnectionVerificationStatusKind.InvalidCredentials:
@@ -318,9 +325,9 @@ public static class ConfigurationReadinessEvaluator
             case ConnectionVerificationStatusKind.InvalidConfiguration:
                 reasons.Add(new ConfigurationReadinessReason(
                     ConfigurationReadinessReasonCodes.VerificationFailed,
-                    $"Verification for '{connection.DisplayName}' failed ({snap.VerificationStatus}).",
+                    $"Verification for '{connection.Label}' failed ({snap.VerificationStatus}).",
                     severity,
-                    ConnectionKey: connection.Key,
+                    ConnectionKey: connection.Name,
                     RemediationHint: "Fix connection configuration and re-verify."));
                 break;
         }

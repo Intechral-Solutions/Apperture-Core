@@ -13,8 +13,7 @@ public sealed record IntegrationSettingDeclarationDto(
     string ValueKind,
     bool IsRequired,
     bool IsSensitive,
-    int Order,
-    string? Group);
+    int Order);
 
 public sealed record IntegrationConnectionRequirementDto(
     string Key,
@@ -24,8 +23,7 @@ public sealed record IntegrationConnectionRequirementDto(
     string? CapabilityKind,
     string CapabilityLabel,
     string TechnicalContractType,
-    string VerificationExpectation,
-    bool AllowMultipleBindings);
+    string VerificationExpectation);
 
 public sealed record IntegrationProcedureRequirementDto(
     string ProcedureId,

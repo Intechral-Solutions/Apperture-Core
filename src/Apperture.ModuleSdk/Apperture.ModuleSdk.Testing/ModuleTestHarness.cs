@@ -2,6 +2,7 @@ using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.PlatformEvents;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.ModuleSdk.Testing.Signals;
 
 namespace Apperture.ModuleSdk.Testing;
@@ -48,6 +49,7 @@ public sealed class ModuleTestHarness
     {
         ModuleSignalManifestValidator.ThrowIfInvalid([module]);
         ModuleInputValidator.ThrowIfInvalid([module]);
+        IntegrationConfigurationValidator.ThrowIfInvalid([module]);
         var manifest = module.GetManifest();
         var registry = ModuleSignalRegistry.FromModules([module]);
         var platformEvents = new RecordingModulePlatformEventEmitter(registry, options.PlatformEventsEnabled);
@@ -55,11 +57,12 @@ public sealed class ModuleTestHarness
         return new ModuleTestHarness(module, manifest, registry, platformEvents, telemetry, options);
     }
 
-    /// <summary>Re-validates manifest signals and inputs (e.g. after mutating test doubles).</summary>
+    /// <summary>Re-validates manifest signals, inputs and configuration (e.g. after mutating test doubles).</summary>
     public void AssertManifestValid()
     {
         ModuleSignalManifestValidator.ThrowIfInvalid([Module]);
         ModuleInputValidator.ThrowIfInvalid([Module]);
+        IntegrationConfigurationValidator.ThrowIfInvalid([Module]);
     }
 
     /// <summary>Builds a step context wired to harness recorders and correlation options.</summary>
@@ -87,7 +90,9 @@ public sealed class ModuleTestHarness
             _options.CorrelationId,
             _options.CausationId,
             _options.SlotResolver,
-            _options.OperationItemStore);
+            _options.OperationItemStore,
+            (Module as IIntegrationConfigurationContributor)?.GetIntegrationConfiguration().Settings,
+            _options.Settings);
     }
 
     /// <summary>Invokes a step handler with <see cref="CreateStepContext"/>.</summary>

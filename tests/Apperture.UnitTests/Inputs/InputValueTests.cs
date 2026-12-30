@@ -33,6 +33,8 @@ public sealed class InputValueTests
         { InputType.Duration, "\"01:30:00\"", TimeSpan.FromMinutes(90) },
         { InputType.Duration, "\"2.00:00:01\"", new TimeSpan(2, 0, 0, 1) },
         { InputType.Choice, "\"NORTH\"", "North" },
+        { InputType.WebAddress, "\"https://example.test/api\"", "https://example.test/api" },
+        { InputType.TimeZone, "\"Europe/London\"", "Europe/London" },
     };
 
     [Theory]
@@ -77,6 +79,9 @@ public sealed class InputValueTests
     [InlineData(InputType.DateTime, "\"2026-01-31T14:30:00\"", "must be written as date, time and offset")]
     [InlineData(InputType.Duration, "\"30\"", "must be written as [days.]hh:mm:ss")]
     [InlineData(InputType.Choice, "\"West\"", "must be one of: North, South.")]
+    [InlineData(InputType.WebAddress, "\"example.test\"", "a full web address")]
+    [InlineData(InputType.WebAddress, "\"file:///etc/hosts\"", "a full web address")]
+    [InlineData(InputType.TimeZone, "\"Mars/Olympus\"", "a time zone name")]
     [InlineData(InputType.Choice, "{}", "must be one of its choices.")]
     public void A_value_of_the_wrong_kind_is_refused_and_says_why(InputType type, string json, string reason)
     {

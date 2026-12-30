@@ -14,8 +14,7 @@ public sealed record IntegrationSettingDeclarationDto(
     string ValueKind,
     bool IsRequired,
     bool IsSensitive,
-    int Order,
-    string? Group);
+    int Order);
 
 /// <summary>Operator-facing connection requirement card (SDK-6D).</summary>
 public sealed record IntegrationConnectionRequirementDto(
@@ -26,8 +25,7 @@ public sealed record IntegrationConnectionRequirementDto(
     string? CapabilityKind,
     string CapabilityLabel,
     string TechnicalContractType,
-    string VerificationExpectation,
-    bool AllowMultipleBindings);
+    string VerificationExpectation);
 
 public sealed record IntegrationProcedureRequirementDto(
     string ProcedureId,
