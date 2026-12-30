@@ -357,6 +357,7 @@ public sealed class ScheduleDeleteAuditSqlServerTests : IAsyncLifetime
             db,
             new SqlResourceOwnershipMutationGate(db, gateTimeout),
             principal,
+            new AnyScheduleMayStart(),
             unit,
             events ?? new SqlAuditEventWriter(_db.Options(), principal, HarnessCatalog, null, null, null));
 
