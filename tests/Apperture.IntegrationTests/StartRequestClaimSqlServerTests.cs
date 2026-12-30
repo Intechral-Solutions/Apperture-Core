@@ -492,6 +492,35 @@ public sealed partial class StartRequestClaimSqlServerTests
         (await bench.ReadAsync(run: "finished")).Statuses.Should().AllBe("completed");
     }
 
+    /// <summary>
+    /// The previous release always numbers its attempt as the first. So going back removes the attempts of the step an unfinished run is at, and
+    /// keeps every step that is done.
+    /// </summary>
+    [Fact]
+    public async Task Going_back_frees_only_the_step_an_unfinished_run_is_at()
+    {
+        await using var bench = await Bench.CreateAsync(workflow: true, rcsi: true);
+        foreach (var status in new[] { "parked", "running", "completed" })
+        {
+            await bench.SeedBeforeUpgradeAsync(status, status, status, claimed: false);
+            await bench.Scratch.ExecuteAsync($"""
+                UPDATE WorkflowInstances SET CurrentStepName = N'two' WHERE Id = N'i-{status}';
+                INSERT INTO WorkflowStepInstances (WorkflowInstanceId, StepName, Attempt, Status, StartedAt)
+                VALUES (N'i-{status}', N'one', 1, N'completed', SYSDATETIMEOFFSET()), (N'i-{status}', N'two', 1, N'interrupted', SYSDATETIMEOFFSET());
+                """);
+        }
+
+        await bench.Scratch.MigrateToAsync(Iam102b_MfaReplacementCandidates.MigrationId);
+
+        async Task<int> LeftAsync(string run, string step) => await bench.Scratch.ScalarAsync<int>(
+            $"SELECT COUNT(*) FROM WorkflowStepInstances WHERE WorkflowInstanceId = N'i-{run}' AND StepName = N'{step}';");
+        (await LeftAsync("parked", "two")).Should().Be(0);
+        (await LeftAsync("running", "two")).Should().Be(0);
+        (await LeftAsync("completed", "two")).Should().Be(1);
+        foreach (var run in new[] { "parked", "running", "completed" })
+            (await LeftAsync(run, "one")).Should().Be(1);
+    }
+
     /// <summary>The rule module authors are given: return when the work is done, throw when it is not. A return is never second-guessed.</summary>
     [Theory]
     [MemberData(nameof(Cases))]
