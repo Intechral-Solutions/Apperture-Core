@@ -41,6 +41,10 @@
     {
         <LoadingState Message="Loading…" />
     }
+    else if (_unavailable is { } unavailable)
+    {
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadAsync" />
+    }
     else
     {
         <p class="mt-4 text-xs text-muted">Notification definitions, subscriptions, instances, and outbox diagnostics for this integration. Nothing on this page sends mail.</p>
@@ -384,6 +388,7 @@
     private bool _loading = true;
     private bool _busy;
     private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _integrationName;
     private string? _integrationResourceContextId;
     private List<DefinitionRow> _definitions = [];
@@ -454,11 +459,14 @@
         try
         {
             var integration = await Client.GetIntegrationAsync(IntegrationId);
-            _integrationName = integration?.DisplayName;
-            _integrationResourceContextId = integration?.ResourceContextId;
+            _unavailable = integration.IsFound ? null : integration.Status;
+            _integrationName = integration.Item?.DisplayName;
+            _integrationResourceContextId = integration.Item?.ResourceContextId;
+            if (!integration.IsFound)
+                return;
 
             var scoped = await Client.ListNotificationDefinitionsAsync(integrationId: IntegrationId, take: 100);
-            var builtIn = await Client.GetNotificationDefinitionAsync(BuiltInExpectedRunMissingDefinitionId);
+            var builtIn = (await Client.GetNotificationDefinitionAsync(BuiltInExpectedRunMissingDefinitionId)).Item;
             var merged = new Dictionary<string, NotificationDefinitionSummaryDto>(StringComparer.Ordinal);
             foreach (var d in scoped)
                 merged[d.Id] = d;
@@ -493,7 +501,7 @@
                 if (mutabilityById.ContainsKey(d.Id))
                     continue;
                 var detail = await Client.GetNotificationDefinitionAsync(d.Id);
-                mutabilityById[d.Id] = detail?.Mutability ?? "—";
+                mutabilityById[d.Id] = detail.Item?.Mutability ?? "—";
             }
 
             _definitions = merged.Values
@@ -525,9 +533,9 @@
 
             await ApplyPostCreateContextAsync();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _error = ex.Message;
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {

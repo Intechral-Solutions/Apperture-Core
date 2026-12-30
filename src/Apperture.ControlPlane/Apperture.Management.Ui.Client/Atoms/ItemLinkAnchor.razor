@@ -1,16 +1,10 @@
 @using Apperture.Core.Domain.Navigation
-@using Apperture.Management.Ui.Shared.Navigation
 
-@* The shared link to an item. Pages name the item; this component finds the address. A link that names nothing known
-   is shown as plain text, never as a dead link. *@
-@if (NavigationLinks.TryResolve(Link, out var href))
-{
-    <DrillInLink Href="@href" Title="@Title" Class="@Class" AdditionalAttributes="WithoutHref()">@ChildContent</DrillInLink>
-}
-else
-{
-    <span class="@Class" title="@Title">@ChildContent</span>
-}
+@* The shared link to an item. Pages name the item; LinkTargetAnchor finds the address. *@
+<LinkTargetAnchor Target="@(Link is null ? null : new LinkTarget(Item: Link))"
+                  Title="@Title"
+                  Class="@Class"
+                  AdditionalAttributes="AdditionalAttributes">@ChildContent</LinkTargetAnchor>
 
 @code {
     [Parameter, EditorRequired] public ItemLink? Link { get; set; }
@@ -20,9 +14,4 @@ else
 
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? AdditionalAttributes { get; set; }
-
-    // The address always comes from the link.
-    private Dictionary<string, object>? WithoutHref() =>
-        AdditionalAttributes?.Where(a => !string.Equals(a.Key, "href", StringComparison.OrdinalIgnoreCase))
-            .ToDictionary(a => a.Key, a => a.Value);
 }

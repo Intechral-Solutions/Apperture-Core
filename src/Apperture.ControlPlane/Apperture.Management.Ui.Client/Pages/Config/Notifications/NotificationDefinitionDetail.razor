@@ -44,21 +44,19 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Title="Not authorized"
-                        Message="You do not have permission to view this definition." />
+        <ItemUnavailable Item="notification definition" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
     else if (_loading)
     {
         <LoadingState />
     }
-    else if (!string.IsNullOrEmpty(_error) && _detail is null)
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="notification definition" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_detail is null)
     {
-        <EmptyState Title="Definition not found"
-                    Message="The requested notification definition could not be loaded." />
+        <LoadingState />
     }
     else
     {
@@ -471,6 +469,7 @@
     private bool _busy;
     private bool _confirmDeleteOpen;
     private string? _error;
+    private ItemReadStatus? _unavailable;
     private NotificationDefinitionDetailDto? _detail;
     private IReadOnlyList<NotificationSubscriptionDto>? _subscriptions;
     private IReadOnlyList<NotificationInstanceSummaryDto>? _recentInstances;
@@ -598,10 +597,13 @@
         _busy = true;
         _loading = true;
         _error = null;
+        _unavailable = null;
         _detail = null;
         try
         {
-            _detail = await Client.GetNotificationDefinitionAsync(DefinitionId);
+            var read = await Client.GetNotificationDefinitionAsync(DefinitionId);
+            _unavailable = read.IsFound ? null : read.Status;
+            _detail = read.Item;
             if (_detail is null)
                 return;
 
@@ -632,9 +634,9 @@
                 }
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _error = ex.Message;
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {

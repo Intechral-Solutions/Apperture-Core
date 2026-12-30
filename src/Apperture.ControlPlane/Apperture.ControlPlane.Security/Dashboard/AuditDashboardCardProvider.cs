@@ -1,6 +1,7 @@
 using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.ControlPlane.Security;
@@ -43,7 +44,7 @@ public sealed class AuditDashboardCardProvider : IDashboardCardProvider
             Type: "summary",
             Title: "Audit (24h)",
             Order: Order,
-            NavigationHref: "/control/audit?hours=24",
+            NavigationLink: LinkTarget.ToPage(PageKeys.Audit, new PageLinkFilter("hours", "24")),
             Attention: attention,
             Summary: count == 0
                 ? "No audit events in the last 24 hours"

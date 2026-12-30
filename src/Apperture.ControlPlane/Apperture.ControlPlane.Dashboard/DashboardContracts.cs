@@ -1,3 +1,5 @@
+using Apperture.Core.Domain.Navigation;
+
 namespace Apperture.ControlPlane.Dashboard;
 
 public enum DashboardCardAttention
@@ -15,7 +17,7 @@ public sealed record DashboardCard(
     string Type,
     string Title,
     int Order,
-    string? NavigationHref,
+    LinkTarget? NavigationLink,
     DashboardCardAttention Attention,
     string? Summary,
     IReadOnlyList<DashboardCardFact> Facts,

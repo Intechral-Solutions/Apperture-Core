@@ -55,14 +55,14 @@ public sealed class ManagementClientResourceContextTests
     }
 
     [Fact]
-    public async Task GetResourceContextAsync_On404_ReturnsNull()
+    public async Task GetResourceContextAsync_On404_IsMissing()
     {
         var handler = new FuncHandler(_ => JsonResponse(HttpStatusCode.NotFound, "{}"));
         var client = CreateClient(handler);
 
         var result = await client.GetResourceContextAsync("missing");
 
-        result.Should().BeNull();
+        result.Status.Should().Be(ItemReadStatus.Missing);
     }
 
     [Fact]

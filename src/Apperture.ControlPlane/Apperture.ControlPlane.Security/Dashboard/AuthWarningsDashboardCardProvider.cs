@@ -1,6 +1,7 @@
 using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.ControlPlane.Security;
@@ -65,7 +66,7 @@ public sealed class AuthWarningsDashboardCardProvider : IDashboardCardProvider
             Type: "summary",
             Title: "Authentication Posture",
             Order: Order,
-            NavigationHref: "/config/auth",
+            NavigationLink: LinkTarget.ToPage(PageKeys.Authentication),
             Attention: attention,
             Summary: summary,
             Facts:

@@ -20,6 +20,11 @@ public sealed class NavigationLinksTests
     [InlineData("user", "u1", "role-derived-access", "/config/governance/users/u1/role-derived-access")]
     [InlineData("role", "role-a", null, "/config/governance/roles/role-a")]
     [InlineData("run", "a b%", null, "/runs/a%20b%25")]
+    [InlineData("module", "Apperture.Demo", null, "/modules/Apperture.Demo")]
+    [InlineData("notification_definition", "platform.schedule.expected_run_missing", null, "/config/notifications/definitions/platform.schedule.expected_run_missing")]
+    [InlineData("runtime_instance", "worker 1", null, "/runtimes/worker%201/controls/shutdown/requests")]
+    [InlineData("shutdown_request", "worker 1~42", null, "/runtimes/worker%201/controls/shutdown/requests/42")]
+    [InlineData("shutdown_request", "a~b~42", null, "/runtimes/a~b/controls/shutdown/requests/42")]
     public void An_item_link_leads_to_the_items_page(string type, string id, string? view, string expected)
     {
         NavigationLinks.TryResolve(new ItemLink(type, id, view), out var href).Should().BeTrue();
@@ -62,6 +67,47 @@ public sealed class NavigationLinksTests
     {
         NavigationLinks.TryResolve(new ItemLink(type, id), out var href).Should().BeFalse();
         href.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("42")]
+    [InlineData("~42")]
+    [InlineData("worker~")]
+    public void A_nested_item_without_both_ids_leads_nowhere(string id) =>
+        NavigationLinks.TryResolve(new ItemLink("shutdown_request", id), out _).Should().BeFalse();
+
+    [Fact]
+    public void A_nested_id_survives_the_compact_form()
+    {
+        var link = new ItemLink("shutdown_request", ItemLink.NestedId("worker-1", "42"));
+
+        ItemLink.TryParse(link.ToCompact(), out var parsed).Should().BeTrue();
+        parsed.Should().Be(link);
+    }
+
+    [Fact]
+    public void A_target_leads_to_its_item_or_its_page()
+    {
+        NavigationLinks.TryResolve(LinkTarget.ToItem("run", "r1"), out var item).Should().BeTrue();
+        item.Should().Be("/runs/r1");
+        NavigationLinks.TryResolve(
+            LinkTarget.ToPage(PageKeys.StartWorkflow, new PageLinkFilter("moduleId", "m"), new PageLinkFilter("workflowId", "w 1")),
+            out var page).Should().BeTrue();
+        page.Should().Be("/workflows/start?moduleId=m&workflowId=w%201");
+
+        NavigationLinks.TryResolve((LinkTarget?)null, out _).Should().BeFalse();
+        NavigationLinks.TryResolve(new LinkTarget(), out _).Should().BeFalse();
+        NavigationLinks.TryResolve(LinkTarget.ToItem("invoice", "x1"), out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_target_survives_json()
+    {
+        foreach (var target in new[] { LinkTarget.ToItem("run", "r1"), LinkTarget.ToPage(PageKeys.Runs, new PageLinkFilter("status", "failed")) })
+        {
+            var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            JsonSerializer.Deserialize<LinkTarget>(JsonSerializer.Serialize(target, web), web).Should().BeEquivalentTo(target);
+        }
     }
 
     [Fact]

@@ -29,15 +29,15 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Message="You do not have permission to view integration schedules." />
+        <ItemUnavailable Item="integration" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
     else if (_loading)
     {
         <LoadingState Message="Loading schedules…" />
     }
-    else if (_integration is null)
+    else if (_unavailable is { } unavailable)
     {
-        <EmptyState Title="Integration not found" Message="The requested integration could not be loaded." />
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadAsync" />
     }
     else
     {
@@ -147,6 +147,7 @@
     private bool _canManage;
     private bool _showNotificationsTab;
     private bool _loading = true;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private PageMessageKind _actionFeedbackKind = PageMessageKind.Info;
 
@@ -174,11 +175,16 @@
     private async Task LoadAsync()
     {
         _loading = true;
+        _unavailable = null;
         try
         {
-            _integration = await Client.GetIntegrationAsync(IntegrationId);
-            if (_integration is null)
+            var read = await Client.GetIntegrationAsync(IntegrationId);
+            _integration = read.Item;
+            if (!read.IsFound)
+            {
+                _unavailable = read.Status;
                 return;
+            }
 
             try { _schedules = await Client.GetIntegrationSchedulesAsync(IntegrationId); }
             catch (HttpRequestException)
@@ -186,7 +192,7 @@
                 // Fall back to the operator-detail's embedded schedule summaries if the dedicated
                 // endpoint is unavailable, matching Overview's existing degrade-gracefully pattern.
                 var detail = await Client.GetIntegrationOperatorDetailAsync(IntegrationId);
-                _schedules = detail?.Schedules.Select(s => new ScheduleDto(
+                _schedules = detail.Item?.Schedules.Select(s => new ScheduleDto(
                     s.Id, s.Name, s.RecurrenceExpression, "UTC", s.Enabled, 0, null, 1, s.IntegrationId)).ToList();
             }
         }

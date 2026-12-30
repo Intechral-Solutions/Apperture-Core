@@ -1,5 +1,6 @@
 using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.ControlFacade;
+using Apperture.Core.Domain.Navigation;
 
 namespace Apperture.ControlPlane.Security;
 
@@ -20,7 +21,7 @@ public sealed class RecentActivityDashboardCardProvider : IDashboardCardProvider
             Type: "summary",
             Title: "Recent Activity",
             Order: Order,
-            NavigationHref: "/control/center",
+            NavigationLink: LinkTarget.ToPage(PageKeys.ControlCenter),
             Attention: DashboardCardAttention.None,
             Summary: latest is null
                 ? "No activity in the last 24 hours"

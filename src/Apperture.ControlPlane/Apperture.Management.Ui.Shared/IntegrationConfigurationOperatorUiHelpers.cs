@@ -316,9 +316,6 @@ public static class IntegrationConfigurationOperatorUiHelpers
     public static string BuildConfigurationOverviewHref(string integrationId) =>
         $"{IntegrationUiRoutes.Detail(integrationId)}#configuration-overview";
 
-    public static string BuildCreateConnectionHref(string connectorDefinitionId, string returnUrl) =>
-        $"/connections/new?connector={Uri.EscapeDataString(connectorDefinitionId)}&returnUrl={Uri.EscapeDataString(returnUrl)}";
-
     public static ScheduleExecutionPill BuildScheduleExecutionPill(
         bool enabled,
         bool? integrationRunnable,

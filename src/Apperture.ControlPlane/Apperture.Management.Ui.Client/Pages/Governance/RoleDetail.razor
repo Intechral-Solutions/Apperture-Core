@@ -62,13 +62,13 @@
     else if (_capabilities?.CanViewGovernance != true)
     {
         <div class="mt-4">
-            <ForbiddenState Message="You do not have permission to view this role." />
+            <ItemUnavailable Item="role" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
         </div>
     }
-    else if (_forbidden)
+    else if (_unavailable is { } unavailable)
     {
         <div class="mt-4">
-            <ForbiddenState Message="You do not have permission to view this role." />
+            <ItemUnavailable Item="role" Status="unavailable" OnRetry="LoadAsync" />
         </div>
     }
     else if (!string.IsNullOrEmpty(_error))
@@ -321,7 +321,7 @@
     private GovernanceDescriptorResponse? _catalog;
     private bool _loading;
     private bool _savingMetadata;
-    private bool _forbidden;
+    private ItemReadStatus? _unavailable;
     private string? _error;
     private string? _metadataError;
     private string _metadataValidation = "Role name is required.";
@@ -389,31 +389,30 @@
 
         _loading = true;
         _error = null;
-        _forbidden = false;
+        _unavailable = null;
         _editing = false;
         _unconfirmedAssignmentCount = null;
         _metadataError = null;
         _showMetadataAttention = false;
         try
         {
-            _detail = await Client.GetRoleAsync(RoleId);
-            if (_detail is null)
+            var read = await Client.GetRoleAsync(RoleId);
+            _unavailable = read.IsFound ? null : read.Status;
+            // A failed refresh keeps the role it had. The other outcomes leave nothing of it on the page.
+            if (read.Status != ItemReadStatus.Failed)
+                _detail = read.Item;
+            if (!read.IsFound)
             {
                 _assignments = null;
-                _error = "Role not found.";
                 return;
             }
 
             SyncDraftsFromDetail();
             await LoadAssignmentsAsync();
         }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
-        {
-            _forbidden = true;
-        }
         catch (HttpRequestException ex)
         {
-            _error = ex.Message;
+            _unavailable = ex.StatusCode == HttpStatusCode.Forbidden ? ItemReadStatus.Forbidden : ItemReadStatus.Failed;
         }
         finally
         {
@@ -462,8 +461,8 @@
         _loading = true;
         try
         {
-            var fresh = await Client.GetRoleAsync(RoleId);
-            if (fresh is null) { _error = "Role not found."; return; }
+            var read = await Client.GetRoleAsync(RoleId);
+            if (read.Item is not { } fresh) { _unavailable = read.Status; return; }
             if (fresh.IsSystemRole)
             {
                 _detail = fresh;
@@ -716,12 +715,16 @@
     {
         try
         {
-            var fresh = await Client.GetRoleAsync(RoleId);
-            if (fresh is null)
+            var read = await Client.GetRoleAsync(RoleId);
+            if (read.Status == ItemReadStatus.Missing)
             {
                 ShowRoleGone();
                 return;
             }
+
+            // Keep the role already on screen. The conflict message still explains the refusal.
+            if (read.Item is not { } fresh)
+                return;
 
             _detail = fresh;
             SyncDraftsFromDetail();
@@ -740,7 +743,8 @@
         _editing = false;
         _detail = null;
         _assignments = null;
-        _error = "Role not found.";
+        _error = null;
+        _unavailable = ItemReadStatus.Missing;
         Toasts.Show(ToastSeverity.Warning, "This role no longer exists.", "Delete role");
         PublishShellTitle();
     }

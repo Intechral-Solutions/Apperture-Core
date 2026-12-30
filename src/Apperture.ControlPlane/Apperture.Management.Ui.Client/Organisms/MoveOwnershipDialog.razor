@@ -505,10 +505,10 @@
         try
         {
             if (string.Equals(reference.ResourceType, MoveOwnershipPresenter.IntegrationResourceType, StringComparison.Ordinal))
-                return (await Client.GetIntegrationAsync(reference.Id))?.DisplayName;
+                return (await Client.GetIntegrationAsync(reference.Id)).Item?.DisplayName;
 
             if (string.Equals(reference.ResourceType, MoveOwnershipPresenter.ScheduleResourceType, StringComparison.Ordinal))
-                return (await Client.GetScheduleAsync(reference.Id))?.Name;
+                return (await Client.GetScheduleAsync(reference.Id)).Item?.Name;
 
             return null;
         }

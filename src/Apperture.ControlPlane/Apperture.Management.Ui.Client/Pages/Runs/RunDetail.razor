@@ -62,9 +62,9 @@
     </PageHeader>
     <MismatchNotice OwnerResourceContextId="@_detail?.ResourceContextId" ResourceKindLabel="run" Historical="true" />
 
-    @if (_error is not null)
+    @if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="run" Status="unavailable" OnRetry="RefreshAsync" />
     }
     else if (_detail is null)
     {
@@ -624,7 +624,7 @@
     private RunDetailDto? _detail;
     private BlockedWorkRemediationEntryDto? _blockedWork;
     private bool _loading;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private string? _newRunId;
     private IReadOnlyList<ControlActionAvailabilityDto> _actions = Array.Empty<ControlActionAvailabilityDto>();
@@ -806,7 +806,7 @@
             return;
 
         _loading = true;
-        _error = null;
+        _unavailable = null;
         if (!preserveActionFeedback)
         {
             _actionMessage = null;
@@ -814,10 +814,14 @@
         }
         try
         {
-            _detail = await Client.GetRunAsync(RunId);
-            if (_detail is null)
+            var read = await Client.GetRunAsync(RunId);
+            _unavailable = read.IsFound ? null : read.Status;
+            // A failed refresh keeps the run it had. The other outcomes leave nothing of it on the page.
+            if (read.Status != ItemReadStatus.Failed)
+                _detail = read.Item;
+
+            if (!read.IsFound)
             {
-                _error = "Run not found (404).";
                 _actions = Array.Empty<ControlActionAvailabilityDto>();
                 _timeline = null;
                 _blockedWork = null;
@@ -829,13 +833,10 @@
                 try { _blockedWork = await Client.GetBlockedWorkItemAsync(RunId); } catch { _blockedWork = null; }
             }
         }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        catch (Exception)
         {
-            _error = "Not authorized to view this run (403).";
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
+            // The run's actions or timeline could not be read. Without them the page would show a half-true run.
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {

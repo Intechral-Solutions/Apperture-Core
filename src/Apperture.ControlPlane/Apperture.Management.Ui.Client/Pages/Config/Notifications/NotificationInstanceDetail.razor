@@ -28,20 +28,20 @@
     else if (!_canView)
     {
         <div class="mt-4">
-            <ForbiddenState Message="You do not have permission to view this instance." />
+            <ItemUnavailable Item="notification" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
         </div>
     }
     else if (_loading)
     {
         <LoadingState Message="Loading…" />
     }
-    else if (!string.IsNullOrEmpty(_error))
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="notification" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_detail is null)
     {
-        <EmptyState Message="Instance not found." />
+        <LoadingState Message="Loading…" />
     }
     else
     {
@@ -163,13 +163,6 @@
                 }
             </ManagementSection>
         </div>
-
-        @if (!string.IsNullOrEmpty(_error))
-        {
-            <div class="mt-4">
-                <PageMessage Kind="PageMessageKind.Error" Message="@_error" />
-            </div>
-        }
     }
 </div>
 
@@ -179,7 +172,7 @@
     private bool _capabilitiesLoaded;
     private bool _canView;
     private bool _loading = true;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private NotificationInstanceDetailDto? _detail;
     private IReadOnlyList<NotificationDeliveryOutboxDto>? _outbox;
 
@@ -218,18 +211,20 @@
     private async Task LoadAsync()
     {
         _loading = true;
-        _error = null;
+        _unavailable = null;
         _detail = null;
         _outbox = null;
         try
         {
-            _detail = await Client.GetNotificationInstanceAsync(InstanceId);
+            var read = await Client.GetNotificationInstanceAsync(InstanceId);
+            _unavailable = read.IsFound ? null : read.Status;
+            _detail = read.Item;
             if (_detail is not null)
                 _outbox = await Client.ListNotificationInstanceOutboxAsync(InstanceId);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _error = ex.Message;
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {

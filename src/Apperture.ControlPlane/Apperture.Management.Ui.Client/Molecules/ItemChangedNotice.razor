@@ -1,0 +1,11 @@
+@* Shown above an item that opened in a state the link did not expect. The page stays usable below it. The feature that
+   knows the state writes the sentence. *@
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <PageMessage Kind="PageMessageKind.Info" Message="@Message" />
+}
+
+@code {
+    /// <summary>One sentence naming the change.</summary>
+    [Parameter, EditorRequired] public string? Message { get; set; }
+}

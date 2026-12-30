@@ -28,19 +28,11 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Message="@DemoCustomerUiHelpers.ForbiddenMessage" />
+        <ItemUnavailable Item="customer" Status="ItemReadStatus.Forbidden" OnRetry="ReloadAsync" />
     }
-    else if (!string.IsNullOrEmpty(_loadError))
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_loadError">
-            <button type="button" class="mt-3 ui-toolbar-btn" @onclick="ReloadAsync">Try again</button>
-        </ErrorState>
-    }
-    else if (_notFound)
-    {
-        <EmptyState Title="Customer not found" Message="@DemoCustomerUiHelpers.NotFoundMessage">
-            <a href="@DemoCustomerUiRoutes.List" class="mt-3 inline-block ui-toolbar-btn">Back to list</a>
-        </EmptyState>
+        <ItemUnavailable Item="customer" Status="unavailable" OnRetry="ReloadAsync" />
     }
     else
     {
@@ -179,8 +171,7 @@
     private bool _canView;
     private bool _loading = true;
     private bool _loadingMore;
-    private bool _notFound;
-    private string? _loadError;
+    private ItemReadStatus? _unavailable;
     private string? _displayName;
     private readonly List<DemoCustomerActivityEntryDto> _items = [];
     private bool _hasMore;
@@ -237,8 +228,7 @@
         else
             _loadingMore = true;
 
-        _loadError = null;
-        _notFound = false;
+        _unavailable = null;
 
         var caps = await Capabilities.GetCapabilitiesAsync();
         _canView = caps.CanViewIntegrations;
@@ -252,7 +242,7 @@
 
         if (string.IsNullOrWhiteSpace(BusinessKey))
         {
-            _notFound = true;
+            _unavailable = ItemReadStatus.Missing;
             _loading = false;
             _loadingMore = false;
             return;
@@ -262,10 +252,11 @@
         {
             if (replace || string.IsNullOrWhiteSpace(_displayName))
             {
-                var customer = await Client.GetDemoCustomerRecordAsync(BusinessKey);
-                if (customer is null)
+                var read = await Client.GetDemoCustomerRecordAsync(BusinessKey);
+                if (read.Item is not { } customer)
                 {
-                    _notFound = true;
+                    _displayName = null;
+                    _unavailable = read.Status;
                     return;
                 }
 
@@ -280,10 +271,10 @@
                 _lookbackDays,
                 _skip);
 
-            var page = await Client.GetDemoCustomerActivityAsync(BusinessKey, filter);
-            if (page is null)
+            var activity = await Client.GetDemoCustomerActivityAsync(BusinessKey, filter);
+            if (activity.Item is not { } page)
             {
-                _notFound = true;
+                _unavailable = activity.Status;
                 return;
             }
 
@@ -298,16 +289,6 @@
             }
 
             _hasMore = page.HasMore;
-        }
-        catch (HttpRequestException ex)
-        {
-            _loadError = string.IsNullOrWhiteSpace(ex.Message)
-                ? DemoCustomerActivityUiHelpers.LoadErrorMessage
-                : ex.Message;
-        }
-        catch (Exception)
-        {
-            _loadError = DemoCustomerActivityUiHelpers.LoadErrorMessage;
         }
         finally
         {

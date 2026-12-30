@@ -201,7 +201,7 @@ public sealed class ManagementClientRoleLifecycleTests
 
         var result = await client.GetRoleAsync("role-abc");
 
-        result!.AssignmentCount.Should().Be(4);
+        result.Item!.AssignmentCount.Should().Be(4);
     }
 
     [Fact]

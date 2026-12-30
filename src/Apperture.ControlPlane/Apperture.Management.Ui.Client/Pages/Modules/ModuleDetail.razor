@@ -29,18 +29,18 @@
         </Toolbar>
     </PageHeader>
 
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
-    }
-    else if (_loading && _module is null && string.IsNullOrEmpty(_actionMessage))
-    {
-        <LoadingState Message="Loading…" />
+        @if (!string.IsNullOrEmpty(_actionMessage))
+        {
+            <ActionFeedback Message="@_actionMessage" />
+        }
+
+        <ItemUnavailable Item="module" Status="unavailable" OnRetry="RefreshAsync" />
     }
     else if (_module is null && string.IsNullOrEmpty(_actionMessage))
     {
-        <EmptyState Title="Module not found"
-                    Message="The requested module could not be loaded." />
+        <LoadingState Message="Loading…" />
     }
     else
     {
@@ -231,7 +231,7 @@
     private ModuleDto? _module;
     private OperatorCapabilitiesDto? _capabilities;
     private bool _loading;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private IReadOnlyList<EntityRecentActivityItem>? _recentActivity;
     private bool _activityLoading;
@@ -293,13 +293,18 @@
             return;
 
         _loading = true;
-        _error = null;
+        _unavailable = null;
         if (!preserveActionFeedback)
             _actionMessage = null;
         try
         {
-            _module = await Client.GetModuleAsync(ModuleId);
-            if (_module is not null)
+            var read = await Client.GetModuleAsync(ModuleId);
+            _unavailable = read.IsFound ? null : read.Status;
+            // A failed refresh keeps the module it had. The other outcomes leave nothing of it on the page.
+            if (read.Status != ItemReadStatus.Failed)
+                _module = read.Item;
+
+            if (read.IsFound)
             {
                 // Show the Components section as loading (not a blank body) while recent activity loads first.
                 _moduleComponentsLoading = CanViewComponentFamilies;
@@ -318,9 +323,9 @@
                 _moduleIntegrationsError = null;
             }
         }
-        catch (HttpRequestException ex)
+        catch (HttpRequestException)
         {
-            _error = ex.Message;
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {

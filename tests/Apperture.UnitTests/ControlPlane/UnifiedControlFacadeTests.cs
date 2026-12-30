@@ -1,3 +1,4 @@
+using Apperture.Management.Ui.Shared.Navigation;
 using System;
 using System.Globalization;
 using Apperture.Core.Application.ControlFacade;
@@ -506,13 +507,16 @@ public sealed class UnifiedControlFacadeTests
         dto.Targets.Any(t => t.TargetKind == ControlFacade.TargetKindSchedule).Should().BeFalse();
 
         var opTarget = dto.Targets.Single(t => t.TargetKind == ControlFacade.TargetKindOperation);
-        opTarget.DetailLink.Should().Be($"/operations/start?operationDefinitionId={Uri.EscapeDataString(operation.OperationDefinitionId)}");
+        Address(opTarget).Should().Be($"/operations/start?operationDefinitionId={Uri.EscapeDataString(operation.OperationDefinitionId)}");
 
         var wfTarget = dto.Targets.Single(t => t.TargetKind == ControlFacade.TargetKindWorkflow);
-        wfTarget.DetailLink.Should().Be($"/workflows/start?moduleId={Uri.EscapeDataString(workflow.ModuleId)}&workflowId={Uri.EscapeDataString(workflow.Id.Value)}");
+        Address(wfTarget).Should().Be($"/workflows/start?moduleId={Uri.EscapeDataString(workflow.ModuleId)}&workflowId={Uri.EscapeDataString(workflow.Id.Value)}");
 
         var rtTarget = dto.Targets.Single(t => t.TargetKind == ControlFacade.TargetKindRuntimeInstance);
-        rtTarget.DetailLink.Should().Be($"/runtimes/{Uri.EscapeDataString(runtime.Id)}/controls/shutdown/requests");
+        Address(rtTarget).Should().Be($"/runtimes/{Uri.EscapeDataString(runtime.Id)}/controls/shutdown/requests");
+
+        static string? Address(ControlTargetSummaryDto target) =>
+            NavigationLinks.TryResolve(target.DetailLink, out var href) ? href : null;
     }
 
     [Fact]

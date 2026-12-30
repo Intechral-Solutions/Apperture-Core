@@ -42,10 +42,8 @@ public sealed class ManagementClient : IManagementClient
         return list ?? Array.Empty<ModuleDto>();
     }
 
-    public async Task<ModuleDto?> GetModuleAsync(string moduleId, CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<ModuleDto>($"modules/{moduleId}", cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<ModuleDto>> GetModuleAsync(string moduleId, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<ModuleDto>($"modules/{Uri.EscapeDataString(moduleId)}", null, cancellationToken);
 
     public Task<ModuleLifecycleActionResultDto> InstallModuleAsync(string moduleId, CancellationToken cancellationToken = default)
         => PostModuleLifecycleActionAsync($"modules/{moduleId}/install", moduleId, "install", cancellationToken);
@@ -97,10 +95,8 @@ public sealed class ManagementClient : IManagementClient
         return list ?? Array.Empty<RunSummaryDto>();
     }
 
-    public async Task<RunDetailDto?> GetRunAsync(string runId, CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<RunDetailDto>($"runs/{runId}", cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<RunDetailDto>> GetRunAsync(string runId, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<RunDetailDto>($"runs/{Uri.EscapeDataString(runId)}", null, cancellationToken);
 
     public async Task<IReadOnlyList<ControlActionAvailabilityDto>> GetRunActionsAsync(string runId, CancellationToken cancellationToken = default)
     {
@@ -283,24 +279,20 @@ public sealed class ManagementClient : IManagementClient
             .ConfigureAwait(false);
     }
 
-    public async Task<DemoCustomerRecordDto?> GetDemoCustomerRecordAsync(
+    public Task<ItemRead<DemoCustomerRecordDto>> GetDemoCustomerRecordAsync(
         string businessKey,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(businessKey))
             throw new ArgumentException("Business key is required.", nameof(businessKey));
 
-        var path = $"demo/business-records/customers/{Uri.EscapeDataString(businessKey.Trim())}";
-        using var response = await _http.GetAsync(path, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
-            return null;
-        response.EnsureSuccessStatusCode();
-        return await response.Content
-            .ReadFromJsonAsync<DemoCustomerRecordDto>(ApiJsonReadOptions, cancellationToken)
-            .ConfigureAwait(false);
+        return ReadItemAsync<DemoCustomerRecordDto>(
+            $"demo/business-records/customers/{Uri.EscapeDataString(businessKey.Trim())}",
+            ApiJsonReadOptions,
+            cancellationToken);
     }
 
-    public async Task<DemoCustomerActivityPageDto?> GetDemoCustomerActivityAsync(
+    public Task<ItemRead<DemoCustomerActivityPageDto>> GetDemoCustomerActivityAsync(
         string businessKey,
         DemoCustomerActivityFilter? filter = null,
         CancellationToken cancellationToken = default)
@@ -326,13 +318,7 @@ public sealed class ManagementClient : IManagementClient
 
         var path =
             $"demo/business-records/customers/{Uri.EscapeDataString(businessKey.Trim())}/activity?{string.Join("&", qs)}";
-        using var response = await _http.GetAsync(path, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
-            return null;
-        response.EnsureSuccessStatusCode();
-        return await response.Content
-            .ReadFromJsonAsync<DemoCustomerActivityPageDto>(ApiJsonReadOptions, cancellationToken)
-            .ConfigureAwait(false);
+        return ReadItemAsync<DemoCustomerActivityPageDto>(path, ApiJsonReadOptions, cancellationToken);
     }
 
     public async Task<DemoCustomerActivitySummaryDto?> GetDemoCustomerActivitySummaryAsync(
@@ -484,16 +470,8 @@ public sealed class ManagementClient : IManagementClient
         return dto ?? new ComponentCatalogResultDto([], [], [], 0);
     }
 
-    public async Task<ComponentDetailDto?> GetComponentAsync(string kind, string nativeId, CancellationToken cancellationToken = default)
-    {
-        using var response = await _http.GetAsync(
-            $"components/{Uri.EscapeDataString(kind)}/{Uri.EscapeDataString(nativeId)}",
-            cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessOrThrowAsync(response, cancellationToken).ConfigureAwait(false);
-        return await response.Content.ReadFromJsonAsync<ComponentDetailDto>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<ComponentDetailDto>> GetComponentAsync(string kind, string nativeId, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<ComponentDetailDto>($"components/{Uri.EscapeDataString(kind)}/{Uri.EscapeDataString(nativeId)}", ApiJsonReadOptions, cancellationToken);
 
     public async Task<DashboardDefaultDto> GetDashboardDefaultAsync(CancellationToken cancellationToken = default)
     {
@@ -515,15 +493,13 @@ public sealed class ManagementClient : IManagementClient
             []);
     }
 
-    public async Task<IReadOnlyList<RuntimeControlRequestDto>> GetRuntimeShutdownRequestsAsync(
+    public Task<ItemRead<IReadOnlyList<RuntimeControlRequestDto>>> GetRuntimeShutdownRequestsAsync(
         string runtimeId,
-        CancellationToken cancellationToken = default)
-    {
-        var list = await _http.GetFromJsonAsync<RuntimeControlRequestDto[]>(
-            $"runtime-instances/{runtimeId}/controls/shutdown/requests",
-            cancellationToken).ConfigureAwait(false);
-        return list ?? Array.Empty<RuntimeControlRequestDto>();
-    }
+        CancellationToken cancellationToken = default) =>
+        ReadItemAsync<IReadOnlyList<RuntimeControlRequestDto>>(
+            $"runtime-instances/{Uri.EscapeDataString(runtimeId)}/controls/shutdown/requests",
+            null,
+            cancellationToken);
 
     public async Task<AuditTimelinePageDto> GetAuditTimelineAsync(
         DateTimeOffset? fromUtc = null,
@@ -597,13 +573,8 @@ public sealed class ManagementClient : IManagementClient
         return list ?? Array.Empty<ConnectionDto>();
     }
 
-    public async Task<ConnectionDto?> GetConnectionAsync(string id, CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<ConnectionDto>(
-            $"connections/{Uri.EscapeDataString(id)}",
-            ApiJsonReadOptions,
-            cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<ConnectionDto>> GetConnectionAsync(string id, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<ConnectionDto>($"connections/{Uri.EscapeDataString(id)}", ApiJsonReadOptions, cancellationToken);
 
     public async Task<ConnectionDto> CreateConnectionAsync(CreateConnectionRequest request, CancellationToken cancellationToken = default)
     {
@@ -746,23 +717,13 @@ public sealed class ManagementClient : IManagementClient
         return parts.Count == 0 ? "integrations/fleet" : $"integrations/fleet?{string.Join("&", parts)}";
     }
 
-    public async Task<IntegrationDto?> GetIntegrationAsync(string id, CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<IntegrationDto>(
-            $"integrations/{Uri.EscapeDataString(id)}",
-            ApiJsonReadOptions,
-            cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<IntegrationDto>> GetIntegrationAsync(string id, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<IntegrationDto>($"integrations/{Uri.EscapeDataString(id)}", ApiJsonReadOptions, cancellationToken);
 
-    public async Task<IntegrationScheduleDiagnosticsDto?> GetIntegrationScheduleDiagnosticsAsync(
+    public Task<ItemRead<IntegrationScheduleDiagnosticsDto>> GetIntegrationScheduleDiagnosticsAsync(
         string integrationId,
-        CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<IntegrationScheduleDiagnosticsDto>(
-            $"integrations/{Uri.EscapeDataString(integrationId)}/schedule-diagnostics",
-            ApiJsonReadOptions,
-            cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        ReadItemAsync<IntegrationScheduleDiagnosticsDto>($"integrations/{Uri.EscapeDataString(integrationId)}/schedule-diagnostics", ApiJsonReadOptions, cancellationToken);
 
 
     public async Task<AttentionRoutingEffectiveDto?> GetIntegrationAttentionRoutingAsync(
@@ -935,15 +896,10 @@ public sealed class ManagementClient : IManagementClient
     }
 
     /// <inheritdoc />
-    public async Task<OperationalTeamDetailDto?> GetOperationalTeamAsync(
+    public Task<ItemRead<OperationalTeamDetailDto>> GetOperationalTeamAsync(
         string id,
-        CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<OperationalTeamDetailDto>(
-            $"operational-teams/{Uri.EscapeDataString(id)}",
-            ApiJsonReadOptions,
-            cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken = default) =>
+        ReadItemAsync<OperationalTeamDetailDto>($"operational-teams/{Uri.EscapeDataString(id)}", ApiJsonReadOptions, cancellationToken);
 
     /// <inheritdoc />
     public async Task<OperationalTeamDetailDto> CreateOperationalTeamAsync(
@@ -1012,16 +968,8 @@ public sealed class ManagementClient : IManagementClient
         return true;
     }
 
-    public async Task<IntegrationOperatorDetailDto?> GetIntegrationOperatorDetailAsync(string id, CancellationToken cancellationToken = default)
-    {
-        using var response = await _http.GetAsync(
-            $"integrations/{Uri.EscapeDataString(id)}/detail",
-            cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessOrThrowAsync(response, cancellationToken).ConfigureAwait(false);
-        return await response.Content.ReadFromJsonAsync<IntegrationOperatorDetailDto>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<IntegrationOperatorDetailDto>> GetIntegrationOperatorDetailAsync(string id, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<IntegrationOperatorDetailDto>($"integrations/{Uri.EscapeDataString(id)}/detail", ApiJsonReadOptions, cancellationToken);
 
     public async Task<IntegrationConfigurationDeclarationsDto?> GetIntegrationConfigurationDeclarationsAsync(
         string integrationId,
@@ -1258,12 +1206,10 @@ public sealed class ManagementClient : IManagementClient
         return list ?? Array.Empty<ScheduleDto>();
     }
 
-    public async Task<ScheduleDetailDto?> GetScheduleAsync(string id, string? runtimePlaneId = "local", CancellationToken cancellationToken = default)
+    public Task<ItemRead<ScheduleDetailDto>> GetScheduleAsync(string id, string? runtimePlaneId = "local", CancellationToken cancellationToken = default)
     {
         var query = string.IsNullOrEmpty(runtimePlaneId) ? "" : $"?runtimePlaneId={Uri.EscapeDataString(runtimePlaneId)}";
-        return await _http.GetFromJsonAsync<ScheduleDetailDto>(
-            $"schedules/{Uri.EscapeDataString(id)}{query}",
-            cancellationToken).ConfigureAwait(false);
+        return ReadItemAsync<ScheduleDetailDto>($"schedules/{Uri.EscapeDataString(id)}{query}", null, cancellationToken);
     }
 
     public async Task EnableScheduleAsync(string id, CancellationToken cancellationToken = default)
@@ -1422,14 +1368,8 @@ public sealed class ManagementClient : IManagementClient
         return result ?? [];
     }
 
-    public async Task<ResourceContextDto?> GetResourceContextAsync(string id, CancellationToken cancellationToken = default)
-    {
-        using var response = await _http.GetAsync($"resource-contexts/{Uri.EscapeDataString(id)}", cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessOrThrowAsync(response, cancellationToken).ConfigureAwait(false);
-        return await response.Content.ReadFromJsonAsync<ResourceContextDto>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<ResourceContextDto>> GetResourceContextAsync(string id, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<ResourceContextDto>($"resource-contexts/{Uri.EscapeDataString(id)}", ApiJsonReadOptions, cancellationToken);
 
     public async Task<ResourceContextDto> CreateResourceContextAsync(CreateResourceContextRequest request, CancellationToken cancellationToken = default)
     {
@@ -1712,10 +1652,8 @@ public sealed class ManagementClient : IManagementClient
         return list ?? Array.Empty<RoleDto>();
     }
 
-    public async Task<RoleDetailDto?> GetRoleAsync(string roleId, CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<RoleDetailDto>($"roles/{Uri.EscapeDataString(roleId)}", cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<RoleDetailDto>> GetRoleAsync(string roleId, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<RoleDetailDto>($"roles/{Uri.EscapeDataString(roleId)}", null, cancellationToken);
 
     public async Task SetRolePermissionsAsync(string roleId, SetRolePermissionsRequest request, CancellationToken cancellationToken = default)
     {
@@ -1991,15 +1929,11 @@ public sealed class ManagementClient : IManagementClient
         response.EnsureSuccessStatusCode();
     }
 
-    public async Task<UserDetailDto?> GetUserAsync(string userId, CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<UserDetailDto>($"users/{Uri.EscapeDataString(userId)}", cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<UserDetailDto>> GetUserAsync(string userId, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<UserDetailDto>($"users/{Uri.EscapeDataString(userId)}", null, cancellationToken);
 
-    public async Task<PrincipalEffectiveAccessDto?> GetEffectiveAccessAsync(string userId, CancellationToken cancellationToken = default)
-    {
-        return await _http.GetFromJsonAsync<PrincipalEffectiveAccessDto>($"users/{Uri.EscapeDataString(userId)}/effective-access", cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<PrincipalEffectiveAccessDto>> GetEffectiveAccessAsync(string userId, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<PrincipalEffectiveAccessDto>($"users/{Uri.EscapeDataString(userId)}/effective-access", null, cancellationToken);
 
     public async Task AssignRoleAsync(string userId, string roleId, CancellationToken cancellationToken = default)
     {
@@ -2693,14 +2627,8 @@ public sealed class ManagementClient : IManagementClient
         return await response.Content.ReadFromJsonAsync<IReadOnlyList<ManagedContactSummaryDto>>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<ManagedContactDetailDto?> GetManagedContactAsync(string id, CancellationToken cancellationToken = default)
-    {
-        using var response = await _http.GetAsync($"managed-contacts/{Uri.EscapeDataString(id)}", cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
-            return null;
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ManagedContactDetailDto>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<ManagedContactDetailDto>> GetManagedContactAsync(string id, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<ManagedContactDetailDto>($"managed-contacts/{Uri.EscapeDataString(id)}", ApiJsonReadOptions, cancellationToken);
 
     public async Task<ManagedContactDetailDto?> CreateManagedContactAsync(
         CreateManagedContactRequest request,
@@ -2839,14 +2767,8 @@ public sealed class ManagementClient : IManagementClient
         return list ?? Array.Empty<NotificationDefinitionSummaryDto>();
     }
 
-    public async Task<NotificationDefinitionDetailDto?> GetNotificationDefinitionAsync(string id, CancellationToken cancellationToken = default)
-    {
-        using var response = await _http.GetAsync($"notification-definitions/{Uri.EscapeDataString(id)}", cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<NotificationDefinitionDetailDto>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<NotificationDefinitionDetailDto>> GetNotificationDefinitionAsync(string id, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<NotificationDefinitionDetailDto>($"notification-definitions/{Uri.EscapeDataString(id)}", ApiJsonReadOptions, cancellationToken);
 
     public async Task<NotificationDefinitionDetailDto?> SetNotificationDefinitionEnabledAsync(
         string id,
@@ -3413,14 +3335,8 @@ public sealed class ManagementClient : IManagementClient
         response.EnsureSuccessStatusCode();
     }
 
-    public async Task<NotificationInstanceDetailDto?> GetNotificationInstanceAsync(string id, CancellationToken cancellationToken = default)
-    {
-        using var response = await _http.GetAsync($"notification-instances/{Uri.EscapeDataString(id)}", cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<NotificationInstanceDetailDto>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<ItemRead<NotificationInstanceDetailDto>> GetNotificationInstanceAsync(string id, CancellationToken cancellationToken = default) =>
+        ReadItemAsync<NotificationInstanceDetailDto>($"notification-instances/{Uri.EscapeDataString(id)}", ApiJsonReadOptions, cancellationToken);
 
     public async Task<IReadOnlyList<NotificationDeliveryOutboxDto>> ListNotificationInstanceOutboxAsync(
         string instanceId,
@@ -3523,6 +3439,41 @@ public sealed class ManagementClient : IManagementClient
         return (await response.Content.ReadFromJsonAsync<PlatformNotificationPipelineTestResultDto>(
                 ApiJsonReadOptions,
                 cancellationToken).ConfigureAwait(false))!;
+    }
+
+    /// <summary>
+    /// Reads one item. Only a cancelled caller throws; every other outcome is a result, so a page
+    /// can tell "gone" from "not allowed" from "try again" without looking at an exception.
+    /// </summary>
+    private async Task<ItemRead<T>> ReadItemAsync<T>(string path, JsonSerializerOptions? options, CancellationToken cancellationToken)
+        where T : class
+    {
+        try
+        {
+            using var response = await _http.GetAsync(path, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return ItemRead.Missing<T>();
+
+            await EnsureSuccessOrThrowAsync(response, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NoContent)
+                return ItemRead.Missing<T>();
+
+            var item = await response.Content.ReadFromJsonAsync<T>(options, cancellationToken).ConfigureAwait(false);
+            return item is null ? ItemRead.Missing<T>() : ItemRead.Found(item);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
+        {
+            return ItemRead.Forbidden<T>(ex);
+        }
+        catch (Exception ex)
+        {
+            // Network fault, timeout, server error, or an answer that is not the expected JSON.
+            return ItemRead.Failed<T>(ex);
+        }
     }
 
     private static async Task EnsureSuccessOrThrowAsync(HttpResponseMessage response, CancellationToken cancellationToken)

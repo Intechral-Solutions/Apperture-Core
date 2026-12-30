@@ -31,9 +31,9 @@
     {
         <LoadingState Message="Loading application…" />
     }
-    else if (_notFound)
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="That application could not be found. It may have been removed." />
+        <ItemUnavailable Item="application" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_context is not null)
     {
@@ -215,7 +215,7 @@
     private string ContextUrlToken => Uri.EscapeDataString(ViewState.UrlTokenFor(Id));
 
     private bool _loading = true;
-    private bool _notFound;
+    private ItemReadStatus? _unavailable;
     private string? _error;
     private bool _canManage;
     private string? _loadedId;
@@ -251,7 +251,7 @@
 
         _loadedId = Id;
         _loading = true;
-        _notFound = false;
+        _unavailable = null;
         _error = null;
         _archiveBlocker = null;
         _archiveError = null;
@@ -268,12 +268,21 @@
             _canManage = false;
         }
 
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _unavailable = null;
+        _error = null;
         try
         {
-            _context = await Client.GetResourceContextAsync(Id);
+            var read = await Client.GetResourceContextAsync(Id);
+            _context = read.Item;
             if (_context is null)
             {
-                _notFound = true;
+                _unavailable = read.Status;
             }
             else
             {
@@ -285,9 +294,9 @@
                 _summary = summaries.TryGetValue(_context.Id, out var s) ? s : null;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _error = ex.Message;
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {

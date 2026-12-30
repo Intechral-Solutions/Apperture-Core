@@ -80,11 +80,11 @@ public sealed class ManagementClientComponentTests
     }
 
     [Fact]
-    public async Task GetComponentAsync_returns_null_on_404()
+    public async Task GetComponentAsync_is_missing_on_404()
     {
         var (client, _) = Build(HttpStatusCode.NotFound, "");
 
-        (await client.GetComponentAsync("connector", "missing")).Should().BeNull();
+        (await client.GetComponentAsync("connector", "missing")).Status.Should().Be(ItemReadStatus.Missing);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public sealed class ManagementClientComponentTests
              "notificationDefinition":null}
             """);
 
-        var detail = await client.GetComponentAsync("connector", "Apperture.Platform.Sql");
+        var detail = (await client.GetComponentAsync("connector", "Apperture.Platform.Sql")).Item;
 
         detail!.Connector!.SupportsConnectionVerification.Should().BeTrue();
         detail.Connector.Fields.Should().ContainSingle(f => f.Key == "Host" && f.IsRequired);
@@ -105,13 +105,11 @@ public sealed class ManagementClientComponentTests
     }
 
     [Fact]
-    public async Task GetComponentAsync_throws_on_server_errors()
+    public async Task GetComponentAsync_fails_without_throwing_on_server_errors()
     {
         var (client, _) = Build(HttpStatusCode.InternalServerError, "");
 
-        var act = async () => await client.GetComponentAsync("connector", "x");
-
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await client.GetComponentAsync("connector", "x")).Status.Should().Be(ItemReadStatus.Failed);
     }
 
     private sealed class CaptureHandler : HttpMessageHandler

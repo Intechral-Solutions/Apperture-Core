@@ -189,8 +189,11 @@ public sealed class NavigationRegistryTests
         foreach (var page in itemPages)
         {
             page.AliasOf.Should().BeNull(page.Key);
-            page.RoutePattern.Count(c => c == '{').Should().Be(1, "'{0}' must need only the item's id", page.Key);
-            ItemLink.TryCreate(page.ItemType, "x1", page.ItemView, out _).Should().BeTrue(page.Key);
+            var parameters = page.RoutePattern.Count(c => c == '{');
+            parameters.Should().Be(page.ItemType == ItemTypes.ShutdownRequest ? 2 : 1, "'{0}' must need only the item's id", page.Key);
+            var id = parameters == 2 ? ItemLink.NestedId("x1", "7") : "x1";
+            ItemLink.TryCreate(page.ItemType, id, page.ItemView, out var link).Should().BeTrue(page.Key);
+            NavigationLinks.TryResolve(link, out _).Should().BeTrue(page.Key);
         }
     }
 

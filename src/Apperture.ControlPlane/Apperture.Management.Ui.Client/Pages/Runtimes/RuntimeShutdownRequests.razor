@@ -13,9 +13,9 @@
         </Toolbar>
     </PageHeader>
 
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="shutdown request" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_requests is null)
     {
@@ -60,7 +60,7 @@
     [Parameter] public string RequestId { get; set; } = "";
 
     private IReadOnlyList<RuntimeControlRequestDto>? _requests;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _dataLoadKey;
 
     protected override async Task OnParametersSetAsync()
@@ -76,15 +76,13 @@
     private async Task LoadAsync()
     {
         _requests = null;
-        _error = null;
-        try
-        {
-            _requests = await Client.GetRuntimeShutdownRequestsAsync(RuntimeId);
-        }
-        catch (HttpRequestException ex)
-        {
-            _error = ex.Message;
-        }
+        _unavailable = null;
+        var read = await Client.GetRuntimeShutdownRequestsAsync(RuntimeId);
+        _requests = read.Item;
+        if (!read.IsFound)
+            _unavailable = read.Status;
+        else if (_requests is null || !_requests.Any(r => IsSelected(r.Id)))
+            _unavailable = ItemReadStatus.Missing;
     }
 
     private bool IsSelected(long id)

@@ -51,13 +51,15 @@ public static partial class NavigationRegistry
             Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
             Menu = new(30, MenuPlacement.SignedInOnly),
         },
-        new("execute.operation", "/operations/start", "Start operation", NavIcon.Execute)
+        new(PageKeys.StartOperation, "/operations/start", "Start operation", NavIcon.Execute)
         {
             Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
+            LinkFilters = ["operationDefinitionId"],
         },
-        new("execute.workflow", "/workflows/start", "Start workflow", NavIcon.Execute)
+        new(PageKeys.StartWorkflow, "/workflows/start", "Start workflow", NavIcon.Execute)
         {
             Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
+            LinkFilters = ["moduleId", "workflowId"],
         },
         new(PageKeys.Audit, "/control/audit", "Audit", NavIcon.Audit)
         {
@@ -67,11 +69,11 @@ public static partial class NavigationRegistry
         },
         new("runtimes.shutdown-requests", "/runtimes/{RuntimeId}/controls/shutdown/requests", "Runtime", NavIcon.Operation)
         {
-            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
+            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter, ItemType = ItemTypes.RuntimeInstance,
         },
         new("runtimes.shutdown-requests.detail", "/runtimes/{RuntimeId}/controls/shutdown/requests/{RequestId}", "Request", NavIcon.Operation)
         {
-            Domain = ControlCenter, BreadcrumbParent = "runtimes.shutdown-requests",
+            Domain = ControlCenter, BreadcrumbParent = "runtimes.shutdown-requests", ItemType = ItemTypes.ShutdownRequest,
         },
 
         // --- Integrations ---
@@ -346,7 +348,7 @@ public static partial class NavigationRegistry
         },
         new("notifications.definitions.detail", "/config/notifications/definitions/{DefinitionId}", "Definition", NavIcon.Notification)
         {
-            Domain = Config, BreadcrumbParent = "notifications.definitions",
+            Domain = Config, BreadcrumbParent = "notifications.definitions", ItemType = ItemTypes.NotificationDefinition,
         },
         new("notifications.definitions.edit", "/config/notifications/definitions/{DefinitionId}/edit", "Edit", NavIcon.Notification)
         {
@@ -394,7 +396,7 @@ public static partial class NavigationRegistry
         },
         new("modules.detail", "/modules/{ModuleId}", "Module", NavIcon.Module)
         {
-            Domain = Config, BreadcrumbParent = "modules",
+            Domain = Config, BreadcrumbParent = "modules", ItemType = ItemTypes.Module,
         },
         new(PageKeys.Authentication, "/config/auth", "Auth", NavIcon.Security)
         {

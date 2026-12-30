@@ -20,19 +20,14 @@
         </Toolbar>
     </PageHeader>
 
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
-    }
-    else if (_loading && _detail is null)
-    {
-        <LoadingState Message="Loading component…" />
+        @* The server answers "not found" for a component the person may not read, so this never confirms that one exists. *@
+        <ItemUnavailable Item="component" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_detail is null)
     {
-        @* Unknown, unreadable and forbidden components all land here, so this state never confirms existence. *@
-        <EmptyState Title="Component not found"
-                    Message="The requested component could not be loaded, or you do not have access to it." />
+        <LoadingState Message="Loading component…" />
     }
     else
     {
@@ -197,7 +192,7 @@
     private ComponentDetailDto? _detail;
     private OperatorCapabilitiesDto? _capabilities;
     private bool _loading;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _loadKey;
     private int _requestSequence;
     private bool _disposed;
@@ -216,7 +211,7 @@
         _detail = null;
         // Show the loading state immediately (capabilities may take a round trip) and drop the previous component's error.
         _loading = true;
-        _error = null;
+        _unavailable = null;
         await LoadCapabilitiesAsync();
         await LoadAsync();
     }
@@ -238,25 +233,14 @@
         // Latest request wins: navigating between components must not let a slower earlier response overwrite.
         var sequence = ++_requestSequence;
         _loading = true;
-        _error = null;
+        _unavailable = null;
         try
         {
-            var detail = await Client.GetComponentAsync(Kind, NativeId);
+            var read = await Client.GetComponentAsync(Kind, NativeId);
             if (sequence != _requestSequence)
                 return;
-            _detail = detail;
-        }
-        catch (HttpRequestException ex)
-        {
-            if (sequence != _requestSequence)
-                return;
-            _error = ex.Message;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            if (sequence != _requestSequence)
-                return;
-            _error = "The component could not be loaded.";
+            _detail = read.Item;
+            _unavailable = read.IsFound ? null : read.Status;
         }
         finally
         {

@@ -1,3 +1,5 @@
+using Apperture.Core.Domain.Navigation;
+
 namespace Apperture.ControlPlane.Security;
 
 /// <summary>
@@ -57,7 +59,7 @@ public sealed record InventoryItemDto(
     string Name,
     string? Status,
     string? StatusLabel,
-    string Href,
+    LinkTarget Link,
     DateTimeOffset? UpdatedAtUtc,
     string Mode,
     string? ResourceContextId = null,

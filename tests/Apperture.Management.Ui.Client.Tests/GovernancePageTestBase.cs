@@ -31,6 +31,7 @@ public abstract class GovernancePageTestBase : BunitContext
         Services.AddSingleton<AccountAvatarService>();
         Services.AddSingleton<AuthSignInOptionsService>();
         Services.AddSingleton<TopBarMenuCoordinator>();
+        Services.AddItemUnavailable();
     }
 
     protected Mock<IManagementClient> Client { get; } = new(MockBehavior.Loose);

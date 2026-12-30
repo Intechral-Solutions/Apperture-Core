@@ -69,7 +69,7 @@ public sealed class ResourceContextResourcesController(
 
         return Ok(new ResourceContextResourcesResult(
             result.Items
-                .Select(i => new ResourceContextResourceDto(i.Id, i.Type, i.TypeLabel, i.Name, i.Status, i.Href))
+                .Select(i => new ResourceContextResourceDto(i.Id, i.Type, i.TypeLabel, i.Name, i.Status, i.Link.Item))
                 .ToList(),
             result.TotalMatching));
     }

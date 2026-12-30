@@ -25,6 +25,10 @@
             <ForbiddenState Message="Creating notification definitions requires notification definition manage and integration update permissions." />
         </div>
     }
+    else if (_unavailable is { } unavailable)
+    {
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadAsync" />
+    }
     else
     {
         <div class="mt-4">
@@ -44,6 +48,7 @@
     private bool _capabilitiesLoaded;
     private bool _canSave;
     private string? _integrationDisplayName;
+    private ItemReadStatus? _unavailable;
 
     private string ReturnUrl => $"/integrations/{Uri.EscapeDataString(IntegrationId)}/notifications";
 
@@ -64,10 +69,14 @@
             return;
 
         _dataLoadKey = key;
-        _integrationDisplayName = null;
+        await LoadAsync();
+    }
 
+    private async Task LoadAsync()
+    {
         var integration = await Client.GetIntegrationAsync(IntegrationId);
-        _integrationDisplayName = integration?.DisplayName;
+        _unavailable = integration.IsFound ? null : integration.Status;
+        _integrationDisplayName = integration.Item?.DisplayName;
         ShellOrientation.PublishForCurrentUri(
             Nav,
             EntityShellTitles.Detail(_integrationDisplayName, "Integration"),

@@ -128,7 +128,7 @@ public sealed class ConnectionRetireCopyRenderTests
     {
         var client = new Mock<IManagementClient>(MockBehavior.Loose);
         client.Setup(c => c.GetConnectionAsync(ConnectionId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Connection(state));
+            .ReturnsAsync(ItemRead.Found(Connection(state)));
         client.Setup(c => c.GetResourceContextsAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<ResourceContextDto>)
             [

@@ -5,6 +5,7 @@ using Apperture.Core.Application.Notifications;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Connector;
 using Apperture.Core.Domain.Integration;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Notifications;
 using Apperture.Core.Domain.Scheduling;
 using Apperture.ModuleSdk.Abstractions;
@@ -40,12 +41,12 @@ public sealed class InventoryQueryServiceTests
             InventoryTypeTokens.NotificationDefinition,
             InventoryTypeTokens.Schedule);
         result.Items.Should().OnlyContain(i => i.Mode == InventoryItemModes.Resource);
-        result.Items.Single(i => i.Type == InventoryTypeTokens.Module).Href.Should().Be("/modules/hello");
-        result.Items.Single(i => i.Type == InventoryTypeTokens.Integration).Href.Should().Be("/integrations/int-1");
-        result.Items.Single(i => i.Type == InventoryTypeTokens.Connection).Href.Should().Be("/connections/conn-1");
-        result.Items.Single(i => i.Type == InventoryTypeTokens.Schedule).Href.Should().Be("/schedules/sched-1");
-        result.Items.Single(i => i.Type == InventoryTypeTokens.NotificationDefinition).Href
-            .Should().Be("/config/notifications/definitions/ndef-1");
+        result.Items.Single(i => i.Type == InventoryTypeTokens.Module).Link.Should().Be(LinkTarget.ToItem("module", "hello"));
+        result.Items.Single(i => i.Type == InventoryTypeTokens.Integration).Link.Should().Be(LinkTarget.ToItem("integration", "int-1"));
+        result.Items.Single(i => i.Type == InventoryTypeTokens.Connection).Link.Should().Be(LinkTarget.ToItem("connection", "conn-1"));
+        result.Items.Single(i => i.Type == InventoryTypeTokens.Schedule).Link.Should().Be(LinkTarget.ToItem("schedule", "sched-1"));
+        result.Items.Single(i => i.Type == InventoryTypeTokens.NotificationDefinition).Link
+            .Should().Be(LinkTarget.ToItem("notification_definition", "ndef-1"));
     }
 
     [Fact]
@@ -57,9 +58,9 @@ public sealed class InventoryQueryServiceTests
         result.Items.Select(i => i.Type).Should().BeEquivalentTo(
             [InventoryTypeTokens.Run, InventoryTypeTokens.AuditEvent]);
         result.Items.Should().OnlyContain(i => i.Mode == InventoryItemModes.Activity);
-        result.Items.Single(i => i.Type == InventoryTypeTokens.Run).Href.Should().Be("/runs/run-1");
-        result.Items.Single(i => i.Type == InventoryTypeTokens.AuditEvent).Href
-            .Should().Be("/control/audit?runId=run-1");
+        result.Items.Single(i => i.Type == InventoryTypeTokens.Run).Link.Should().Be(LinkTarget.ToItem("run", "run-1"));
+        result.Items.Single(i => i.Type == InventoryTypeTokens.AuditEvent).Link
+            .Should().BeEquivalentTo(LinkTarget.ToPage(PageKeys.Audit, new PageLinkFilter("runId", "run-1")));
         f.Modules.Verify(x => x.ListModulesAsync(It.IsAny<CancellationToken>()), Times.Never);
         f.Audit.Verify(x => x.QueryAsync(
             It.Is<AuditFilterCriteria>(c =>
@@ -198,7 +199,7 @@ public sealed class InventoryQueryServiceTests
             ], null));
 
         var result = await f.Sut.QueryAsync(new InventoryQuery(InventoryModes.Activity), CancellationToken.None);
-        result.Items.Single(i => i.Type == InventoryTypeTokens.AuditEvent).Href.Should().Be("/control/audit");
+        result.Items.Single(i => i.Type == InventoryTypeTokens.AuditEvent).Link.Should().Be(LinkTarget.ToPage(PageKeys.Audit));
     }
 
     [Fact]

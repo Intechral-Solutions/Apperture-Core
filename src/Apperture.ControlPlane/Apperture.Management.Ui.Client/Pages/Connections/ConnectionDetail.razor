@@ -87,11 +87,11 @@
     }
     else if (_capabilities?.CanViewConnections != true)
     {
-        <ForbiddenState Message="You do not have permission to view connection details." />
+        <ItemUnavailable Item="connection" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
-    else if (!string.IsNullOrEmpty(_error))
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="connection" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_connection is null)
     {
@@ -342,7 +342,7 @@
     // retired Connection is read-only. An unregistered connector cannot be tested or edited (its fields are unknown), but
     // it can still be moved or retired, which need no definition. A failed verification removes nothing.
     // A failed (re)load leaves any earlier record on screen behind the error state, so it offers no actions either.
-    private bool Loaded => _connection is not null && !_editing && string.IsNullOrEmpty(_error);
+    private bool Loaded => _connection is not null && !_editing && _unavailable is null;
     private bool IsRetired => _connection is not null && ConnectionWorkspacePresentation.IsRetired(_connection);
     private bool CanTest =>
         Loaded && _connection!.SupportsVerification && !IsRetired
@@ -366,7 +366,7 @@
     private bool _loading;
     private bool _testing;
     private ActionButton? _testButton;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
 
     private bool _editing;
     private bool _saveEditLoading;
@@ -404,7 +404,7 @@
         _tools = null;
         _connectorDefinition = null;
         _editing = false;
-        _error = null;
+        _unavailable = null;
 
         if (_capabilities?.CanViewConnections == true)
             await LoadAsync();
@@ -414,20 +414,24 @@
     {
         if (_capabilities?.CanViewConnections != true || string.IsNullOrEmpty(ConnectionId)) return;
         _loading = true;
-        _error = null;
+        _unavailable = null;
         try
         {
-            _connection = await Client.GetConnectionAsync(ConnectionId);
-            if (_connection is not null)
+            var read = await Client.GetConnectionAsync(ConnectionId);
+            _unavailable = read.IsFound ? null : read.Status;
+            if (read.Status != ItemReadStatus.Failed)
+                _connection = read.Item;
+
+            if (read.IsFound && _connection is not null)
             {
                 await ViewState.EnsureContextsKnownAsync(_connection.UsedIn.Select(u => u.IntegrationResourceContextId));
                 await LoadConnectorDefinitionAsync(_connection);
                 await LoadToolsAsync(_connection);
             }
         }
-        catch (HttpRequestException ex)
+        catch (HttpRequestException)
         {
-            _error = ex.Message;
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {
@@ -530,7 +534,7 @@
     {
         if (_connection is null || _editConnectorDefinition is null) return;
         _saveEditLoading = true;
-        _error = null;
+        _unavailable = null;
         try
         {
             var cfg = _editConfigValues.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -605,7 +609,7 @@
     {
         if (_connection is null || _capabilities?.CanRetireConnections != true) return;
         _loading = true;
-        _error = null;
+        _unavailable = null;
         try
         {
             await Client.RetireConnectionAsync(ConnectionId);
@@ -625,7 +629,7 @@
         _testing = true;
         if (_testButton is not null)
             await _testButton.SetStateAsync(ActionButtonState.Active);
-        _error = null;
+        _unavailable = null;
         await InvokeAsync(StateHasChanged);
         try
         {

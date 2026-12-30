@@ -13,7 +13,7 @@ public sealed class UserDetailUiTests : GovernancePageTestBase
 {
     private IRenderedComponent<UserDetail> RenderDetail(OperatorCapabilitiesDto? caps = null, UserDetailDto? user = null)
     {
-        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(user ?? Alice());
+        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(user ?? Alice()));
         Client.Setup(c => c.GetRolesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<RoleDto>());
         Client.Setup(c => c.GetEntraTenantsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<EntraTenantListItemDto>());
         Grant(caps ?? Caps(manageUsers: true));
@@ -108,7 +108,7 @@ public sealed class UserDetailUiTests : GovernancePageTestBase
         var cut = RenderDetail();
         Client.Setup(c => c.RenameUserAsync(AliceId, "alice.renamed", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RenameUsernameResponse(AliceId, "alice.renamed", "assigned"));
-        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(Alice("alice.renamed"));
+        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(Alice("alice.renamed")));
 
         Field(cut).Input("alice.renamed");
         RenameForm(cut).Submit();
@@ -141,7 +141,7 @@ public sealed class UserDetailUiTests : GovernancePageTestBase
 
         RenameForm(cut).Submit();
 
-        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(Alice("alice.renamed"));
+        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(Alice("alice.renamed")));
         gate.SetResult(new RenameUsernameResponse(AliceId, "alice.renamed", "assigned"));
         cut.WaitForAssertion(() => RenameForm(cut).HasAttribute("aria-busy").Should().BeFalse());
         // Counted once everything has finished: a second request that the resubmit started late would still be seen here, where a
@@ -292,7 +292,7 @@ public sealed class UserDetailUiTests : GovernancePageTestBase
         var cut = RenderDetail();
         Client.Setup(c => c.RenameUserAsync(AliceId, "alice.renamed", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RenameUsernameResponse(AliceId, "alice.renamed", "assigned"));
-        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("reload failed"));
+        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Failed<UserDetailDto>());
 
         Field(cut).Input("alice.renamed");
         RenameForm(cut).Submit();
@@ -330,7 +330,7 @@ public sealed class UserDetailUiTests : GovernancePageTestBase
 
     private void NavigateToBob(IRenderedComponent<UserDetail> cut)
     {
-        Client.Setup(c => c.GetUserAsync(BobId, It.IsAny<CancellationToken>())).ReturnsAsync(Bob());
+        Client.Setup(c => c.GetUserAsync(BobId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(Bob()));
         cut.Render(p => p.Add(c => c.UserId, BobId));
         cut.WaitForAssertion(() => VisibleText(cut.Find(".ui-page-header .ui-user-ref--rich")).Should().Be("Bob Builder (bob)"));
     }
@@ -505,7 +505,7 @@ public sealed class UserDetailUiTests : GovernancePageTestBase
         RenameButton(cut).TextContent.Should().Contain("Renaming");
         RenameForm(cut).Submit();
 
-        Client.Setup(c => c.GetUserAsync(BobId, It.IsAny<CancellationToken>())).ReturnsAsync(Bob("bob.renamed"));
+        Client.Setup(c => c.GetUserAsync(BobId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(Bob("bob.renamed")));
         newer.SetResult(new RenameUsernameResponse(BobId, "bob.renamed", "assigned"));
         cut.WaitForAssertion(() => RenameForm(cut).HasAttribute("aria-busy").Should().BeFalse());
         VisibleText(cut.Find(".ui-page-header .ui-user-ref--rich")).Should().Be("Bob Builder (bob.renamed)");

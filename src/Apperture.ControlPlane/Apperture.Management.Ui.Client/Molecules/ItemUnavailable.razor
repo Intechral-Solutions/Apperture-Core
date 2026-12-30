@@ -1,0 +1,48 @@
+@using Apperture.Management.Ui.Shared.Navigation
+@inject NavigationManager Nav
+@inject DomainMenuService DomainMenus
+@inject PreviousPageService PreviousPage
+
+@* The one message for an item that cannot be shown. It never names the item and never shows server text. *@
+@switch (Status)
+{
+    case ItemReadStatus.Missing:
+        <PageMessage Kind="PageMessageKind.Empty" Message="@($"This {Item} is no longer available.")" Class="ui-state-panel">
+            @if (List is { } list)
+            {
+                <a class="ui-link mt-2 inline-block" href="@list.Href">Go to @list.Text</a>
+            }
+        </PageMessage>
+        break;
+    case ItemReadStatus.Forbidden:
+        <PageMessage Kind="PageMessageKind.Forbidden" Message="@($"You do not have permission to view this {Item}.")" Class="ui-state-panel">
+            @if (PreviousPage.Href is { } previous)
+            {
+                <a class="ui-link mt-2 inline-block" href="@previous">Go back</a>
+            }
+            else
+            {
+                @* The first area in the rail. Every signed-in person may open it. *@
+                <a class="ui-link mt-2 inline-block" href="@ShellSectionRoutes.ControlCenterHome">Go to Control Center</a>
+            }
+        </PageMessage>
+        break;
+    case ItemReadStatus.Failed:
+        <PageMessage Kind="PageMessageKind.Error" Message="@($"This {Item} could not be loaded.")" Class="ui-state-panel">
+            <button type="button" class="ui-toolbar-btn mt-2" @onclick="OnRetry">Retry</button>
+        </PageMessage>
+        break;
+}
+
+@code {
+    /// <summary>What the item is, in the middle of a sentence: "integration", "notification definition".</summary>
+    [Parameter, EditorRequired] public string Item { get; set; } = "";
+
+    [Parameter, EditorRequired] public ItemReadStatus Status { get; set; }
+
+    /// <summary>Reads the item again.</summary>
+    [Parameter, EditorRequired] public EventCallback OnRetry { get; set; }
+
+    private DomainMenuItem? List =>
+        ItemListEntry.Find("/" + Nav.ToBaseRelativePath(Nav.Uri), DomainMenus.GetDomain);
+}

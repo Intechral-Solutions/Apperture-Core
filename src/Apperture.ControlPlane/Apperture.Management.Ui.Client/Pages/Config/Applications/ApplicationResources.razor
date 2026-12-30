@@ -88,10 +88,10 @@ else
                 <tbody>
                     @foreach (var item in _result.Items)
                     {
-                        <tr @key="item.Href">
+                        <tr @key="(item.Type, item.Id)">
                             <td>@item.TypeLabel</td>
                             <td class="font-medium text-heading break-words">
-                                <a class="ui-link" href="@item.Href">@item.Name</a>
+                                <ItemLinkAnchor Link="@item.Link">@item.Name</ItemLinkAnchor>
                             </td>
                             <td>
                                 @if (!string.IsNullOrWhiteSpace(item.State))
