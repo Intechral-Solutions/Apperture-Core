@@ -11,14 +11,15 @@ namespace Apperture.UnitTests.ControlPlane;
 public sealed class Epic33CrossNavigationTests
 {
     [Fact]
-    public void Menu_ControlCenter_HasOverview_Runs_Audit()
+    public void Menu_ControlCenter_HasOverview_Audit_AndIntegrationsHasRuns()
     {
         var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
         menus.Should().ContainKey(SectionOwnerConstants.ControlCenter);
 
         var hrefs = menus[SectionOwnerConstants.ControlCenter].Items.Select(i => i.Href).ToList();
         hrefs.Should().Contain("/control/center");
-        hrefs.Should().Contain("/runs");
+        hrefs.Should().NotContain("/runs");
+        menus[SectionOwnerConstants.Integrations].Items.Should().Contain(i => i.Href == "/runs");
         hrefs.Should().Contain("/control/audit");
         hrefs.Should().NotContain("/control/blocked-work");
     }
@@ -45,14 +46,12 @@ public sealed class Epic33CrossNavigationTests
         var controlHrefs = menus[SectionOwnerConstants.ControlCenter].Items.Select(i => i.Href).ToHashSet();
 
         controlHrefs.Should().Contain("/control/center");
-        controlHrefs.Should().Contain("/runs");
         controlHrefs.Should().Contain("/control/audit");
         var config = menus[SectionOwnerConstants.Config];
         var system = config.Items.First(i => i.Text == "System");
         system.Children!.Single(i => i.Text == "Components")
             .Children!.Should().Contain(i => i.Href == "/modules");
 
-        controlHrefs.Should().Contain("/runs");
         config.Items.Should().Contain(i => i.Href == ShellSectionRoutes.Inventory);
     }
 
