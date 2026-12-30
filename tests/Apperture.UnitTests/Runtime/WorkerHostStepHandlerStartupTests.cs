@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Domain.Operations;
 using Apperture.ModuleSdk;
@@ -145,6 +146,28 @@ public sealed class WorkerHostStepHandlerStartupTests
         (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
             .Contain("step 'A'").And.Contain("'Missing', which is not one of its steps").And.Contain("operation 'Test.One.Act'");
     }
+
+    [Fact]
+    public async Task Host_does_not_start_when_two_steps_differ_only_in_capital_letters()
+    {
+        using var host = BuildHost(new StartRecorder(), StepsThatDifferInCapitals());
+
+        var start = () => host.StartAsync();
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Contain("module 'Test.One'").And.Contain("differ only in capital letters");
+    }
+
+    [Fact]
+    public void The_management_host_refuses_two_steps_that_differ_only_in_capital_letters()
+    {
+        var register = () => new ServiceCollection().AddKnownModules([StepsThatDifferInCapitals()]);
+
+        register.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("module 'Test.One'").And.Contain("differ only in capital letters");
+    }
+
+    private static TestModule StepsThatDifferInCapitals() => new("Test.One", ["Load", "load"], [], ["Load", "load"]);
 
     private static IHost BuildHost(StartRecorder other, params IModule[] modules)
     {

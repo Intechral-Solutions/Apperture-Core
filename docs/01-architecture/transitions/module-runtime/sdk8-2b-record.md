@@ -34,7 +34,7 @@ A stuck step ran forever, a cancel waited for the running step to end, and a sto
 - **Definitions:** `WorkflowDefinition.StepTimeLimits` and `OperationDefinition.TimeLimit`.
 - **Integration settings:** the host makes one setting for each step and operation, with a key that starts with `timeLimit:`. The page keeps them in a closed section, **Advanced settings**, which says how many are changed and opens by itself when a saved value cannot be used.
 - **Worker settings:** a new section `StepExecution`. The worker does not start with unusable values.
-- **Saving how a step ended:** tried again for as long as a claim lasts, 2 minutes, when the database cannot be reached.
+- **Saving how a step ended:** tried again for up to 2 minutes when the database cannot be reached. The claim ends 2 minutes after its last renewal, so another worker can take the run up to 30 seconds earlier.
 - **Startup:** both hosts refuse workflows, steps or operations whose names differ only in capital letters.
 - **Database:** no migration.
 
@@ -95,12 +95,17 @@ A separate agent first read `a4cf4396`, without running anything. The findings a
 | ID | Finding | Handling |
 |---|---|---|
 | R-01 Medium | A login refused while the worker checks whether a result was saved fails a finished step | No error of that check counts as an answer. Tested with and without the commit arriving |
-| R-02 Medium | A database restart that outlasts the retries, about 4 seconds, repeats a finished step | The outcome is tried again for as long as a claim lasts |
+| R-02 Medium | A database restart that outlasts the retries, about 4 seconds, repeats a finished step | The outcome is tried again for up to 2 minutes |
 | R-03 Low | Step names that differ only in capital letters break the settings of every module | Both hosts refuse them at startup and name the module |
 | R-04 Low | Dedupe keys that only SQL Server finds equal can fail a finished step | SQL Server compares them |
 | R-05 Low | A step left behind by a stopping worker can still save items | Refused once the worker has gone on |
 | R-06 Low | Missing controls: the worker's maximum, a lost claim with a step that ignores the signal, and L08 without an exception | Two tests and L17 |
+| R-08 Medium | An existing HTTP test of the integration settings list fails, because it did not expect the new time limits in that list | The test now expects them, and that only they are advanced |
 | R-07 Informational | A stopping worker hands over only when the interruption is a cancellation. After another error the run waits for its claim to end | Accepted. Nothing is lost |
+
+R-08 came from the reviewer's own runs at `f912ef61`. There, 26 unit and 30 SQL Server tests of its own passed, including one for each of R-01 to R-05. The Release build passed. The complete solution suite was stopped by the two-hour limit for a command on this machine, with 13,057 passed and only R-08 failed. That is no complete run: six SQL Server test classes, among them the claim tests, had no result yet. The reviewer runs the suite in parts instead, and the hosted checks give the complete run.
+
+The reviewer also noted that the test for R-03 covered the shared function but neither host. Each host now has its own test.
 
 The verdict is still to come.
 
@@ -110,7 +115,7 @@ The verdict is still to come.
 - **A value above the worker's maximum is accepted and then cut** to that maximum. The Management Host does not know the settings of the workers. The help text of the setting says so.
 - **A saved limit belongs to the workflow's id and the step's name.** After a module renames either, the author's limit applies again and the saved value stays unused.
 - **No test** covers the fallback when ending a transaction fails.
-- **An outage longer than a claim,** 2 minutes, at the moment a step ends still repeats that step. The same happens when the worker is stopped during a shorter one. Holding such a step for an operator is SDK-8.2c.
+- **An outage of more than about 90 seconds** at the moment a step ends still repeats that step. The same happens when the worker is stopped during a shorter one. Holding such a step for an operator is SDK-8.2c.
 - **Carried over:** a step can still repeat without end while every save of its result times out. A cap belongs to SDK-8.2c.
 
 ## 7. Pull request and closure

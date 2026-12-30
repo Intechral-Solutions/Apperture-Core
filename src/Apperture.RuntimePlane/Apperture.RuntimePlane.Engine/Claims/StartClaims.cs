@@ -125,8 +125,8 @@ internal sealed class StartClaims<TRequest>
     }
 
     /// <summary>
-    /// Saves how a step ended. When the database cannot be reached, this goes on trying for as long as a claim lasts: giving up means that the
-    /// step runs again. A claim that ran out in the meantime still counts, unless another worker has taken the run. A stopping worker tries
+    /// Saves how a step ended. When the database cannot be reached, this goes on trying for up to the length of a claim: giving up means that
+    /// the step runs again. A claim that ran out in the meantime still counts, unless another worker has taken the run. A stopping worker tries
     /// once more and then leaves it.
     /// </summary>
     public async Task<ClaimedSave<T>> SaveOutcomeAsync<T>(
