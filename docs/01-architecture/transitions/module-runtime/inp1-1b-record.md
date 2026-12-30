@@ -31,6 +31,7 @@
 - **Steps** call `ReadSettingsAsync<T>()`. `IIntegrationSettingsAccessor` has one method, `ReadAsync<T>()`.
 - **Removed:** the old declaration types, the string-keyed accessor methods, and the hosted services with which three modules registered their slots a second time. This breaks the source of any module outside this repository.
 - **One resolver** of saved settings serves both hosts. There were two.
+- **Management API:** in the list of what a module declares, a setting no longer has `group`, a connection no longer has `allowMultipleBindings`, and `valueKind` now holds the name of the input type, such as `text` instead of `String`.
 
 **What operators will notice**
 
@@ -57,3 +58,54 @@ None. Values stay in the same rows, under the same keys and in a form that both 
 - an unusable saved value read as the default, in the worker and in the shared reader; not reported by readiness; not shown on the settings page;
 - a missing required setting not reported; settings not handed to the step; a wrong web address in the step;
 - a secret written by `ToString()`; a refused secret repeated in the message.
+
+## 5. Local runs
+
+These are `local` runs of the development runner, which its rules do not count as evidence.
+
+| Suite | Commit | Result |
+|---|---|---|
+| Unit | `9071acfb` | 6,785 passed, 4 skipped |
+| Architecture | `60fff8d8` | 39 passed |
+| Management UI components | `60fff8d8` | 561 passed |
+| Management UI shared code | `60fff8d8` | 1,665 passed |
+| SQL and HTTP: module settings, integration configuration, governance | `9071acfb` | 76 passed |
+| SQL and HTTP: 18 more classes that touch settings, secrets, readiness, audit, schedules or launches | `60fff8d8` | 711 passed, 3 failed |
+| The 3 that failed | `70918afb` | 3 passed |
+
+The commits after `9071acfb` change tests and documents only.
+
+**The three failures.** `WorkflowExternalControlSqlServerTests`, `RuntimeHealthBlockedDeferredSqlServerTests` and `RunsBlockedFacetSqlServerTests` relied on another test class having created the shared database. They fail in the same way on `master` (`1266bca8`) when run alone. They now create it themselves.
+
+**No complete local run.** One was started on `904e2aee` and stopped at the two-hour limit of the machine it ran on. It had 12,243 passes and 10 failures, all in `ManagementHostGovernanceHttpTests`: the shared Hello World integration had no database, which Greet now needs. The fixture now gives it one. The hosted checks are the complete run. The browser suite was not run locally.
+
+## 6. Independent review
+
+| Round | Reviewer | Commit | Verdict |
+|---|---|---|---|
+| 1 | Separate agent, by reading | `904e2aee` | Accept with bounded obligations: F-01 to F-08 |
+| 2 | Same reviewer, by reading | `28339960` | Accept with bounded obligations: F-09, F-10 and a missing test |
+| 3 | Same reviewer, own clone, builds and broken versions | `9071acfb` | Accept |
+
+| ID | Finding | Handling |
+|---|---|---|
+| F-01 Medium | A step that reads a smaller class could get 0, or a default nobody declared, for a setting that is not set | The class is refused by name |
+| F-02 Low | A saved row that was never a secret made all settings of the integration unreadable | Only that setting has a problem. Its text is not repeated |
+| F-03 Low | An unusable yes/no value was shown as "Off", and an unusable number probably as blank | Shown as saved, in a list or a text box |
+| F-04 Low | Changing a setting from secret to ordinary, or back, under the same name shows the reference and keeps the old secret | The guide asks for a new name |
+| F-05 Low | A clash with one of Apperture's own names was missed when only the case differed | Found on first use. See section 7 |
+| F-06 Informational | A problem that readiness calls advisory can still fail a step that reads the settings | Documented |
+| F-07 Informational | The Management API's list of declarations changed shape | Named in section 2 |
+| F-08 Informational | This record miscounted the rules | Corrected |
+| F-09 Low | Readiness said nothing about such a row for an optional secret | Reported, and blocks a procedure that needs the secret |
+| F-10 Informational | This record left out two effects of blocking Greet | Added to section 2 |
+
+In round 3 the reviewer ran 425 tests in the affected classes, all passing, one of them its own. That one, which sets an unusable yes/no value to "Off", is now part of this change. The reviewer then made seven mistakes on purpose. Tests caught six, and leaving out the worker's settings argument did not compile.
+
+Reports, logs and the reviewer's test are archived with the steward's private project records, in `evidence/2026-12-29-inp1.1b`. SHA-256 of `SHA256SUMS`: `6a589b838b04b38d81b0e07183172dc3dab62cfe64f7fe66a948fee7a3425375`.
+
+## 7. Remaining risks
+
+- A module setting that has the same name as one of Apperture's own integration settings is found on first use, not at startup. Apperture has none today.
+- Time zones are looked up on the host. Neither a Windows worker nor an image without time zone data was tested.
+- A schedule for Greet on an integration without a `Db` connection stops producing runs until the connection is made. Section 2 explains why.
