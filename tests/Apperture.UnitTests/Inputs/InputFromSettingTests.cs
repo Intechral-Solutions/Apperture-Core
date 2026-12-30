@@ -74,9 +74,9 @@ public sealed class InputFromSettingTests
     [Fact]
     public void A_link_without_a_name_is_a_fault()
     {
-        var spec = InputSpecification.FromJson(InputSpecification.For<Sound>().ToJson().Replace("test.max", " ", StringComparison.Ordinal));
+        var read = () => InputSpecification.FromJson(InputSpecification.For<Sound>().ToJson().Replace("test.max", " ", StringComparison.Ordinal));
 
-        spec.Faults.Should().Contain(f => f.Message.Contains("a setting without a name"));
+        read.Should().Throw<InputSpecificationException>().WithMessage("*from a setting without a name*");
     }
 
     [Fact]

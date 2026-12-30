@@ -27,8 +27,11 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         Services.AddSingleton(capabilities.Object);
         Services.AddSingleton<IToastService>(new ToastService());
         Services.AddSingleton<ShellOrientationService>();
-        Services.AddSingleton<SessionStateService>();
-        Services.AddSingleton<ResourceContextViewState>();
+        _client.Setup(c => c.GetResourceContextsAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        var session = new SessionStateService(_client.Object);
+        Services.AddSingleton(session);
+        Services.AddSingleton(new ResourceContextViewState(new FakeJsRuntime(), new TestNavigationManager("https://localhost/", "https://localhost/"), _client.Object, session));
+        Services.AddSingleton(Mock.Of<IOperatorDisplayTimeZone>(z => z.TimeZoneId == "UTC"));
         _client.Setup(c => c.GetScheduleAsync("s1", It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => _schedule);
         _client.Setup(c => c.GetIntegrationProceduresAsync("int-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IntegrationProcedureListDto(true, [new("daily", "Daily files", null, null, "workflow", "flow", true, [])]));
@@ -47,10 +50,12 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         Click(page, "Edit");
         _schedule = Schedule("daily", """{"name":"Ada","rows":9}""");
         Click(page, "Refresh");
-        page.Find("#schedule-input-name").Input("Bob");
+        page.WaitForAssertion(() => _client.Verify(c => c.GetScheduleAsync("s1", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        page.WaitForElement("#schedule-input-name").Input("Bob");
 
         Click(page, "Save");
 
+        page.WaitForAssertion(() => sent.Should().ContainSingle());
         sent.Should().ContainSingle().Which.Inputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Bob" });
     }
 
@@ -61,10 +66,12 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         var sent = CaptureSave();
         var page = Render<ScheduleDetail>(p => p.Add(c => c.ScheduleId, "s1"));
         Click(page, "Edit");
-        page.FindAll("input").First(i => i.GetAttribute("value") == "Nightly").Change("Renamed");
+        page.WaitForElement("#schedule-input-name");
+        page.Find("input[value=Nightly]").Change("Renamed");
 
         Click(page, "Save");
 
+        page.WaitForAssertion(() => sent.Should().ContainSingle());
         sent.Should().ContainSingle().Which.Should().Be(new UpdateScheduleRequest(Name: "Renamed"));
     }
 
@@ -75,31 +82,36 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         var sent = CaptureSave();
         var page = Render<ScheduleDetail>(p => p.Add(c => c.ScheduleId, "s1"));
         Click(page, "Edit");
-        page.Find("#schedule-procedure").Change("daily");
-        page.Find("#schedule-input-name").Input("Bob");
+        page.WaitForElement("#schedule-procedure").Change("daily");
+        page.WaitForElement("#schedule-input-name").Input("Bob");
         _schedule = Schedule("daily", "{}");
 
         Click(page, "Enable");
+        page.WaitForAssertion(() => _client.Verify(c => c.GetScheduleAsync("s1", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
         Click(page, "Save");
 
+        page.WaitForAssertion(() => sent.Should().ContainSingle());
         sent.Should().ContainSingle().Which.Inputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Bob" });
     }
 
     [Fact]
     public void The_run_page_lists_each_value_with_where_it_came_from()
     {
+        _client.Setup(c => c.GetRunActionsAsync("r1", It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _client.Setup(c => c.GetRunAsync("r1", It.IsAny<CancellationToken>())).ReturnsAsync(new RunDetailDto(
             "r1", "i1", "flow", "completed", DateTimeOffset.UnixEpoch, null, null, null, null, null, null, [], [], [], null, null, null, null, null, null,
             Inputs: [new("name", "Name", "Ada", "entered"), new("rows", "Most rows", "7", "setting"), new("note", "Note", "", "default"), new("old", "Old", "x", null)]));
 
         var page = Render<RunDetail>(p => p.Add(c => c.RunId, "r1"));
 
-        var text = string.Join(' ', page.Nodes.Select(n => n.TextContent)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        string.Join(' ', text).Should()
-            .Contain("Name Ada Entered when the run was started")
-            .And.Contain("Most rows 7 From the integration's saved setting")
-            .And.Contain("Note (empty) Default")
-            .And.Contain("Old x Source not recorded");
+        page.WaitForAssertion(() =>
+        {
+            var text = string.Concat(string.Concat(page.Nodes.Select(n => n.TextContent)).Where(c => !char.IsWhiteSpace(c)));
+            text.Should().Contain("NameAdaEnteredwhentherunwasstarted")
+                .And.Contain("Mostrows7Fromtheintegration'ssavedsetting")
+                .And.Contain("Note(empty)Default")
+                .And.Contain("OldxSourcenotrecorded");
+        });
     }
 
     private List<UpdateScheduleRequest> CaptureSave()
@@ -111,8 +123,13 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         return sent;
     }
 
-    private static void Click(IRenderedComponent<ScheduleDetail> page, string text) =>
-        page.FindAll("button").First(b => b.TextContent.Trim() == text).Click();
+    private static void Click(IRenderedComponent<ScheduleDetail> page, string text)
+    {
+        page.WaitForState(() => Button() is not null);
+        Button()!.Click();
+
+        AngleSharp.Dom.IElement? Button() => page.FindAll("button").FirstOrDefault(b => b.TextContent.Trim() == text && !b.HasAttribute("disabled"));
+    }
 
     private static ScheduleDetailDto Schedule(string? procedureId, string inputs) => new(
         "s1", "Nightly", "0 0 * * *", "UTC", false, 0, """{"workflowDefinitionId":"flow"}""", 1, null, null, null, null,
