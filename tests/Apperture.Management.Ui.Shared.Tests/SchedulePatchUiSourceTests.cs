@@ -15,10 +15,11 @@ public sealed class SchedulePatchUiSourceTests
     {
         var save = SaveEditBody();
 
-        save.Should().Contain("name == _detail.Name ? null : name");
-        save.Should().Contain("recurrence == _detail.RecurrenceExpression ? null : recurrence");
-        save.Should().Contain("timeZone == _detail.TimeZone ? null : timeZone");
-        save.Should().Contain("_editEnabled == _detail.Enabled ? null : _editEnabled",
+        save.Should().Contain("_editBase is not { } before", "the comparison is with the schedule as it was when editing began");
+        save.Should().Contain("name == before.Name ? null : name");
+        save.Should().Contain("recurrence == before.RecurrenceExpression ? null : recurrence");
+        save.Should().Contain("timeZone == before.TimeZone ? null : timeZone");
+        save.Should().Contain("_editEnabled == before.Enabled ? null : _editEnabled",
             "the loaded enabled flag must not be sent back unless the operator changed it");
     }
 
