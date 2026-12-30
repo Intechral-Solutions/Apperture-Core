@@ -272,9 +272,9 @@ public sealed class WorkflowRetryServiceTests
         saved.Should().Contain("\"name\":\"Ada\"").And.Contain("\"simulateFailure\":false").And.NotContain("removedSince");
     }
 
-    /// <summary>A schedule asks nobody for values, so its runs may lack a required one and must stay retryable.</summary>
+    /// <summary>A scheduled run from before schedules kept inputs may lack a required value. A retry could only fail again.</summary>
     [Fact]
-    public async Task RequestRetryAsync_AScheduledRunWithoutValues_MayBeRetried()
+    public async Task RequestRetryAsync_AScheduledRunWithoutARequiredValue_IsRefusedAndNamesIt()
     {
         var db = NewDb();
         SeedTerminalRun(db, "r1", "i1", "failed");
@@ -283,7 +283,10 @@ public sealed class WorkflowRetryServiceTests
         await db.SaveChangesAsync();
         var service = CreateService(db, allowAuthz: true, inputs: TestLaunchInputs.For(new HelloWorldModule()));
 
-        (await service.RequestRetryAsync(new OperationRunId("r1")))!.RunId.Should().NotBeNull();
+        var retry = async () => await service.RequestRetryAsync(new OperationRunId("r1"));
+
+        await retry.Should().ThrowAsync<InvalidOperationException>().WithMessage("*saved inputs no longer fit*name is required*");
+        (await db.WorkflowStartRequests.CountAsync()).Should().Be(1);
     }
 
     private static void SeedGreetRequest(AppertureDbContext db, string? parametersJson)

@@ -82,6 +82,7 @@ public sealed class ScheduleServiceSharesTheUnitContextTests
         services.AddSchedulePersistence();
         services.AddAppertureIntegrationWorkflows();
         services.AddAppertureGovernance();
+        services.AddSingleton<IScheduleLaunchRules>(new AnyScheduleMayStart());
         return services;
     }
 

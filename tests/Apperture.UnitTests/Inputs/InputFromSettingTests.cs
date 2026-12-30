@@ -6,6 +6,7 @@ using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.ModuleSdk.Integration.Testing;
 using Apperture.RuntimeHost.Windows.WorkerHost;
+using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;

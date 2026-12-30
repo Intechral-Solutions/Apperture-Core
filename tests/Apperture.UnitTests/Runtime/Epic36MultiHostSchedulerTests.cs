@@ -322,6 +322,7 @@ public sealed class Epic36MultiHostSchedulerTests
         services.AddScoped<IResourceOwnershipMutationGate, SqlResourceOwnershipMutationGate>();
         services.AddSingleton(Mock.Of<IPrincipalContext>());
         services.AddSingleton(Mock.Of<IAuditService>());
+        services.AddSingleton<IScheduleLaunchRules>(new AnyScheduleMayStart());
         services.AddScoped<IScheduleManagementService, SqlScheduleManagementService>();
         return services;
     }

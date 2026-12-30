@@ -452,6 +452,7 @@ public sealed class ScheduleDeleteTests
                 Db,
                 gate,
                 _principal,
+                new AnyScheduleMayStart(),
                 Audit,
                 Audit);
 

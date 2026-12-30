@@ -10,6 +10,7 @@ using Apperture.RuntimePlane.Abstractions;
 using System;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Sample.HelloWorld;
 using Xunit;
 
 namespace Apperture.UnitTests.ControlPlane;
@@ -82,7 +83,7 @@ public sealed class RunRouteFamilyParityTests
         await db.SaveChangesAsync();
         var service = new RunQueryService(
             db, new StubOperationRegistry(), new RunKindResolver(db), new AllowWorkflowReadAuthz(), new AllowOperationReadAuthz(),
-            new StubWorkflowDefinitionResolver(), new StubComposition(), procedures: new ProcedureRegistryService([new Sample.HelloWorld.HelloWorldModule()]));
+            new StubWorkflowDefinitionResolver(), new StubComposition(), procedures: new ProcedureRegistryService([new HelloWorldModule()]));
 
         var run = await service.GetRunAsync(new OperationRunId("run-1"));
 

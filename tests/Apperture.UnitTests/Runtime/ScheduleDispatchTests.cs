@@ -217,7 +217,7 @@ public sealed class ScheduleDispatchTests
         (await db.WorkflowStartRequests.AsNoTracking().CountAsync()).Should().Be(0);
         var held = await db.ScheduleRuns.AsNoTracking().SingleAsync();
         held.Outcome.Should().Be("BlockedByInputs");
-        held.OutcomeReason.Should().Contain("Name is required");
+        held.OutcomeReason.Should().Contain("name is required");
         held.RunId.Should().BeNull();
         var schedule = await db.ScheduleDefinitions.SingleAsync();
         schedule.Enabled.Should().BeTrue("it must run again without being turned on");

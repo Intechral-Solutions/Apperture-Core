@@ -33,7 +33,7 @@ public sealed class ScheduleLaunchRulesTests
     {
         await using var rig = await Rig.CreateAsync();
 
-        var created = await rig.Schedules.CreateScheduleAsync(rig.New(inputs: """{"NAME":"Ada","simulateFailure":"false"}"""));
+        var created = await rig.Schedules.CreateScheduleAsync(rig.New(inputs: """{"name":"Ada","simulateFailure":"false"}"""));
 
         created.ProcedureId.Should().Be(Greet);
         created.Target.DefinitionId.Should().Be(Workflow);

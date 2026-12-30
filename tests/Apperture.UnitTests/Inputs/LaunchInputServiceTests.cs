@@ -45,7 +45,7 @@ public sealed class LaunchInputServiceTests
     [Fact]
     public async Task A_default_that_the_settings_page_shows_is_not_called_a_saved_setting()
     {
-        var settings = new SavedTestSettings().With(FileImportSettingKeys.MaxRowsPerImport, 1000, PlatformSettingValueSource.Default);
+        var settings = new SavedTestSettings().With(FileImportSettingKeys.MaxRowsPerImport, 1000, PlatformSettingValueSource.DefinitionDefault);
 
         var result = await For(settings).GetStartingValuesAsync(Import, "int-1");
 

@@ -43,7 +43,7 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
     }
 
     [Theory]
-    [InlineData("""{}""", "Name is required")]
+    [InlineData("""{}""", "name is required")]
     [InlineData("""{"name":5}""", "must be text")]
     [InlineData("""{"name":"Ada","simulateFailure":"perhaps"}""", "must be true or false")]
     [InlineData("""{"name":"Ada","nmae":"x"}""", "nmae")]

@@ -101,6 +101,7 @@ public sealed class IntegrationProcedureTestHost
 
     public IntegrationProcedureTestHost(IModule module, IEnumerable<IOperationItemRetryHandler>? retryHandlers = null)
     {
+        ModuleInputValidator.ThrowIfInvalid([module]);
         IntegrationConfigurationValidator.ThrowIfInvalid([module]);
         _module = module;
         _retryHandlers = retryHandlers?.ToList() ?? [];

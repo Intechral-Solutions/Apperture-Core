@@ -122,7 +122,7 @@ public sealed class OneLaunchPathSqlServerTests : IClassFixture<AuditIsolationCa
         {
             var held = await db.ScheduleRuns.AsNoTracking().SingleAsync(r => r.ScheduleId == scheduleId);
             held.Outcome.Should().Be("BlockedByInputs");
-            held.OutcomeReason.Should().Contain("Name is required").And.Contain("'nickname'");
+            held.OutcomeReason.Should().Contain("name is required").And.Contain("'nickname'");
             (await db.WorkflowStartRequests.AsNoTracking().CountAsync(r => r.IntegrationId == integrationId)).Should().Be(0);
             (await db.AuditLogs.AsNoTracking().CountAsync(a => a.ScheduleId == scheduleId && a.Action == SchedulerAuditActionNames.BlockedByInputs)).Should().Be(1);
             await db.ScheduleDefinitions.Where(s => s.Id == scheduleId).ExecuteUpdateAsync(u => u.SetProperty(s => s.InputsJson, """{"name":"Ada"}"""));
@@ -203,9 +203,9 @@ public sealed class OneLaunchPathSqlServerTests : IClassFixture<AuditIsolationCa
         var outcomes = await read.ScheduleRuns.AsNoTracking().ToDictionaryAsync(r => r.ScheduleId, r => r);
         outcomes["runs"].Outcome.Should().Be("Dispatched", outcomes["runs"].OutcomeReason ?? "");
         outcomes["needs"].Outcome.Should().Be("BlockedByInputs");
-        outcomes["needs"].OutcomeReason.Should().Contain("Name is required");
+        outcomes["needs"].OutcomeReason.Should().Contain("name is required");
         outcomes["needsop"].Outcome.Should().Be("BlockedByInputs");
-        outcomes["needsop"].OutcomeReason.Should().Contain("Message is required");
+        outcomes["needsop"].OutcomeReason.Should().Contain("message is required");
         outcomes["several"].Outcome.Should().Be("BlockedByInputs");
         outcomes["several"].OutcomeReason.Should().Contain("Choose the procedure");
         var started = await read.WorkflowStartRequests.AsNoTracking().SingleAsync();
