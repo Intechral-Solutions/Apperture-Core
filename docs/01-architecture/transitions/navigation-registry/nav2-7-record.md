@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`, not built or tested |
+| Status | `in progress`: built and tested locally, second review and browser tests open |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [NAV-2.0 design gate](nav2-design-gate.md), section 9 and fact 7 |
 
@@ -48,7 +48,16 @@
 
 ## 3. Local runs
 
-None yet.
+Local iterations on 30 December 2026, one at a time. They are not acceptance evidence.
+
+| Suite | Result |
+|---|---|
+| UI client | 687 passed |
+| UI shared | 1,707 passed |
+| Architecture | 39 passed |
+| Unit | 6,807 passed, 4 skipped |
+
+The first UI client run failed 49 of 687 tests. All 49 were faults in the new tests: 48 released page services the wrong way and one expected an exact number of requests. The browser suite has not run.
 
 ## 4. Independent review
 
