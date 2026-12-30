@@ -50,11 +50,13 @@ These are `local` runs of the development runner, which its rules do not count a
 
 | Suite | Source | Result |
 |---|---|---|
-| `StartRequestClaimSqlServerTests`, `ModuleSettingsSqlServerTests` and `AdministratorViabilitySqlServerTests` | `ef8e9997` | 226 passed |
-| Unit | `ef8e9997` | 6,808 passed, 4 skipped |
-| UI shared code | `ef8e9997` | 1,665 passed |
-| UI components | `ef8e9997` | 565 passed |
-| Architecture | `ef8e9997` | 39 passed |
+| SQL Server and HTTP, the affected classes: claims, module settings, administrator viability, integration configuration, missing handlers, typed launch input, recovery remediation, blocked runs | `aade04e3` | 940 passed |
+| Unit | `aade04e3` | 6,811 passed, 4 skipped |
+| UI shared code | `aade04e3` | 1,688 passed |
+| UI components | `aade04e3` | 570 passed |
+| Architecture | `aade04e3` | 39 passed |
+
+`aade04e3` contains master `98f7f454`. The commit after it changes documents only. The same suites, with fewer SQL Server classes, also passed at `ef8e9997`.
 
 **Not run by the implementer:** the other SQL Server classes, the honesty script and the browser suite.
 
@@ -100,8 +102,8 @@ A separate agent first read `a4cf4396`, without running anything. The findings a
 | R-04 Low | Dedupe keys that only SQL Server finds equal can fail a finished step | SQL Server compares them |
 | R-05 Low | A step left behind by a stopping worker can still save items | Refused once the worker has gone on |
 | R-06 Low | Missing controls: the worker's maximum, a lost claim with a step that ignores the signal, and L08 without an exception | Two tests and L17 |
-| R-08 Medium | An existing HTTP test of the integration settings list fails, because it did not expect the new time limits in that list | The test now expects them, and that only they are advanced |
 | R-07 Informational | A stopping worker hands over only when the interruption is a cancellation. After another error the run waits for its claim to end | Accepted. Nothing is lost |
+| R-08 Medium | An existing HTTP test of the integration settings list fails, because it did not expect the new time limits in that list | The test now expects them, and that only they are advanced |
 
 R-08 came from the reviewer's own runs at `f912ef61`. There, 26 unit and 30 SQL Server tests of its own passed, including one for each of R-01 to R-05. The Release build passed. The complete solution suite was stopped by the two-hour limit for a command on this machine, with 13,057 passed and only R-08 failed. That is no complete run: six SQL Server test classes, among them the claim tests, had no result yet. The reviewer runs the suite in parts instead, and the hosted checks give the complete run.
 
