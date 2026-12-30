@@ -1,6 +1,7 @@
 using System.Net;
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Xunit;
 
 namespace Apperture.Management.Ui.Client.Tests;
@@ -122,10 +123,10 @@ public sealed class ItemPagesPartialReadTests : ItemPageTestContext
             .RespondWhen("runs/x1", slow, HttpStatusCode.OK, Run)
             .Respond("runs/x2", HttpStatusCode.NotFound);
         var cut = ItemPages.Open(this, server, "RunDetail", "/runs/x1");
-        var page = cut.FindComponent<Apperture.Management.Ui.Client.Pages.Runs.RunDetail>();
         cut.WaitForAssertion(() => server.Count("runs/x1").Should().Be(1));
 
-        page.Render(p => p.Add(c => c.RunId, "x2"));
+        await cut.InvokeAsync(() => cut.Instance.SetParametersAsync(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { ["RunId"] = "x2" })));
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("This run is no longer available."));
         slow.SetResult();
         await cut.InvokeAsync(() => Task.CompletedTask);
