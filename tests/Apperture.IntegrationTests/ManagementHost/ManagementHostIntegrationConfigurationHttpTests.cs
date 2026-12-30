@@ -174,7 +174,10 @@ public sealed class ManagementHostIntegrationConfigurationHttpTests
         rows.Should().NotBeNull();
         rows!.Should().NotBeEmpty();
         rows.Should().Contain(r => r.Key == HelloWorldDemoSettingKeys.GreetingPrefix);
-        rows.Should().OnlyContain(r => r.Key.StartsWith("modules.sample.helloworld."), "another module's settings are not this integration's");
+        var limits = rows.Where(r => r.Key.StartsWith("timeLimit:", StringComparison.Ordinal)).ToList();
+        limits.Should().NotBeEmpty().And.OnlyContain(r => r.IsAdvanced && r.Key.Contains(":Sample.HelloWorld.", StringComparison.Ordinal));
+        rows.Except(limits).Should().OnlyContain(
+            r => !r.IsAdvanced && r.Key.StartsWith("modules.sample.helloworld.", StringComparison.Ordinal), "another module's settings are not this integration's");
 
         // Another module's setting is as unknown here as one that does not exist.
         const string foreignKey = "modules.sample.apipolling.pageSize";
