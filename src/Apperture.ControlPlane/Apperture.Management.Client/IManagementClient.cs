@@ -82,7 +82,6 @@ public interface IManagementClient
 
     /// <summary>
     /// Cross-run activity for a demo customer (BDS-6). Requires <c>integration.read</c>.
-    /// Returns null on 401/403/404.
     /// </summary>
     Task<ItemRead<DemoCustomerActivityPageDto>> GetDemoCustomerActivityAsync(
         string businessKey,
