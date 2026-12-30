@@ -28,6 +28,7 @@ public sealed class RuntimeHealthBlockedDeferredSqlServerTests
     public async Task GetSnapshotAsync_WhenBlockedDeferredWorkSeeded_SurfacesInDiagnostics()
     {
         var connectionString = SqlServerTestConfiguration.RequireConnectionString();
+        SqlServerTestConfiguration.EnsureTestDatabaseExists(connectionString);
 
         var services = new ServiceCollection();
         services.AddApperturePersistence(connectionString);

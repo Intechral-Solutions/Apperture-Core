@@ -25,6 +25,7 @@ public sealed class WorkflowExternalControlSqlServerTests
     public async Task RequestParkAsync_ConcurrentCalls_OneInsertOneIdempotent_NoException()
     {
         var connectionString = SqlServerTestConfiguration.RequireConnectionString();
+        SqlServerTestConfiguration.EnsureTestDatabaseExists(connectionString);
 
         // The acting user must exist: the recorder reads the actor's username in the transaction it records the row in.
         var principal = new MutablePrincipalContext();
