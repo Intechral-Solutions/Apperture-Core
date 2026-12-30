@@ -53,12 +53,12 @@ All on 30 December 2026, one at a time.
 | Suite | Version | Result |
 |---|---|---|
 | Browser, on a fresh clone | `212ee086` | 396 passed, 5 skipped |
-| UI client | `212ee086` | 694 passed |
+| UI client | `658492d3` | 695 passed |
 | UI shared | `05bae5fd` | 1,707 passed |
 | Architecture | `05bae5fd` | 39 passed |
 | Unit | `05bae5fd` | 6,832 passed, 4 skipped |
 
-`05bae5fd` includes SDK-8.2b at `c42e852f`. Only UI client tests changed between it and `212ee086`. The integration and end-to-end projects were not built locally. The repository's checks build and run them.
+`05bae5fd` includes SDK-8.2b at `c42e852f`. Only UI client tests changed between it and `212ee086`. After that, `658492d3` changed two pages and one test file. The integration and end-to-end projects were not built locally. The repository's checks build and run them.
 
 ## 4. Independent review
 
@@ -92,7 +92,7 @@ A last check read `212ee086` and asked for one more fix. The new guard on the ru
 
 ## 5. Evidence
 
-Recorded here after the review.
+The run records are kept with the project's delivery evidence, outside this repository.
 
 ## 6. Pull request and closure
 
