@@ -5,76 +5,43 @@ using Apperture.ModuleSdk.Integration.Configuration;
 
 namespace Unisa.CampusNexus.PaymentPlans;
 
+/// <summary>The connections each payment plan integration needs.</summary>
+public sealed class UnisaPaymentPlanConnections
+{
+    [Connection(
+        Name = UnisaCampusNexusPaymentPlansConstants.SlotCnsApi,
+        Label = "Campus Nexus API",
+        Help = "Campus Nexus API client for payment plan sync.",
+        Kind = ConnectionCapabilityKinds.HttpApi,
+        Verification = ConnectionVerificationExpectation.Advisory)]
+    public required ICampusNexusApiClient CnsApi { get; init; }
+
+    [Connection(
+        Name = UnisaCampusNexusPaymentPlansConstants.SlotSftp,
+        Label = "SFTP",
+        Help = "SFTP file client for inbound payment plan file download.",
+        Kind = ConnectionCapabilityKinds.Sftp,
+        Verification = ConnectionVerificationExpectation.Advisory)]
+    public required ISftpFileClient Sftp { get; init; }
+
+    [Connection(
+        Name = UnisaCampusNexusPaymentPlansConstants.SlotIntegrationDb,
+        Label = "Integration database",
+        Help = "SQL database for UNISA payment plan mapping and import state.",
+        Kind = ConnectionCapabilityKinds.RelationalDb,
+        Verification = ConnectionVerificationExpectation.Advisory)]
+    public required IDbConnection IntegrationDb { get; init; }
+}
+
 internal static class UnisaIntegrationConfiguration
 {
-    internal static IReadOnlyList<IntegrationSettingDefinition> Settings { get; } = [];
-
-    internal static IReadOnlyList<ConnectionRequirementDefinition> Connections { get; } =
-    [
-        CnsApi(),
-        Sftp(),
-        IntegrationDb(),
-    ];
-
-    internal static IReadOnlyList<ProcedureRequirementSet> Procedures { get; } =
-    [
-        new ProcedureRequirementSet
-        {
-            ProcedureId = UnisaCampusNexusPaymentPlansConstants.ProcedureProcessDailyFiles,
-            RequiredConnectionKeys =
-            [
-                UnisaCampusNexusPaymentPlansConstants.SlotCnsApi,
-                UnisaCampusNexusPaymentPlansConstants.SlotSftp,
-                UnisaCampusNexusPaymentPlansConstants.SlotIntegrationDb,
-            ],
-        },
-        new ProcedureRequirementSet
-        {
-            ProcedureId = UnisaCampusNexusPaymentPlansConstants.ProcedureProcessTransFiles,
-            RequiredConnectionKeys =
-            [
-                UnisaCampusNexusPaymentPlansConstants.SlotCnsApi,
-                UnisaCampusNexusPaymentPlansConstants.SlotIntegrationDb,
-            ],
-        },
-    ];
-
-    private static ConnectionRequirementDefinition CnsApi() =>
-        new()
-        {
-            Key = UnisaCampusNexusPaymentPlansConstants.SlotCnsApi,
-            DisplayName = "Campus Nexus API",
-            Description = "Campus Nexus API client for payment plan sync.",
-            IsRequired = true,
-            CapabilityContractType = typeof(ICampusNexusApiClient).FullName!,
-            CapabilityKind = ConnectionCapabilityKinds.HttpApi,
-            VerificationExpectation = ConnectionVerificationExpectation.Advisory,
-            Order = 1,
-        };
-
-    private static ConnectionRequirementDefinition Sftp() =>
-        new()
-        {
-            Key = UnisaCampusNexusPaymentPlansConstants.SlotSftp,
-            DisplayName = "SFTP",
-            Description = "SFTP file client for inbound payment plan file download.",
-            IsRequired = true,
-            CapabilityContractType = typeof(ISftpFileClient).FullName!,
-            CapabilityKind = ConnectionCapabilityKinds.Sftp,
-            VerificationExpectation = ConnectionVerificationExpectation.Advisory,
-            Order = 2,
-        };
-
-    private static ConnectionRequirementDefinition IntegrationDb() =>
-        new()
-        {
-            Key = UnisaCampusNexusPaymentPlansConstants.SlotIntegrationDb,
-            DisplayName = "Integration database",
-            Description = "SQL database for UNISA payment plan mapping and import state.",
-            IsRequired = true,
-            CapabilityContractType = typeof(IDbConnection).FullName!,
-            CapabilityKind = ConnectionCapabilityKinds.RelationalDb,
-            VerificationExpectation = ConnectionVerificationExpectation.Advisory,
-            Order = 3,
-        };
+    internal static IntegrationConfiguration Create() => IntegrationConfiguration.Empty
+        .WithConnections<UnisaPaymentPlanConnections>()
+        .ForProcedure(UnisaCampusNexusPaymentPlansConstants.ProcedureProcessDailyFiles, needs => needs
+            .Connection<UnisaPaymentPlanConnections>(c => c.CnsApi)
+            .Connection<UnisaPaymentPlanConnections>(c => c.Sftp)
+            .Connection<UnisaPaymentPlanConnections>(c => c.IntegrationDb))
+        .ForProcedure(UnisaCampusNexusPaymentPlansConstants.ProcedureProcessTransFiles, needs => needs
+            .Connection<UnisaPaymentPlanConnections>(c => c.CnsApi)
+            .Connection<UnisaPaymentPlanConnections>(c => c.IntegrationDb));
 }

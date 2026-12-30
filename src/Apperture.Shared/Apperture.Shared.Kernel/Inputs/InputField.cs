@@ -35,7 +35,41 @@ public sealed class InputField
     /// <summary>Apperture supplies this value; it is never shown on a form or accepted at launch.</summary>
     public bool PlatformSupplied { get; init; }
 
+    /// <summary>
+    /// Reads one value as this input's type. False with a problem that can be shown when it cannot be read or breaks a limit.
+    /// True with a null value when nothing was given.
+    /// </summary>
+    public bool TryRead(object? raw, out object? value, out InputProblem? problem) => TryRead(raw, applyLimits: true, out value, out problem);
+
+    /// <summary>A value of this input as text, written the way an operator types it.</summary>
+    public static string ToText(object value) => InputSpecificationRules.Show(value);
+
+    internal bool TryRead(object? raw, bool applyLimits, out object? value, out InputProblem? problem)
+    {
+        problem = null;
+        if (!InputValueConverter.TryConvert(Type, raw, out value, out var reason))
+        {
+            problem = new InputProblem(Name, $"{DisplayName} {reason}");
+            return false;
+        }
+
+        if (Required && value is string text && string.IsNullOrWhiteSpace(text))
+            value = null;
+        if (value is null)
+            return true;
+
+        if (applyLimits && InputSpecificationRules.LimitProblem(this, value) is { } limit)
+        {
+            problem = new InputProblem(Name, $"{DisplayName} {limit}");
+            return false;
+        }
+
+        if (Type == InputType.Choice)
+            value = InputSpecificationRules.MatchChoice(this, (string)value) ?? value;
+        return true;
+    }
+
     /// <summary>The label with the request name beside it, so that an operator and an API caller both recognise the field.</summary>
-    internal string DisplayName =>
+    public string DisplayName =>
         string.IsNullOrWhiteSpace(Label) || string.Equals(Label, Name, StringComparison.OrdinalIgnoreCase) ? Name : $"{Label} ({Name})";
 }

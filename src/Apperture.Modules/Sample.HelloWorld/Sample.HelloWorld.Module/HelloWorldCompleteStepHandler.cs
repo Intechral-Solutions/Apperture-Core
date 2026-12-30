@@ -7,7 +7,7 @@ namespace Sample.HelloWorld;
 
 /// <summary>
 /// Minimal worker-side Complete step: emits <c>demo.completed</c> then proves Db slot resolution.
-/// Emit is independent of the Db slot so a missing binding cannot silently skip the platform event.
+/// The procedure cannot start without a Db binding. If the binding goes while the run is on its way, the event is still sent.
 /// </summary>
 public sealed class HelloWorldCompleteStepHandler : IStepHandler
 {
@@ -24,9 +24,10 @@ public sealed class HelloWorldCompleteStepHandler : IStepHandler
         var inputs = parameters.ReadInputs<GreetInputs>();
         if (inputs.EmitDemoPlatformEvent)
         {
+            var settings = await context.ReadSettingsAsync<HelloWorldSettings>(cancellationToken).ConfigureAwait(false);
             var message = string.IsNullOrWhiteSpace(inputs.Name)
-                ? "HelloWorld demo platform event completed."
-                : $"HelloWorld demo completed for {inputs.Name}.";
+                ? $"{settings.GreetingPrefix}. HelloWorld demo platform event completed."
+                : $"{settings.GreetingPrefix}, {inputs.Name}. HelloWorld demo completed.";
 
             var emitResult = await context.Signals.Events.EmitAsync(
                 context.Signals.Correlation,

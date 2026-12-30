@@ -2,6 +2,7 @@ using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
 using Apperture.Core.Application.Services;
 using Apperture.ModuleSdk.Abstractions.Signals;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,7 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
     private readonly ILoggerFactory _loggerFactory;
     private readonly IOperationItemStore? _operationItemStore;
     private readonly IIntegrationExecutionScopeAccessor? _executionScope;
+    private readonly IIntegrationSettingsAccessor? _settings;
 
     public DefaultWorkflowExecutor(
         IRuntimeSlotResolver resolver,
@@ -35,7 +37,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
             NoOpModuleTelemetry.Instance,
             NullLoggerFactory.Instance,
             operationItemStore: null,
-            executionScope: null)
+            executionScope: null,
+            settings: null)
     {
     }
 
@@ -51,7 +54,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
             NoOpModuleTelemetry.Instance,
             NullLoggerFactory.Instance,
             operationItemStore: null,
-            executionScope: null)
+            executionScope: null,
+            settings: null)
     {
     }
 
@@ -71,7 +75,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
             moduleTelemetry,
             loggerFactory,
             operationItemStore,
-            executionScope: null)
+            executionScope: null,
+            settings: null)
     {
     }
 
@@ -83,7 +88,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
         IModuleTelemetry moduleTelemetry,
         ILoggerFactory loggerFactory,
         IOperationItemStore? operationItemStore,
-        IIntegrationExecutionScopeAccessor? executionScope)
+        IIntegrationExecutionScopeAccessor? executionScope,
+        IIntegrationSettingsAccessor? settings)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -93,6 +99,7 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _operationItemStore = operationItemStore;
         _executionScope = executionScope;
+        _settings = settings;
     }
 
     /// <inheritdoc />
@@ -138,7 +145,8 @@ public sealed class DefaultWorkflowExecutor : IWorkflowExecutor
             _moduleTelemetry,
             _loggerFactory,
             stepName,
-            _operationItemStore);
+            _operationItemStore,
+            _settings);
         var parametersDict = parameters ?? new Dictionary<string, object?>();
         using var scope = _executionScope?.BeginScope(definition.ModuleId, integrationId);
         return await handler.ExecuteAsync(context, parametersDict, cancellationToken);

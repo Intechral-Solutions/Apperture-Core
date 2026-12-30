@@ -61,6 +61,13 @@ public sealed class ModuleTestHarnessBuilder
         return this;
     }
 
+    /// <summary>Saves a setting for the integration.</summary>
+    public ModuleTestHarnessBuilder WithSetting(string name, object? value)
+    {
+        _options.Settings[name] = value;
+        return this;
+    }
+
     /// <summary>Wires an <see cref="IOperationItemStore"/> for durable itemization tests (SDK-3A).</summary>
     public ModuleTestHarnessBuilder WithOperationItemStore(IOperationItemStore store)
     {

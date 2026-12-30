@@ -13,7 +13,7 @@ internal static class LaunchFieldTokens
     public static string ApiType(this InputField field) =>
         field.Type switch
         {
-            InputType.Text or InputType.LongText => "string",
+            InputType.Text or InputType.LongText or InputType.WebAddress or InputType.TimeZone => "string",
             InputType.WholeNumber => "int",
             InputType.Decimal => "decimal",
             InputType.YesNo => "bool",

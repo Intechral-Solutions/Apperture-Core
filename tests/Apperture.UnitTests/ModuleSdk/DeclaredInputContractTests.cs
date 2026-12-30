@@ -82,6 +82,20 @@ public sealed class DeclaredInputContractTests
         execution.PublishedEvents.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(null, "Hello, Ada.")]
+    [InlineData("Good morning", "Good morning, Ada.")]
+    public async Task A_saved_greeting_prefix_is_in_the_event_of_the_run(string? saved, string expected)
+    {
+        var host = HelloWorld();
+        if (saved is not null)
+            host.WithSetting("modules.sample.helloworld.demo.greetingPrefix", saved);
+
+        var execution = await host.ExecuteProcedureAsync("Sample.HelloWorld.procedures.greet", new Dictionary<string, object?> { ["name"] = "Ada" });
+
+        JsonSerializer.Serialize(execution.PublishedEvents.Should().ContainSingle().Which.Payload).Should().Contain(expected);
+    }
+
     private static string Payload(IntegrationProcedureExecution execution) =>
         JsonSerializer.Serialize(((OperatorExecutionResult)execution.Result!).SuccessPayload);
 

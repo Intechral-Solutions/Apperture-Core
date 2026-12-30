@@ -46,6 +46,7 @@ public sealed class HelloWorldCompleteEmitGuaranteesTests
             NoOpModuleTelemetry.Instance,
             integrationId: "int-hw",
             runId: "run-null-emitter",
+            declaredSettings: module.GetIntegrationConfiguration().Settings,
             slotResolver: slot =>
                 string.Equals(slot, "Db", StringComparison.Ordinal) ? new HarnessStubDbConnection() : null);
 

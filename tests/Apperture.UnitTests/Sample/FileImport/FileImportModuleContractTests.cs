@@ -38,20 +38,20 @@ public sealed class FileImportModuleContractTests
     public void Settings_contributor_registers_three_keys_with_defaults()
     {
         var module = new FileImportModule();
-        var settings = module.GetSettingDefinitions();
+        var settings = module.GetIntegrationConfiguration().Settings.Fields;
 
-        settings.Select(s => s.Key).Should().BeEquivalentTo(
+        settings.Select(s => s.Name).Should().BeEquivalentTo(
             FileImportSettingKeys.StrictModeDefault,
             FileImportSettingKeys.MaxRowsPerImport,
             FileImportSettingKeys.FailOnFirstError);
 
-        settings.Should().OnlyContain(s => !s.IsRequired);
+        settings.Should().OnlyContain(s => !s.Required);
 
-        settings.Single(s => s.Key == FileImportSettingKeys.StrictModeDefault).DefaultValue
+        settings.Single(s => s.Name == FileImportSettingKeys.StrictModeDefault).Default
             .Should().Be(FileImportSettingDefaults.StrictModeDefault);
-        settings.Single(s => s.Key == FileImportSettingKeys.MaxRowsPerImport).DefaultValue
-            .Should().Be(FileImportSettingDefaults.MaxRowsPerImport);
-        settings.Single(s => s.Key == FileImportSettingKeys.FailOnFirstError).DefaultValue
+        settings.Single(s => s.Name == FileImportSettingKeys.MaxRowsPerImport).Default
+            .Should().Be((long)FileImportSettingDefaults.MaxRowsPerImport);
+        settings.Single(s => s.Name == FileImportSettingKeys.FailOnFirstError).Default
             .Should().Be(FileImportSettingDefaults.FailOnFirstError);
     }
 

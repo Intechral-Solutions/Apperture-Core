@@ -37,6 +37,30 @@ public sealed class SingleInputReaderSourceGuardTests
         modules.Where(f => LooksUpByName(f.Code)).Select(f => f.RelativePath).Should().BeEmpty();
     }
 
+    /// <summary>The secret inventory looks for references inside saved rows. It gives no value to a step or a page.</summary>
+    private static readonly string[] MayParseSavedSettings =
+        ["Apperture.ControlPlane/Apperture.ControlPlane.Security/SecretReferenceReader.cs"];
+
+    [Fact]
+    public void Saved_settings_are_read_in_one_place_and_modules_only_see_them_as_a_class()
+    {
+        RepositorySource.Production
+            .Where(f => ParsesSavedSetting(f.Code) && !MayParseSavedSettings.Contains(f.RelativePath))
+            .Select(f => f.RelativePath)
+            .Should().BeEmpty("PlatformSettingsValueCodec reads saved settings, with the rules in Inputs");
+
+        var modules = RepositorySource.Production.Where(f => f.RelativePath.StartsWith("Apperture.Modules/")).ToList();
+        modules.Should().Contain(f => f.Code.Contains("ReadSettingsAsync<"));
+        modules.Where(f => f.Mentions("IIntegrationSettingsResolver") || f.Mentions("IPlatformSettingValueRepository") || f.Mentions("PlatformSettingsValueCodec"))
+            .Select(f => f.RelativePath).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("JsonDocument.Parse(row.ValueJson)", true)]
+    [InlineData("JsonSerializer.Deserialize<string>(row.ValueJson)", true)]
+    [InlineData("PlatformSettingsValueCodec.ReadStored(def, row.ValueJson)", false)]
+    public void Self_test_a_second_setting_reader_is_recognised(string code, bool caught) => ParsesSavedSetting(code).Should().Be(caught);
+
     [Theory]
     [InlineData("root.TryGetProperty(\"fields\", out var fields)", true)]
     [InlineData("JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(request.ParametersJson)", true)]
@@ -54,6 +78,8 @@ public sealed class SingleInputReaderSourceGuardTests
 
     private static bool IsSecondReader(string code) =>
         FieldListReader.IsMatch(code) || (code.Contains("ParametersJson") && JsonReader.IsMatch(code));
+
+    private static bool ParsesSavedSetting(string code) => Regex.IsMatch(code, @"\bValueJson\b") && JsonReader.IsMatch(code);
 
     private static bool LooksUpByName(string code) =>
         StepParameters.Matches(code).Select(m => m.Groups[1].Value).Distinct()

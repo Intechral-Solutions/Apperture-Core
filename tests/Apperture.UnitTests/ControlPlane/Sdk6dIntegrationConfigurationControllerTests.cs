@@ -9,28 +9,23 @@ namespace Apperture.UnitTests.ControlPlane;
 
 public sealed class Sdk6dIntegrationConfigurationControllerTests
 {
+    private sealed class DirectoryConnection
+    {
+        [Connection(Label = "Directory API", Help = "Sample directory API.", Kind = ConnectionCapabilityKinds.HttpApi)]
+        public required IDisposable DirectoryApi { get; init; }
+    }
+
     [Fact]
     public void Declarations_mapper_uses_operator_capability_labels_not_clr_fqns()
     {
-        var configuration = new ModuleIntegrationConfiguration(
-            "Sample.ApiPolling",
-            Array.Empty<IntegrationSettingDefinition>(),
-            [new ConnectionRequirementDefinition
-            {
-                Key = "DirectoryApi",
-                DisplayName = "Directory API",
-                Description = "Sample directory API.",
-                CapabilityContractType = typeof(object).FullName!,
-                CapabilityKind = ConnectionCapabilityKinds.HttpApi,
-            }],
-            Array.Empty<ProcedureRequirementSet>());
+        var configuration = IntegrationConfiguration.Empty.WithConnections<DirectoryConnection>();
 
-        var dto = IntegrationConfigurationDtoMapper.ToDto(configuration);
+        var dto = IntegrationConfigurationDtoMapper.ToDto("Sample.ApiPolling", configuration);
 
         dto.Connections.Should().ContainSingle(c =>
             c.CapabilityKind == ConnectionCapabilityKinds.HttpApi
             && c.CapabilityLabel == "HTTP API"
-            && c.TechnicalContractType == typeof(object).FullName
+            && c.TechnicalContractType == typeof(IDisposable).FullName
             && c.CapabilityLabel != c.TechnicalContractType);
     }
 

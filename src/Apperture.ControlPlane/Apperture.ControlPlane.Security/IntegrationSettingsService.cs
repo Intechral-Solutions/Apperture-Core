@@ -59,16 +59,20 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
 
     private static AuditedOperation Operation(string primaryAction) => new(primaryAction, AuditActor.CurrentPrincipal);
 
-    public Task<IReadOnlyList<PlatformSettingResolvedValue>> ListAsync(
+    public async Task<IReadOnlyList<PlatformSettingResolvedValue>> ListAsync(
         string integrationId,
         CancellationToken cancellationToken = default) =>
-        _resolver.ListResolvedAsync(integrationId, cancellationToken);
+        await _resolver
+            .ListResolvedAsync(integrationId, await RequireModuleIdAsync(integrationId, cancellationToken).ConfigureAwait(false), cancellationToken)
+            .ConfigureAwait(false);
 
-    public Task<PlatformSettingResolvedValue?> GetAsync(
+    public async Task<PlatformSettingResolvedValue?> GetAsync(
         string integrationId,
         string key,
         CancellationToken cancellationToken = default) =>
-        _resolver.GetResolvedAsync(integrationId, key, cancellationToken);
+        await _resolver
+            .GetResolvedAsync(integrationId, await RequireModuleIdAsync(integrationId, cancellationToken).ConfigureAwait(false), key, cancellationToken)
+            .ConfigureAwait(false);
 
     public async Task<PlatformSettingResolvedValue> SetAsync(
         string integrationId,
@@ -78,7 +82,9 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
         CancellationToken cancellationToken = default,
         Func<CancellationToken, ValueTask>? reauthorize = null)
     {
-        var def = _registry.TryGet(key)
+        // An integration keeps its module for life, so this may be read before the lock.
+        var moduleId = await RequireModuleIdAsync(integrationId, cancellationToken).ConfigureAwait(false);
+        var def = FindDefinition(moduleId, key)
             ?? throw new ArgumentException($"Unknown integration setting key '{key}'.", nameof(key));
 
         EnsureIntegrationValueScope(def, key);
@@ -87,10 +93,10 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
             throw new InvalidOperationException($"Setting '{key}' is not editable.");
 
         if (def.IsSensitive)
-            return await SetSensitiveAsync(integrationId, def, payload, rowVersionBase64, reauthorize, cancellationToken)
+            return await SetSensitiveAsync(integrationId, moduleId, def, payload, rowVersionBase64, reauthorize, cancellationToken)
                 .ConfigureAwait(false);
 
-        return await SetOrdinaryAsync(integrationId, def, payload, rowVersionBase64, reauthorize, cancellationToken)
+        return await SetOrdinaryAsync(integrationId, moduleId, def, payload, rowVersionBase64, reauthorize, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -100,7 +106,8 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
         CancellationToken cancellationToken = default,
         Func<CancellationToken, ValueTask>? reauthorize = null)
     {
-        var def = _registry.TryGet(key);
+        var moduleId = await RequireModuleIdAsync(integrationId, cancellationToken).ConfigureAwait(false);
+        var def = FindDefinition(moduleId, key);
         if (def is null)
             return null;
 
@@ -121,7 +128,7 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
                 transaction.DeclareNoOp();
                 return false;
             },
-            ct => _resolver.GetResolvedAsync(integrationId, key, ct),
+            ct => _resolver.GetResolvedAsync(integrationId, moduleId, key, ct),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -235,6 +242,7 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
 
     private async Task<PlatformSettingResolvedValue> SetSensitiveAsync(
         string integrationId,
+        string moduleId,
         PlatformSettingDefinition def,
         PlatformSettingUpdatePayload payload,
         string? rowVersionBase64,
@@ -256,11 +264,11 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
                     $"Unknown SecretOperation '{payload.SecretOperation}'. Use '{PlatformSettingSecretOperations.Replace}' or '{PlatformSettingSecretOperations.Clear}'.",
                     nameof(payload));
 
-            return (await _resolver.GetResolvedAsync(integrationId, def.Key, cancellationToken).ConfigureAwait(false))!;
+            return (await _resolver.GetResolvedAsync(integrationId, moduleId, def.Key, cancellationToken).ConfigureAwait(false))!;
         }
 
         if (operation == PlatformSettingSecretOperations.Clear)
-            return await ClearSensitiveAsync(integrationId, def, reauthorize, cancellationToken).ConfigureAwait(false);
+            return await ClearSensitiveAsync(integrationId, moduleId, def, reauthorize, cancellationToken).ConfigureAwait(false);
 
         if (string.IsNullOrWhiteSpace(payload.SecretValue))
             throw new ArgumentException("SecretValue is required when SecretOperation is replace.", nameof(payload));
@@ -320,12 +328,13 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
                     await RetireReleasedSecretAsync(transaction, integrationId, def.Key, existingRef, "replaced", resourceContextId, ct).ConfigureAwait(false);
                 return true;
             },
-            ct => _resolver.GetResolvedAsync(integrationId, def.Key, ct),
+            ct => _resolver.GetResolvedAsync(integrationId, moduleId, def.Key, ct),
             cancellationToken).ConfigureAwait(false))!;
     }
 
     private async Task<PlatformSettingResolvedValue> ClearSensitiveAsync(
         string integrationId,
+        string moduleId,
         PlatformSettingDefinition def,
         Func<CancellationToken, ValueTask>? reauthorize,
         CancellationToken cancellationToken)
@@ -369,12 +378,13 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
                 await RetireReleasedSecretAsync(transaction, integrationId, def.Key, previousRef, "cleared", resourceContextId, ct).ConfigureAwait(false);
                 return true;
             },
-            ct => _resolver.GetResolvedAsync(integrationId, def.Key, ct),
+            ct => _resolver.GetResolvedAsync(integrationId, moduleId, def.Key, ct),
             cancellationToken).ConfigureAwait(false))!;
     }
 
     private async Task<PlatformSettingResolvedValue> SetOrdinaryAsync(
         string integrationId,
+        string moduleId,
         PlatformSettingDefinition def,
         PlatformSettingUpdatePayload payload,
         string? rowVersionBase64,
@@ -454,8 +464,19 @@ public sealed class IntegrationSettingsService : IIntegrationSettingsService, II
                     ct).ConfigureAwait(false);
                 return true;
             },
-            ct => _resolver.GetResolvedAsync(integrationId, key, ct),
+            ct => _resolver.GetResolvedAsync(integrationId, moduleId, key, ct),
             cancellationToken).ConfigureAwait(false))!;
+    }
+
+    /// <summary>The setting, when it is Apperture's own or belongs to the integration's module.</summary>
+    private PlatformSettingDefinition? FindDefinition(string moduleId, string key) =>
+        _registry.TryGet(key) is { } definition && definition.AppliesTo(moduleId) ? definition : null;
+
+    private async Task<string> RequireModuleIdAsync(string integrationId, CancellationToken cancellationToken)
+    {
+        var integration = await _integrations.GetByIdAsync(new IntegrationId(integrationId), cancellationToken).ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"Integration {integrationId} not found.");
+        return integration.ModuleId;
     }
 
     private static string? ReadSecretRef(PlatformSettingDefinition def, PlatformSettingValue? row)

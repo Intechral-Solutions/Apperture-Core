@@ -1,6 +1,11 @@
+using Apperture.Shared.Kernel.Inputs;
+
 namespace Apperture.Core.Application.PlatformSettings;
 
-/// <summary>Hardcoded platform-owned setting metadata (Phase 1).</summary>
+/// <summary>
+/// How a setting is stored, shown and changed. Apperture's own settings are written out in code; the settings of a module are
+/// derived from its settings class, and <see cref="Input"/> then holds the rules.
+/// </summary>
 public sealed record PlatformSettingDefinition
 {
     public required string Key { get; init; }
@@ -63,4 +68,16 @@ public sealed record PlatformSettingDefinition
     /// setting is stored or read; it only governs audit content. See <see cref="PlatformSettingAuditValuePolicy"/>.
     /// </summary>
     public PlatformSettingAuditValuePolicy AuditValue { get; init; } = PlatformSettingAuditValuePolicy.ByShape;
+
+    /// <summary>The module whose integrations have this setting. Null for a setting of Apperture itself.</summary>
+    public string? ModuleId { get; init; }
+
+    /// <summary>
+    /// What a module declared. It decides which values are accepted, how they are read back and what a problem says. The value
+    /// type and limits above are then only hints for the editor.
+    /// </summary>
+    public InputField? Input { get; init; }
+
+    /// <summary>True when an integration of the module has this setting.</summary>
+    public bool AppliesTo(string moduleId) => ModuleId is null || string.Equals(ModuleId, moduleId, StringComparison.Ordinal);
 }

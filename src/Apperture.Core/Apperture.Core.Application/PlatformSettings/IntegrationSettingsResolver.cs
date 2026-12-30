@@ -1,15 +1,14 @@
-using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 
-namespace Apperture.RuntimePlane.Engine.Integration;
+namespace Apperture.Core.Application.PlatformSettings;
 
-/// <summary>Worker-host integration settings resolver (integration-scoped platform setting values).</summary>
-public sealed class RuntimeIntegrationSettingsResolver : IIntegrationSettingsResolver
+/// <inheritdoc />
+public sealed class IntegrationSettingsResolver : IIntegrationSettingsResolver
 {
     private readonly IIntegrationSettingDefinitionRegistry _registry;
     private readonly IPlatformSettingValueRepository _repository;
 
-    public RuntimeIntegrationSettingsResolver(
+    public IntegrationSettingsResolver(
         IIntegrationSettingDefinitionRegistry registry,
         IPlatformSettingValueRepository repository)
     {
@@ -19,6 +18,7 @@ public sealed class RuntimeIntegrationSettingsResolver : IIntegrationSettingsRes
 
     public async Task<IReadOnlyList<PlatformSettingResolvedValue>> ListResolvedAsync(
         string integrationId,
+        string moduleId,
         CancellationToken cancellationToken = default)
     {
         var dbRows = await _repository
@@ -26,17 +26,19 @@ public sealed class RuntimeIntegrationSettingsResolver : IIntegrationSettingsRes
             .ConfigureAwait(false);
         var dbByKey = dbRows.ToDictionary(x => x.Key, StringComparer.Ordinal);
         return _registry.GetAll()
+            .Where(def => def.AppliesTo(moduleId))
             .Select(def => ResolveDefinition(def, integrationId, dbByKey.GetValueOrDefault(def.Key)))
             .ToList();
     }
 
     public async Task<PlatformSettingResolvedValue?> GetResolvedAsync(
         string integrationId,
+        string moduleId,
         string key,
         CancellationToken cancellationToken = default)
     {
         var def = _registry.TryGet(key);
-        if (def is null)
+        if (def is null || !def.AppliesTo(moduleId))
             return null;
 
         var db = await _repository
@@ -50,40 +52,26 @@ public sealed class RuntimeIntegrationSettingsResolver : IIntegrationSettingsRes
         string integrationId,
         PlatformSettingValue? db)
     {
-        if (db is not null)
-        {
-            return ToResolved(
-                def,
-                integrationId,
-                PlatformSettingsValueCodec.ParseFromStoredJson(def, db.ValueJson),
-                PlatformSettingValueSource.Database,
-                db.RowVersion);
-        }
+        if (db is null)
+            return ToResolved(def, integrationId, def.DefaultValue, PlatformSettingValueSource.DefinitionDefault, null, null);
 
-        return ToResolved(
-            def,
-            integrationId,
-            NormalizeDefaultValue(def),
-            PlatformSettingValueSource.DefinitionDefault,
-            null);
+        var (value, problem) = PlatformSettingsValueCodec.ReadStored(def, db.ValueJson);
+        return ToResolved(def, integrationId, value, PlatformSettingValueSource.Database, db.RowVersion, problem);
     }
-
-    private static object NormalizeDefaultValue(PlatformSettingDefinition def) =>
-        def.ValueType == PlatformSettingValueType.StringArray
-            ? PlatformSettingsValueCodec.CoerceStringArray(def.DefaultValue)
-            : def.DefaultValue;
 
     private static PlatformSettingResolvedValue ToResolved(
         PlatformSettingDefinition def,
         string integrationId,
         object currentValue,
         PlatformSettingValueSource source,
-        byte[]? rowVersion) =>
+        byte[]? rowVersion,
+        string? problem) =>
         PlatformSettingResolvedValueFactory.Create(
             def,
             currentValue,
             source,
             rowVersion,
             PlatformSettingScopeConstants.IntegrationKind,
-            integrationId);
+            integrationId,
+            problem);
 }

@@ -1,7 +1,9 @@
 using Apperture.Core.Application.Execution;
+using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.RuntimePlane.Engine.Integration;
 
@@ -9,84 +11,74 @@ namespace Apperture.RuntimePlane.Engine.Integration;
 public sealed class IntegrationSettingsAccessor : IIntegrationSettingsAccessor
 {
     private readonly IIntegrationExecutionScopeAccessor _scope;
+    private readonly IIntegrationConfigurationRegistry _configurations;
     private readonly IIntegrationSettingsResolver _settingsResolver;
     private readonly ISettingSecretResolver _settingSecrets;
 
     public IntegrationSettingsAccessor(
         IIntegrationExecutionScopeAccessor scope,
+        IIntegrationConfigurationRegistry configurations,
         IIntegrationSettingsResolver settingsResolver,
         ISettingSecretResolver settingSecrets)
     {
         _scope = scope;
+        _configurations = configurations;
         _settingsResolver = settingsResolver;
         _settingSecrets = settingSecrets;
     }
 
     /// <inheritdoc />
-    public T GetRequired<T>(string key)
+    public async ValueTask<T> ReadAsync<T>(CancellationToken cancellationToken = default)
+        where T : class
     {
-        var resolved = GetResolvedOrThrow(key);
-        if (resolved.IsSensitive)
-            throw IntegrationConfigurationException.MissingSetting(key);
+        if (string.IsNullOrWhiteSpace(_scope.ModuleId))
+            throw new InvalidOperationException("Settings can only be read while a step runs.");
+        var moduleId = _scope.ModuleId;
+        if (!_configurations.TryGetModuleConfiguration(moduleId, out var configuration))
+            throw new InvalidOperationException($"Module '{moduleId}' does not describe any settings.");
 
-        if (resolved.CurrentValue is null || IsBlank(resolved.CurrentValue))
-            throw IntegrationConfigurationException.MissingSetting(key);
-
-        return ConvertValue<T>(key, resolved.CurrentValue);
+        // A run without an integration has nothing saved, so it gets the defaults.
+        var saved = string.IsNullOrWhiteSpace(_scope.IntegrationId)
+            ? new Dictionary<string, object?>(StringComparer.Ordinal)
+            : await ReadSavedAsync(_scope.IntegrationId, moduleId, cancellationToken).ConfigureAwait(false);
+        return IntegrationSettingsReader.Read<T>(configuration.Settings, saved);
     }
 
-    /// <inheritdoc />
-    public T GetOrDefault<T>(string key, T defaultValue)
+    private async Task<Dictionary<string, object?>> ReadSavedAsync(string integrationId, string moduleId, CancellationToken cancellationToken)
     {
-        var resolved = TryGetResolved(key);
-        if (resolved is null || resolved.IsSensitive || resolved.CurrentValue is null || IsBlank(resolved.CurrentValue))
-            return defaultValue;
+        var rows = await _settingsResolver.ListResolvedAsync(integrationId, moduleId, cancellationToken).ConfigureAwait(false);
+        var saved = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var row in rows.Where(r => r.HasPlatformOverride))
+        {
+            if (row.Problem is not null)
+                saved[row.Key] = new UnusableSetting(row.Problem);
+            else if (!row.IsSensitive)
+                saved[row.Key] = row.CurrentValue;
+            else if (row.IsSecretConfigured && row.CurrentValue is string secretRef)
+                saved[row.Key] = new SecretInput(ct => ReadSecretAsync(integrationId, row.Key, secretRef, ct));
+        }
 
-        return ConvertValue<T>(key, resolved.CurrentValue);
+        return saved;
     }
 
-    /// <inheritdoc />
-    public bool IsConfigured(string key)
+    private async ValueTask<string> ReadSecretAsync(string integrationId, string key, string secretRef, CancellationToken cancellationToken)
     {
-        var resolved = TryGetResolved(key);
-        if (resolved is null)
-            return false;
-
-        if (resolved.IsSensitive)
-            return resolved.IsSecretConfigured;
-
-        return resolved.CurrentValue is not null && !IsBlank(resolved.CurrentValue);
-    }
-
-    /// <inheritdoc />
-    public bool IsSecretConfigured(string key)
-    {
-        var resolved = TryGetResolved(key);
-        return resolved is { IsSensitive: true, IsSecretConfigured: true };
-    }
-
-    /// <inheritdoc />
-    public async ValueTask<string> GetSecretAsync(string key, CancellationToken cancellationToken = default)
-    {
-        var resolved = GetResolvedOrThrow(key);
-        if (!resolved.IsSensitive)
-            throw IntegrationConfigurationException.InvalidSetting(key, "Setting is not sensitive.");
-
-        if (!resolved.IsSecretConfigured || resolved.CurrentValue is not string secretRef || string.IsNullOrWhiteSpace(secretRef))
-            throw IntegrationConfigurationException.MissingSecret(key);
-
         try
         {
             // The row's reference is not proof of anything: the boundary resolves it only if the secret's own descriptor says this
             // integration's setting owns it. Text that is not a reference at all is refused there too, with the same evidence row.
             var plaintext = await _settingSecrets
-                .ResolveIntegrationSettingAsync(RequireIntegrationId(), key, secretRef, SettingSecretResolutionPath.Run, cancellationToken)
+                .ResolveIntegrationSettingAsync(integrationId, key, secretRef, SettingSecretResolutionPath.Run, cancellationToken)
                 .ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(plaintext))
                 throw IntegrationConfigurationException.InvalidSecretReference(key);
             return plaintext;
         }
         catch (IntegrationConfigurationException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -98,71 +90,6 @@ public sealed class IntegrationSettingsAccessor : IIntegrationSettingsAccessor
         catch (Exception)
         {
             throw IntegrationConfigurationException.InvalidSecretReference(key);
-        }
-    }
-
-    private PlatformSettingResolvedValue GetResolvedOrThrow(string key)
-    {
-        var resolved = TryGetResolved(key);
-        if (resolved is null)
-            throw IntegrationConfigurationException.MissingSetting(key);
-        return resolved;
-    }
-
-    private PlatformSettingResolvedValue? TryGetResolved(string key)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        var integrationId = RequireIntegrationId();
-        return _settingsResolver
-            .GetResolvedAsync(integrationId, key)
-            .GetAwaiter()
-            .GetResult();
-    }
-
-    private string RequireIntegrationId()
-    {
-        if (string.IsNullOrWhiteSpace(_scope.IntegrationId))
-            throw new InvalidOperationException("Integration execution scope is not available for settings access.");
-        return _scope.IntegrationId;
-    }
-
-    private static bool IsBlank(object value) =>
-        value is string s && string.IsNullOrWhiteSpace(s);
-
-    private static T ConvertValue<T>(string key, object value)
-    {
-        try
-        {
-            if (value is T typed)
-                return typed;
-
-            if (typeof(T) == typeof(string))
-                return (T)(object)Convert.ToString(value)!;
-
-            if (typeof(T) == typeof(bool))
-                return (T)(object)Convert.ToBoolean(value);
-
-            if (typeof(T) == typeof(int))
-                return (T)(object)Convert.ToInt32(value);
-
-            if (typeof(T) == typeof(decimal))
-                return (T)(object)Convert.ToDecimal(value);
-
-            if (typeof(T) == typeof(Uri))
-                return (T)(object)new Uri(Convert.ToString(value)!, UriKind.Absolute);
-
-            if (typeof(T) == typeof(TimeSpan))
-            {
-                if (value is TimeSpan ts)
-                    return (T)(object)ts;
-                return (T)(object)System.Xml.XmlConvert.ToTimeSpan(Convert.ToString(value)!);
-            }
-
-            return (T)Convert.ChangeType(value, typeof(T));
-        }
-        catch (Exception ex) when (ex is not IntegrationConfigurationException)
-        {
-            throw IntegrationConfigurationException.InvalidSetting(key, ex.Message);
         }
     }
 }

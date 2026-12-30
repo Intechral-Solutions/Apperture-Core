@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Connector;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.Core.Domain.Identity;
 using Apperture.Persistence.SqlServer;
@@ -5,6 +6,7 @@ using Apperture.SqlTestTargets;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Sample.HelloWorld;
 using Xunit;
 
 namespace Apperture.IntegrationTests.ManagementHost;
@@ -259,6 +261,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{catalog}')
         await db.SaveChangesAsync().ConfigureAwait(false);
         }
 
+        await EnsureSeededIntegrationDatabaseBindingAsync(db).ConfigureAwait(false);
         await EnsureForeignModuleIntegrationForHarnessAsync(db).ConfigureAwait(false);
         await EnsureProcedureLauncherPrincipalAsync(db).ConfigureAwait(false);
         await EnsureWorkflowOnlyProcedureLauncherPrincipalAsync(db).ConfigureAwait(false);
@@ -298,6 +301,37 @@ IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{catalog}')
 
         await db.SaveChangesAsync().ConfigureAwait(false);
     }
+
+    /// <summary>Greet cannot start without its database, so the seeded Hello World integration has one bound.</summary>
+    private static async Task EnsureSeededIntegrationDatabaseBindingAsync(AppertureDbContext db)
+    {
+        if (await db.Bindings.AnyAsync(b => b.IntegrationId == ManagementGovernanceTestConstants.SeededIntegrationId && b.SlotName == HelloWorldConnections.DbSlot)
+                .ConfigureAwait(false))
+            return;
+
+        db.Connections.Add(new ConnectionEntity
+        {
+            Id = ManagementGovernanceTestConstants.SeededDatabaseConnectionId,
+            ConnectorDefinitionId = WellKnownConnectorDefinitionIds.PlatformSql.Value,
+            Name = "Governance test database",
+            ResourceContextId = ResourceContextIds.SharedValue,
+            State = (int)ConnectionState.Active,
+        });
+        await db.SaveChangesAsync().ConfigureAwait(false);
+        db.Bindings.Add(DatabaseBinding("bndgovseededdb0000000001", ManagementGovernanceTestConstants.SeededIntegrationId));
+        await db.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    internal static BindingEntity DatabaseBinding(string id, string integrationId) => new()
+    {
+        Id = id,
+        IntegrationId = integrationId,
+        ModuleId = ManagementGovernanceTestConstants.HelloWorldModuleId,
+        SlotName = HelloWorldConnections.DbSlot,
+        ContractType = "System.Data.IDbConnection",
+        ConnectionId = ManagementGovernanceTestConstants.SeededDatabaseConnectionId,
+        State = (int)BindingState.Active,
+    };
 
     private static async Task EnsureForeignModuleIntegrationForHarnessAsync(AppertureDbContext db)
     {

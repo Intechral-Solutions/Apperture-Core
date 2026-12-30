@@ -487,7 +487,6 @@
     if (index >= 0)
       _rows[index] = updated;
     SyncEditState(updated);
-    _errors.Remove(updated.Key);
   }
 
   private void SyncEditState(PlatformSettingResolvedDto row)
@@ -496,5 +495,7 @@
         ? string.Empty
         : row.CurrentValue;
     _editArrayValues[row.Key] = row.CurrentValues?.ToList() ?? [];
+    // A saved value that is no longer allowed says so until it is changed.
+    _errors[row.Key] = row.Problem;
   }
 }

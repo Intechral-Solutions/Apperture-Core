@@ -503,7 +503,7 @@ public sealed class ResourceOwnershipMoveTestHarness : IAsyncDisposable
         slots.Setup(x => x.GetSlotsForModule(It.IsAny<string>())).Returns(Array.Empty<ICapabilitySlot>());
 
         var settingsResolver = new Mock<IIntegrationSettingsResolver>();
-        settingsResolver.Setup(x => x.ListResolvedAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        settingsResolver.Setup(x => x.ListResolvedAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<PlatformSettingResolvedValue>());
         var moduleRegistry = new Mock<IModuleRegistryService>();
         moduleRegistry.Setup(x => x.ListModulesAsync(It.IsAny<CancellationToken>()))

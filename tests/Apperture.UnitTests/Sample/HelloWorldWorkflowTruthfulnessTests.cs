@@ -1,3 +1,5 @@
+using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.ModuleSdk.Integration.Testing;
 using System.Collections.Generic;
 using System.Data;
 using Apperture.Core.Application.Execution;
@@ -109,7 +111,10 @@ public sealed class HelloWorldWorkflowTruthfulnessTests
             platformEvents,
             NullModuleOperationalLogger.Instance,
             NoOpModuleTelemetry.Instance,
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance,
+            operationItemStore: null,
+            executionScope: null,
+            settings: new IntegrationConfigurationTestContext().CreateSettingsAccessor(module));
         var definitionResolver = new WorkflowDefinitionResolver(new IModule[] { module });
         var leaseOptions = Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = TimeSpan.FromMinutes(10) });
 
@@ -246,6 +251,9 @@ public sealed class HelloWorldWorkflowTruthfulnessTests
         public string? CausationId => null;
 
         public string? ResourceContextId => null;
+
+        public ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default) where T : class =>
+            ValueTask.FromResult(IntegrationSettingsReader.Read<T>(new HelloWorldModule().GetIntegrationConfiguration().Settings, new Dictionary<string, object?>()));
 
         public ValueTask<T?> ResolveSlotAsync<T>(string slotName, CancellationToken cancellationToken = default)
             where T : class

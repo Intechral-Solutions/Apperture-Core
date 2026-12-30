@@ -197,7 +197,8 @@ public sealed class IntegrationSettingsController : ControllerBase
         string key,
         CancellationToken cancellationToken)
     {
-        if (!await IntegrationExistsAsync(integrationId, cancellationToken))
+        var integration = await _integrations.GetByIdAsync(new IntegrationId(integrationId), cancellationToken).ConfigureAwait(false);
+        if (integration is null)
             return NotFound();
 
         try
@@ -210,7 +211,7 @@ public sealed class IntegrationSettingsController : ControllerBase
         }
 
         var def = _definitionRegistry.TryGet(key);
-        if (def is null)
+        if (def is null || !def.AppliesTo(integration.ModuleId))
             return NotFound();
 
         if (string.IsNullOrWhiteSpace(def.OptionProviderKey))

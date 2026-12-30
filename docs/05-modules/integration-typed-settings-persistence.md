@@ -1,48 +1,29 @@
-# Integration typed settings persistence
+# How module settings are stored
 
-**Scope:** SDK-6C configuration model and SDK-6D operator workflow  
-**Status:** Canonical guidance for module authors and platform adapters
+A module describes its settings as a class ([how](./module-authoring-guide.md#describe-settings-and-connections)). Each saved value is one row for the integration in `PlatformSettingValues`, under the setting's name, as JSON.
 
-## Summary
+| Type | Stored as |
+| --- | --- |
+| Text, long text, choice | Text |
+| Yes or no | `true` or `false` |
+| Whole number, decimal | Number, never rounded. Rows saved before INP-1.1b may hold a decimal as text, which is still read |
+| Date, time, date and time | Text, such as `2026-01-31`, `14:30:00`, `2026-01-31T14:30:00+00:00` |
+| Duration | Text, `[days.]hh:mm:ss` |
+| Web address | Text, a full `http` or `https` address without a user name or password |
+| Time zone | Text, the zone's name, such as `Australia/Sydney` |
+| Secret | A reference. The secret itself is in the secret store, and the API reports only whether it is set |
 
-Integration-instance settings may persist as **culture-invariant strings** in integration-scoped platform setting rows when module accessors validate and return typed values deterministically. Dedicated SQL columns per logical kind (decimal, URI, duration, time zone) are **not required** unless operational evidence shows string persistence is insufficient.
+## Rules
 
-## Logical kinds and persistence
+1. **Before saving**, the value is read as its declared type and checked against its limits and choices. A value that fails is refused with the reason, and nothing is saved or audited.
+2. **A saved value that no longer passes**, for example after an update of the module, is kept. The settings page shows it as it was saved, with the reason. `problem` in the API response holds that reason.
+3. **Readiness.** Such a value blocks each procedure that needs the setting. For any other procedure it is an advisory.
+4. **In a step**, `ReadSettingsAsync<T>()` fails and names the setting. The default is used only when nothing is saved.
+5. **One module's settings.** An integration lists and accepts its own module's settings and Apperture's own integration settings. A value saved earlier for another module's setting stays in the database and is not shown.
 
-| Logical kind (`IntegrationSettingValueKind`) | Stored representation | Invariant rules |
-| --- | --- | --- |
-| String, Boolean, Integer | JSON scalar in `PlatformSettingValues` | Booleans as JSON `true`/`false`; integers as JSON numbers |
-| Decimal | Culture-invariant decimal string | Parse with `InvariantCulture`; reject group separators and locale-specific formats |
-| Uri | Absolute URI string | Must be absolute; normalized on read (trim, no relative URIs for production settings) |
-| Duration | ISO-8601 duration (`PnYnMnDTnHnMnS`) or standard `c` format where documented | Round-trip through `TimeSpan` using invariant parsing |
-| TimeZone | IANA time zone id string (e.g. `Australia/Sydney`) | Must resolve via `TimeZoneInfo.FindSystemTimeZoneById` on read |
-| SensitiveText | Secret reference GUID only | Plaintext never stored in settings tables; presence-only in Management API |
+One piece of code reads saved values: `PlatformSettingsValueCodec`, with the rules in `Apperture.Shared.Kernel.Inputs`.
 
-Non-sensitive values are stored normally in integration-scoped settings tables. The security guarantee applies to **sensitive** values: secrets are not persisted or returned as plaintext.
+## Related
 
-## Validation before ready
-
-Readiness evaluation (`ConfigurationReadinessEvaluator` / integration readiness services) treats invalid persisted values as blocking configuration issues **before** an integration or procedure is considered runnable:
-
-1. Load effective value (definition default, integration DB override, or secret presence for sensitive keys).
-2. Validate/coerce to the declared logical kind using invariant rules above.
-3. Emit a blocking readiness reason when required settings are missing, secrets are not configured, or coercion fails.
-
-Module code should use `IIntegrationSettingsAccessor` / `IIntegrationOptions<T>` at runtime rather than parsing raw strings ad hoc.
-
-## Round-trip expectations
-
-Operators set values through Management API integration settings endpoints. Module accessors must:
-
-- Accept the same canonical string form written by the API/editor.
-- Return the same typed value on subsequent reads within the instance.
-- Fail readiness (not silently coerce) when stored data cannot be parsed.
-
-Unit and integration tests should cover at least one non-default persisted value per kind used by the module.
-
-## Related surfaces
-
-- Declarations: `GET /api/integrations/{id}/configuration/declarations`
-- Settings CRUD: `/api/integrations/{id}/settings`
-- Readiness: `/api/integrations/{id}/readiness` and procedure-scoped readiness routes
-- Endpoint map: [integration-configuration-endpoint-map.md](./integration-configuration-endpoint-map.md)
+- [Endpoint map](./integration-configuration-endpoint-map.md)
+- [Operator guide](./integration-configuration-operator-guide.md)

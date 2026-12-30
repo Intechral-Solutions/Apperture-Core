@@ -165,4 +165,4 @@ Three of the reviewer's five extra mutations escaped the tests: the fallback whe
 | PR | #55, head `94569b5c085e9d6e2958bf3f11b390b79730686c`, base `cd1218c9` |
 | Required checks at the PR head (run 52543023620, attempt 2) | `build-and-test`: success. `browser-security`: success. In attempt 1 `build-and-test` failed |
 | Merge commit on `master` | `ed335a031cab264f4a66b1e393a4fad23a4d001b` (2026-12-29) |
-| Post-merge CI on the merge commit (run 52605075443) | Still running when this was written |
+| Post-merge CI on the merge commit (run 52605075443) | `build-and-test`: success. `browser-security`: success |

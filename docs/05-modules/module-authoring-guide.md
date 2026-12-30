@@ -364,6 +364,9 @@ var inputs = parameters.ReadInputs<ImportInputs>();
 | `decimal` | Exact decimal. `double` and `float` are refused, because they round |
 | `bool` | Yes or no |
 | `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan` | Date (`2026-01-31`), time (`14:30`), date and time with its offset, duration (`01:30:00`) |
+| `Uri` | Web address: a full `http` or `https` address, without a user name or password |
+| `TimeZoneInfo` | Time zone name, such as `Europe/London` |
+| `SecretInput` | Secret. Only for settings, and it cannot have a default |
 | an `enum` | A choice of its members |
 
 - **Required or not.** An input is required when it is marked `required`, or when it cannot be null and still has its starting value (`0` or `""`). A nullable property, a `bool`, `[Input(Optional = true)]`, or a starting value of your own makes it optional. Your own starting value is the default.
@@ -386,7 +389,7 @@ A step that runs for several procedures should read a smaller class that holds o
 
 ## 4. Execution model
 
-**SDK boundary (SDK-6A):** Reference `Apperture.ModuleSdk.Integration` for step handlers, operation itemization, retry handlers, and integration setting contributors. Do **not** reference `Apperture.Core.Application`, persistence, or Management API from module projects. Platform runtime adapters translate SDK writes into durable stores.
+**SDK boundary (SDK-6A):** Reference `Apperture.ModuleSdk.Integration` for step handlers, operation itemization, retry handlers, and settings and connections. Do **not** reference `Apperture.Core.Application`, persistence, or Management API from module projects. Platform runtime adapters translate SDK writes into durable stores.
 
 Orchestration is **workflow-centric**: the runtime invokes registered step handlers in definition order. Modules do not enqueue arbitrary steps or bypass the executor.
 
@@ -406,7 +409,8 @@ public interface IStepHandler
 
 - `Signals` — events, logs, telemetry, correlation ([section 6](#6-platform-signals))
 - `PlatformEvents` — compatibility alias for `Signals.Events`
-- `ResolveSlotAsync<T>(slotName)` — slot-bound dependencies ([section 5](#5-connections-bindings-and-slots))
+- `ReadSettingsAsync<T>()` — the integration's saved settings ([section 5](#5-settings-connections-bindings-and-slots))
+- `ResolveSlotAsync<T>(slotName)` — slot-bound dependencies ([section 5](#5-settings-connections-bindings-and-slots))
 - Correlation fields: `ModuleId`, `IntegrationId`, `RunId`, `ProcedureId`, `ScheduleId`, `CorrelationId`, `CausationId`
 
 Pass `CancellationToken` through to I/O; there is no separate module cancellation API.
@@ -492,7 +496,63 @@ Operators launch procedures from Integration Detail or [Execute](../01-architect
 
 ---
 
-## 5. Connections, bindings, and slots
+## 5. Settings, connections, bindings, and slots
+
+### Describe settings and connections
+
+What is saved for each integration, and the systems it connects to, are described like launch inputs: once, as classes.
+
+```csharp
+public sealed class ImportSettings
+{
+    [Input(Name = "acme.import.folder", Help = "Where new files arrive.")]
+    public string Folder { get; init; } = "";           // required: the author chose no value
+
+    [Input(Name = "acme.import.maxRows")]
+    [InputRange(1, 5000)]
+    public int MaxRows { get; init; } = 500;             // 500 until an operator saves another value
+
+    [Input(Name = "acme.import.token")]
+    public SecretInput? Token { get; init; }             // stored apart, never shown
+}
+
+public sealed class ImportConnections
+{
+    [Connection(Label = "Database", Help = "Where the rows go.", Kind = ConnectionCapabilityKinds.RelationalDb)]
+    public required IDbConnection Db { get; init; }      // the slot is named "Db"
+
+    public ISftpFileClient? Archive { get; init; }       // nullable: optional
+}
+```
+
+The module implements `IIntegrationConfigurationContributor`:
+
+```csharp
+public IntegrationConfiguration GetIntegrationConfiguration() => IntegrationConfiguration.Empty
+    .WithSettings<ImportSettings>()
+    .WithConnections<ImportConnections>()
+    .ForProcedure("Acme.Import.procedures.run", needs => needs
+        .Setting<ImportSettings>(s => s.Folder)
+        .Connection<ImportConnections>(c => c.Db));
+```
+
+- **Settings** use the attributes and types of [launch inputs](#launch-inputs-operations-and-procedures). The setting name is the key its value is stored under, so give it a name that starts with your module's, and do not change it later. To turn a secret into an ordinary setting, or the reverse, use a new name: the saved secret or value stays under the old one. Two modules cannot use the same name.
+- **Connections** take their slot name from the property, or from `[Connection(Name = "...")]`. The property type is what the step resolves. This is the only declaration of a slot: nothing has to be registered at startup.
+- **Needs.** A procedure listed with `ForProcedure` cannot start without the settings and connections named there, and needs no others. A procedure that is not listed needs everything that is required.
+- **At startup** both hosts refuse a faulty description and name the module and the setting, connection or procedure.
+
+Read the settings in a step:
+
+```csharp
+var settings = await context.ReadSettingsAsync<ImportSettings>(cancellationToken);
+var token = settings.Token is null ? null : await settings.Token.ReadAsync(cancellationToken);
+```
+
+The step receives checked values, with the defaults for what is not saved. A saved value that is no longer allowed, or a required one that is missing, fails the step and names the setting. The default never stands in for it. This covers every setting in the class the step asks for, so let a step read a smaller class with only the settings it uses. In that class, a setting that the module declares as optional and without a default must be nullable too. A run without an integration receives the defaults. A service can take `IIntegrationSettingsAccessor` instead, which works while a step runs. A saved setting does not yet become the default of a launch input: read whichever of the two you mean.
+
+In tests, use `WithSetting(name, value)` on `ModuleTestHarness` and `IntegrationProcedureTestHost`.
+
+### Slots
 
 Modules never receive connection ids. Access external systems only through **declared slots** resolved at runtime.
 
@@ -533,7 +593,7 @@ await context.ExecuteWithSlotAsync<IDbConnection>("Db", async (db, ct) =>
 | HelloWorld | `Db` | `IDbConnection` |
 | Proof.CampusNexus.StudentReview | `CnsApi`, `IntegrationDb` | `ICampusNexusApiClient`, `IDbConnection` |
 
-Proof registers slot declarations via `ProofCampusNexusStudentReviewSlotBootstrapHostedService` (`CapabilitySlotDeclaration`). Bindings are configured per integration in Management UI.
+Bindings are configured per integration in Management UI.
 
 **Do not** call APIs that accept raw `ConnectionId` from module code.
 
@@ -647,7 +707,7 @@ harness.Telemetry.Counters.Should().Contain(c => c.Name == "helloworld.complete"
 
 ### Builder options
 
-`WithIntegrationId`, `WithRunId`, `WithProcedureId`, `WithScheduleId`, `WithCorrelationId`, `WithCausationId`, `WithPlatformEventsEnabled(bool)`, `WithSlotResolver(Func<string, object?>)`.
+`WithIntegrationId`, `WithRunId`, `WithProcedureId`, `WithScheduleId`, `WithCorrelationId`, `WithCausationId`, `WithPlatformEventsEnabled(bool)`, `WithSlotResolver(Func<string, object?>)`, `WithSetting(name, value)`.
 
 ### Assertions
 

@@ -52,6 +52,18 @@ internal static class InputValueConverter
             case InputType.Choice:
                 return text is not null ? Accept(text, out value) : Refuse("must be one of its choices.", out problem);
 
+            case InputType.WebAddress:
+                return TryWebAddress(text, out value, out problem);
+
+            case InputType.TimeZone:
+                return text is not null && TimeZoneInfo.TryFindSystemTimeZoneById(text, out _)
+                    ? Accept(text, out value)
+                    : Refuse("must be a time zone name, such as Europe/London.", out problem);
+
+            case InputType.Secret:
+                // The text itself is never repeated in the message.
+                return Refuse("is a secret. It is set on its own and is never given with other values.", out problem);
+
             case InputType.WholeNumber:
                 return TryWholeNumber(raw, text, out value, out problem);
 
@@ -112,6 +124,17 @@ internal static class InputValueConverter
             JsonValueKind.Number when TryExactDecimal(json.GetRawText(), out var number) => number,
             _ => json.Clone(),
         };
+
+    private static bool TryWebAddress(string? text, out object? value, out string? problem)
+    {
+        value = null;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var address) || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+            return Refuse("must be a full web address, such as https://example.com/api.", out problem);
+        if (address.UserInfo.Length > 0)
+            return Refuse("must not contain a user name or password.", out problem);
+        problem = null;
+        return Accept(text, out value);
+    }
 
     private static bool TryWholeNumber(object raw, string? text, out object? value, out string? problem)
     {
