@@ -10,17 +10,16 @@ public sealed class Epic101ManagementBreadcrumbResolverTests
     [Theory]
     [InlineData("/dashboard", "Control Center")]
     [InlineData("/control/center", "Control Center")]
-    [InlineData("/control/blocked-work", "Control Center", "Runs")]
+    [InlineData("/control/blocked-work", "Integrations", "Runs")]
     [InlineData("/control/audit", "Control Center", "Audit")]
     [InlineData("/execute", "Control Center", "Execute")]
-    [InlineData("/runs", "Control Center", "Runs")]
-    [InlineData("/runs/run-1", "Control Center", "Runs", "Run")]
-    // Connections/Schedules are first-class, off-rail resources with their own model and URL
-    // (ADR-0040 rule 3). Config Inventory discovers them but does not own them, so their
-    // breadcrumb root carries no Config/Inventory ancestry (NAV-1 stabilization: F-03).
-    [InlineData("/schedules", "Schedules")]
-    [InlineData("/schedules/new", "Schedules", "New")]
-    [InlineData("/schedules/sch-1", "Schedules", "Schedule")]
+    [InlineData("/runs", "Integrations", "Runs")]
+    [InlineData("/runs/run-1", "Integrations", "Runs", "Run")]
+    // Schedules sit under Integrations and Connections under Services (decision D-15). Config Inventory finds
+    // them but does not own them, so no trail runs through Config.
+    [InlineData("/schedules", "Integrations", "Schedules")]
+    [InlineData("/schedules/new", "Integrations", "Schedules", "New")]
+    [InlineData("/schedules/sch-1", "Integrations", "Schedules", "Schedule")]
     [InlineData("/integrations", "Integrations")]
     [InlineData("/integrations/new", "Integrations", "New")]
     [InlineData("/integrations/int-1", "Integrations", "Integration")]
@@ -32,9 +31,9 @@ public sealed class Epic101ManagementBreadcrumbResolverTests
     [InlineData("/integrations/int-1/connections", "Integrations", "Integration", "Connections")]
     [InlineData("/integrations/int-1/schedules", "Integrations", "Integration", "Schedules")]
     [InlineData("/integrations/int-1/runs", "Integrations", "Integration", "Runs")]
-    [InlineData("/connections", "Connections")]
-    [InlineData("/connections/new", "Connections", "New")]
-    [InlineData("/connections/conn-1", "Connections", "Connection")]
+    [InlineData("/connections", "Services", "Connections")]
+    [InlineData("/connections/new", "Services", "Connections", "New")]
+    [InlineData("/connections/conn-1", "Services", "Connections", "Connection")]
     [InlineData("/config", "Config", "Overview")]
     [InlineData("/config/applications", "Config", "Applications")]
     [InlineData("/config/applications/new", "Config", "Applications", "New")]
@@ -83,10 +82,10 @@ public sealed class Epic101ManagementBreadcrumbResolverTests
     {
         var o = ManagementBreadcrumbResolver.ResolveOrientation("/runs/run-1");
         o.Title.Should().Be("Run");
-        o.Parents.Select(c => c.Label).Should().Equal("Control Center", "Runs");
+        o.Parents.Select(c => c.Label).Should().Equal("Integrations", "Runs");
         o.Parents.Should().OnlyContain(c => !c.IsCurrent && !string.IsNullOrWhiteSpace(c.Href));
         ManagementBreadcrumbResolver.Resolve("/runs/run-1").Select(c => c.Label)
-            .Should().Equal("Control Center", "Runs", "Run");
+            .Should().Equal("Integrations", "Runs", "Run");
     }
 
     [Fact]

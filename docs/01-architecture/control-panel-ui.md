@@ -25,7 +25,7 @@ Full behavioral spec: [CTX-3 design gate](transitions/resource-contexts/ctx3-des
 
 ## Terminology
 
-- **Domain** — A grouping of related menu items that maps to a rail icon (Control Center, Integrations, Business Data, Config). Replaces "Module" from IntegrationCenter.
+- **Domain** — A grouping of related menu items that maps to a rail icon (Control Center, Integrations, Services, Business Data, Config). Replaces "Module" from IntegrationCenter.
 - **Control Panel** — The sliding side panel showing domain submenu items. Replaces "Module menu" from IntegrationCenter.
 
 ## Current top-level domains
@@ -35,6 +35,7 @@ Canonical rail (see [ADR-0040](../02-decisions/ADR-0040-operator-information-arc
 ```
 [Logo] Control Center
 Integrations
+Services
 Business Data
 ----------------
 [Gear] Config
@@ -42,9 +43,11 @@ Business Data
 
 Operations, Automation, Connections, and Dashboard are **not** rail domains.
 
-**Control Center** (logo): overview (`/control/center`), **Runs**, **Execute**, **Audit**. `/` and `/dashboard` redirect here. Blocked work is the Runs facet `/runs?status=blocked` (legacy `/control/blocked-work` redirects).
+**Control Center** (logo): overview (`/control/center`), **Execute**, **Audit**. `/` and `/dashboard` redirect here.
 
-**Integrations:** fleet list `/integrations`. Connections and schedules stay their own models; they are not Integrations children.
+**Integrations:** **All Integrations** `/integrations`, **All Runs** `/runs` and **All Schedules** `/schedules`. Every signed-in person sees All Runs; All Schedules needs the manage-schedules permission. Blocked work is the Runs facet `/runs?status=blocked` (legacy `/control/blocked-work` redirects). Runs and schedules keep their own models and addresses.
+
+**Services:** **All Connections** `/connections`, for people who may view connections. Without that permission the area is absent. "Services" is a menu label only: there is no Service entity, address or permission ([ADR-0044](../02-decisions/ADR-0044-connection-workspace-and-browse-authorization.md)).
 
 **Business Data:** collections landing `/business-data` and **Customers** `/business-data/customers` (demo/sandbox projection with a demo badge; `/demo/customers` redirects).
 
@@ -53,6 +56,8 @@ Operations, Automation, Connections, and Dashboard are **not** rail domains.
 **Components** (`Config → System → Components`): **Catalog** `/components` and **Modules** `/modules`. The catalog lists connectors and platform/module-supplied notification definitions with Kind, Origin, Module and search filters; a row opens `/components/{kind}/{nativeId}`, a read-only wrapper that links to the authoritative surface for management. The structural *Components* node has no capability of its own, so an operator who can manage modules but read no Component family still reaches Modules; *Catalog* is gated by the derived `ViewComponents` token. It is a global, system/catalog surface: it has no View/Context filter. Module detail lists "Components provided by this module" from the same projection. The catalog opens pre-filtered from `/components?kind=connector` (the link the Connections page offers). The former `/connections` Connectors tab is retired; `/connections` lists configured Connections only, and each Connection's workspace (`/connections/{id}`) links its connector to Component detail and, for a caller holding `connection.read` and `connection.browse` on a connector that supplies one, hosts a read-only Tools section (today the SQL structure browser). See [ADR-0043](../02-decisions/ADR-0043-component-catalog-read-model.md) and [ADR-0044](../02-decisions/ADR-0044-connection-workspace-and-browse-authorization.md).
 
 UI aggregation is not domain ownership: Connections, Schedules, Runs, and Business Data keep their own models. Inventory and Control Center discover them; they do not become Config or Integration entities.
+
+**Trails** start with the area, for example `Integrations / Runs / {run}` and `Services / Connections / {connection}`. The area links to its main page, or to the first page in the person's menu when that page is not in it.
 
 **Orientation:** Control Center is the sole operator home. Deferred Dashboard Panel routes (`/dashboard/manage`, `/add`, `/layout`, `/delete`) remain under Developer & Internal.
 
@@ -67,7 +72,7 @@ UI aggregation is not domain ownership: Connections, Schedules, Runs, and Busine
 - **Endpoint:** `GET /api/menus`
 - **Response:** `Dictionary<string, DomainMenu>` where `DomainMenu` = `{ Title?, Items: DomainMenuItem[] }`, `DomainMenuItem` = `{ Text, Href?, Icon?, Children?, RequiredCapability? }`
 - **Capability filter:** items with `RequiredCapability` are omitted when the operator lacks that token. Empty domains are dropped except Control Center and Config (custom-zone owners). Menu hiding is never a substitute for page/API authorization.
-- **Module contributions:** enabled `IModuleNavigationProvider` items attach only to known rail domains (Control Center, Integrations, Business Data, Config). Arbitrary new rail domains are ignored.
+- **Module contributions:** enabled `IModuleNavigationProvider` items attach only to known rail domains (Control Center, Integrations, Services, Business Data, Config). Arbitrary new rail domains are ignored.
 - **Configuration:** `ControlPanelMenuOptions.JsonSource` (default: `/api/menus`)
 
 ## Operator console (current baseline)

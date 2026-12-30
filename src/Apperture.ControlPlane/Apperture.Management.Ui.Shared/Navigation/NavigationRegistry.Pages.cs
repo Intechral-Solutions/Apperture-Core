@@ -6,6 +6,7 @@ public static partial class NavigationRegistry
 {
     private const string ControlCenter = SectionOwnerConstants.ControlCenter;
     private const string Integrations = SectionOwnerConstants.Integrations;
+    private const string Services = SectionOwnerConstants.Services;
     private const string BusinessData = SectionOwnerConstants.BusinessData;
     private const string Config = SectionOwnerConstants.Config;
 
@@ -14,7 +15,7 @@ public static partial class NavigationRegistry
     private const string ComponentsGroup = "group.components";
 
     /// <summary>Areas in rail order.</summary>
-    public static IReadOnlyList<string> Domains { get; } = [ControlCenter, Integrations, BusinessData, Config];
+    public static IReadOnlyList<string> Domains { get; } = [ControlCenter, Integrations, Services, BusinessData, Config];
 
     public static IReadOnlyList<NavigationGroup> Groups { get; } =
     [
@@ -44,20 +45,6 @@ public static partial class NavigationRegistry
         new("dashboard", ShellSectionRoutes.DashboardHome, "Control Center", NavIcon.ControlCenter)
         {
             Domain = ControlCenter, AliasOf = PageKeys.ControlCenter,
-        },
-        new(PageKeys.Runs, "/runs", "Runs", NavIcon.Run)
-        {
-            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
-            Menu = new(20, MenuPlacement.SignedInOnly),
-            LinkFilters = ["status", "integrationId", "moduleId", "correlationKey", "createdFrom"],
-        },
-        new("runs.detail", "/runs/{RunId}", "Run", NavIcon.Run)
-        {
-            Domain = ControlCenter, BreadcrumbParent = PageKeys.Runs, ItemType = ItemTypes.Run,
-        },
-        new("runs.blocked", "/control/blocked-work", "Runs", NavIcon.Run)
-        {
-            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter, AliasOf = PageKeys.Runs,
         },
         new("execute", "/execute", "Execute", NavIcon.Execute)
         {
@@ -91,7 +78,7 @@ public static partial class NavigationRegistry
         new(PageKeys.Integrations, "/integrations", "Integrations", NavIcon.Integration)
         {
             Domain = Integrations, DomainDefaultOrder = 1,
-            Menu = new(10, DomainMenuCapabilityTokens.ViewIntegrations),
+            Menu = new(10, DomainMenuCapabilityTokens.ViewIntegrations, Label: "All Integrations"),
         },
         new("integrations.new", "/integrations/new", "New", NavIcon.Integration)
         {
@@ -135,6 +122,48 @@ public static partial class NavigationRegistry
             Domain = Integrations, BreadcrumbParent = "integrations.detail",
             ItemType = ItemTypes.Integration, ItemView = "schedule-diagnostics",
         },
+        new(PageKeys.Runs, "/runs", "Runs", NavIcon.Run)
+        {
+            Domain = Integrations, BreadcrumbParent = PageKeys.Integrations, DomainDefaultOrder = 2,
+            Menu = new(20, MenuPlacement.SignedInOnly, Label: "All Runs"),
+            LinkFilters = ["status", "integrationId", "moduleId", "correlationKey", "createdFrom"],
+        },
+        new("runs.detail", "/runs/{RunId}", "Run", NavIcon.Run)
+        {
+            Domain = Integrations, BreadcrumbParent = PageKeys.Runs, ItemType = ItemTypes.Run,
+        },
+        new("runs.blocked", "/control/blocked-work", "Runs", NavIcon.Run)
+        {
+            Domain = Integrations, BreadcrumbParent = PageKeys.Integrations, AliasOf = PageKeys.Runs,
+        },
+        new(PageKeys.Schedules, "/schedules", "Schedules", NavIcon.Schedule)
+        {
+            Domain = Integrations, BreadcrumbParent = PageKeys.Integrations, DomainDefaultOrder = 3,
+            Menu = new(30, DomainMenuCapabilityTokens.ManageSchedules, Label: "All Schedules"),
+        },
+        new("schedules.new", "/schedules/new", "New", NavIcon.Schedule)
+        {
+            Domain = Integrations, BreadcrumbParent = PageKeys.Schedules,
+        },
+        new("schedules.detail", "/schedules/{ScheduleId}", "Schedule", NavIcon.Schedule)
+        {
+            Domain = Integrations, BreadcrumbParent = PageKeys.Schedules, ItemType = ItemTypes.Schedule,
+        },
+
+        // --- Services ---
+        new(PageKeys.Connections, "/connections", "Connections", NavIcon.Connection)
+        {
+            Domain = Services, DomainDefaultOrder = 1,
+            Menu = new(10, DomainMenuCapabilityTokens.ViewConnections, Label: "All Connections"),
+        },
+        new("connections.new", "/connections/new", "New", NavIcon.Connection)
+        {
+            Domain = Services, BreadcrumbParent = PageKeys.Connections,
+        },
+        new("connections.detail", "/connections/{ConnectionId}", "Connection", NavIcon.Connection)
+        {
+            Domain = Services, BreadcrumbParent = PageKeys.Connections, ItemType = ItemTypes.Connection,
+        },
 
         // --- Business Data ---
         new("business-data", ShellSectionRoutes.BusinessDataHome, "Business Data", NavIcon.BusinessData)
@@ -166,26 +195,6 @@ public static partial class NavigationRegistry
         new("demo.customers.activity", "/demo/customers/{BusinessKey}/activity", "Activity", NavIcon.Customer)
         {
             Domain = BusinessData, BreadcrumbParent = "customers.detail", AliasOf = "customers.activity",
-        },
-
-        // --- Connections and schedules: in no menu yet ---
-        new(PageKeys.Connections, "/connections", "Connections", NavIcon.Connection) { Domain = Config },
-        new("connections.new", "/connections/new", "New", NavIcon.Connection)
-        {
-            Domain = Config, BreadcrumbParent = PageKeys.Connections,
-        },
-        new("connections.detail", "/connections/{ConnectionId}", "Connection", NavIcon.Connection)
-        {
-            Domain = Config, BreadcrumbParent = PageKeys.Connections, ItemType = ItemTypes.Connection,
-        },
-        new(PageKeys.Schedules, "/schedules", "Schedules", NavIcon.Schedule) { Domain = Config },
-        new("schedules.new", "/schedules/new", "New", NavIcon.Schedule)
-        {
-            Domain = Config, BreadcrumbParent = PageKeys.Schedules,
-        },
-        new("schedules.detail", "/schedules/{ScheduleId}", "Schedule", NavIcon.Schedule)
-        {
-            Domain = Config, BreadcrumbParent = PageKeys.Schedules, ItemType = ItemTypes.Schedule,
         },
 
         // --- Config ---

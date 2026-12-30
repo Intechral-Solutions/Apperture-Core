@@ -11,10 +11,11 @@ namespace Apperture.UnitTests.Connections;
 public sealed class Epic48ConnectionsSurfaceTests
 {
     [Fact]
-    public void Connections_AreOffRail_DiscoveredFromInventory()
+    public void Connections_AreUnderServices_AndInInventory()
     {
         var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
         menus.Should().NotContainKey("Connections");
+        menus[SectionOwnerConstants.Services].Items.Should().ContainSingle(i => i.Text == "All Connections" && i.Href == "/connections");
         menus.Should().ContainKey(SectionOwnerConstants.Config);
         menus[SectionOwnerConstants.Config].Items.Should().Contain(i => i.Href == ShellSectionRoutes.Inventory);
     }

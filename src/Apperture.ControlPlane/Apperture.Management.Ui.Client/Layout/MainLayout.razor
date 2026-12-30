@@ -52,8 +52,9 @@
     protected override void OnInitialized()
     {
         NavManager.LocationChanged += OnLocationChanged;
-        // UIX-2: NavRail alone rebuilds on menu Changed. Dual layout+rail SHC after
+        // UIX-2: this layout never listens to menu Changed. Dual layout+rail SHC after
         // menus arrived orphaned components while Body/dashboard still rendered.
+        // NavRail rebuilds on it, and TopBarOrientation redraws only when its links differ.
         ResolveAndUpdateCurrentDomain();
     }
 

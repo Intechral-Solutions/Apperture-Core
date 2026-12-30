@@ -12,13 +12,14 @@ public sealed class Nav1OperatorInformationArchitectureTests
         ControlPanelMenuDefinitions.GetDefaultMenus();
 
     [Fact]
-    public void Rail_domains_are_control_center_integrations_business_data_and_config()
+    public void Rail_domains_are_control_center_integrations_services_business_data_and_config()
     {
         var menus = Menus();
         menus.Keys.Should().BeEquivalentTo(
         [
             SectionOwnerConstants.ControlCenter,
             SectionOwnerConstants.Integrations,
+            SectionOwnerConstants.Services,
             SectionOwnerConstants.BusinessData,
             SectionOwnerConstants.Config
         ]);
@@ -29,21 +30,22 @@ public sealed class Nav1OperatorInformationArchitectureTests
     }
 
     [Fact]
-    public void Middle_rail_is_integrations_then_business_data()
+    public void Middle_rail_is_integrations_services_then_business_data()
     {
         var menus = Menus();
         SectionOwnerConstants.GetMiddleDomains(menus.Keys).Should().Equal(
             SectionOwnerConstants.Integrations,
+            SectionOwnerConstants.Services,
             SectionOwnerConstants.BusinessData);
     }
 
     [Fact]
-    public void Control_center_menu_has_overview_runs_execute_and_audit()
+    public void Control_center_menu_has_overview_execute_and_audit()
     {
         var items = Menus()[SectionOwnerConstants.ControlCenter].Items;
-        items.Select(i => i.Text).Should().Equal("Control Center", "Runs", "Execute", "Audit");
+        items.Select(i => i.Text).Should().Equal("Control Center", "Execute", "Audit");
         items.Should().Contain(i => i.Href == ShellSectionRoutes.ControlCenterHome);
-        items.Should().Contain(i => i.Href == "/runs");
+        items.Should().NotContain(i => i.Href == "/runs");
         items.Should().Contain(i => i.Href == "/execute");
         items.Should().Contain(i => i.Href == "/control/audit");
         items.Should().NotContain(i => i.Href == "/control/blocked-work");
@@ -98,8 +100,7 @@ public sealed class Nav1OperatorInformationArchitectureTests
         var menus = Menus();
         foreach (var path in new[]
                  {
-                     "/", "/control/center", "/control/blocked-work", "/control/audit",
-                     "/runs", "/execute", ShellSectionRoutes.DashboardHome
+                     "/", "/control/center", "/control/audit", "/execute", ShellSectionRoutes.DashboardHome
                  })
         {
             RouteToSectionResolver.Resolve(path, menus.GetValueOrDefault, menus.Keys)
@@ -108,12 +109,12 @@ public sealed class Nav1OperatorInformationArchitectureTests
     }
 
     [Fact]
-    public void Config_owns_inventory_schedules_connections_modules_and_deferred_dashboard_tools()
+    public void Config_owns_inventory_modules_and_deferred_dashboard_tools()
     {
         var menus = Menus();
         foreach (var path in new[]
                  {
-                     "/config", "/config/inventory", "/schedules", "/connections",
+                     "/config", "/config/inventory",
                      "/modules", "/dashboard/manage", "/attention/operational-teams"
                  })
         {
@@ -141,11 +142,29 @@ public sealed class Nav1OperatorInformationArchitectureTests
         [
             SectionOwnerConstants.ControlCenter,
             SectionOwnerConstants.Integrations,
+            SectionOwnerConstants.Services,
             SectionOwnerConstants.BusinessData,
             SectionOwnerConstants.Config
         ]);
         SectionOwnerConstants.KnownRailDomains.Should().NotContain("Operations");
         SectionOwnerConstants.KnownRailDomains.Should().NotContain("Automation");
+    }
+
+    [Theory]
+    [InlineData("", "All Runs", null)]
+    [InlineData("ViewIntegrations", "All Integrations,All Runs", null)]
+    [InlineData("ManageSchedules", "All Runs,All Schedules", null)]
+    [InlineData("ViewConnections", "All Runs", "All Connections")]
+    [InlineData("ViewIntegrations,ManageSchedules,ViewConnections", "All Integrations,All Runs,All Schedules", "All Connections")]
+    public void Integrations_and_services_hold_what_the_operator_may_open(string held, string integrations, string? services)
+    {
+        var filtered = DomainMenuCapabilityFilter.Apply(Menus(), held.Split(',').Contains);
+
+        filtered[SectionOwnerConstants.Integrations].Items.Select(i => i.Text).Should().Equal(integrations.Split(','));
+        if (services is null)
+            filtered.Should().NotContainKey(SectionOwnerConstants.Services, "an area without entries is absent");
+        else
+            filtered[SectionOwnerConstants.Services].Items.Select(i => i.Text).Should().Equal(services);
     }
 
     [Fact]
@@ -154,7 +173,8 @@ public sealed class Nav1OperatorInformationArchitectureTests
         var filtered = DomainMenuCapabilityFilter.Apply(Menus(), _ => false);
         filtered.Should().ContainKey(SectionOwnerConstants.ControlCenter);
         filtered[SectionOwnerConstants.ControlCenter].Items.Should().NotContain(i => i.Text == "Audit");
-        filtered.Should().NotContainKey(SectionOwnerConstants.Integrations);
+        filtered[SectionOwnerConstants.Integrations].Items.Select(i => i.Text).Should().Equal("All Runs");
+        filtered.Should().NotContainKey(SectionOwnerConstants.Services);
         filtered[SectionOwnerConstants.Config].Items.Should().Contain(i => i.Text == "Overview");
         filtered[SectionOwnerConstants.Config].Items.Should().NotContain(i => i.Text == "Governance");
     }

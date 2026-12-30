@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `implemented`: not merged |
+| Status | `merged`: checks on the merge commit are recorded in section 8 |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the [operator input conventions](../../../05-modules/operator-input-conventions.md) |
 | How to use it | [Settings and connections in the module authoring guide](../../../05-modules/module-authoring-guide.md#describe-settings-and-connections) |
@@ -109,3 +109,12 @@ Reports, logs and the reviewer's test are archived with the steward's private pr
 - A module setting that has the same name as one of Apperture's own integration settings is found on first use, not at startup. Apperture has none today.
 - Time zones are looked up on the host. Neither a Windows worker nor an image without time zone data was tested.
 - A schedule for Greet on an integration without a `Db` connection stops producing runs until the connection is made. Section 2 explains why.
+
+## 8. Pull request and closure
+
+| | |
+|---|---|
+| PR | #57, head `a227f90c4b68118acac1c52fcda3b828112df878`, base `1266bca8` |
+| Required checks at the PR head (run 52691874690) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `f0182f39f4737070de09eeb69e7684d1dfada389` (2026-12-30) |
+| Post-merge CI on the merge commit (run 52703420529) | `build-and-test`: success. `browser-security`: success |

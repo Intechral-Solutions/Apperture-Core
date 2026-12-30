@@ -152,7 +152,7 @@ public static class ManagementBreadcrumbResolver
 
     /// <summary>
     /// Resolves shell orientation with optional validated navigation context (UIX-4).
-    /// Valid Demo Customer context on run detail replaces Automation/Runs with the context prefix.
+    /// Valid Demo Customer context on run detail replaces Integrations/Runs with the context prefix.
     /// </summary>
     public static ManagementShellOrientation ResolveOrientation(
         string path,
@@ -208,7 +208,7 @@ public static class ManagementBreadcrumbResolver
         if (!IsContextualizableRunPath(segments))
             return canonical;
 
-        var localParents = StripAutomationRunsRoot(canonical.Parents);
+        var localParents = StripRunsRoot(canonical.Parents);
         var composed = new List<BreadcrumbItem>(resolved.BreadcrumbPrefix.Count + localParents.Count);
         foreach (var item in resolved.BreadcrumbPrefix)
             composed.Add(new BreadcrumbItem(item.Label, item.Href, IsCurrent: false));
@@ -223,16 +223,13 @@ public static class ManagementBreadcrumbResolver
         && !string.IsNullOrWhiteSpace(segments[1]);
 
     /// <summary>
-    /// Removes the canonical Automation / Runs list spine so context replaces that root
-    /// instead of prepending to a false site hierarchy.
+    /// Removes the canonical Integrations / Runs start so context replaces it instead of prepending to a false
+    /// site hierarchy.
     /// </summary>
-    private static IReadOnlyList<BreadcrumbItem> StripAutomationRunsRoot(
-        IReadOnlyList<BreadcrumbItem> parents)
+    private static IReadOnlyList<BreadcrumbItem> StripRunsRoot(IReadOnlyList<BreadcrumbItem> parents)
     {
         var list = parents.ToList();
-        if (list.Count > 0
-            && (list[0].Label.Equals("Automation", StringComparison.Ordinal)
-                || list[0].Label.Equals("Control Center", StringComparison.Ordinal)))
+        if (list.Count > 0 && list[0].Label.Equals(SectionOwnerConstants.Integrations, StringComparison.Ordinal))
             list.RemoveAt(0);
         if (list.Count > 0
             && list[0].Label.Equals("Runs", StringComparison.Ordinal)
@@ -344,9 +341,6 @@ public static class ManagementBreadcrumbResolver
     private static IReadOnlyList<BreadcrumbItem> Operations(params (string Label, string? Href)[] tail) =>
         Trail([("Control Center", "/control/center"), .. tail]);
 
-    private static IReadOnlyList<BreadcrumbItem> Automation(params (string Label, string? Href)[] tail) =>
-        Trail([("Control Center", "/control/center"), .. tail]);
-
     private static IReadOnlyList<BreadcrumbItem> BusinessData(params (string Label, string? Href)[] tail) =>
         Trail([("Business Data", ShellSectionRoutes.BusinessDataHome), .. tail]);
 
@@ -354,17 +348,10 @@ public static class ManagementBreadcrumbResolver
         Trail([("Integrations", "/integrations"), .. tail]);
 
     /// <summary>
-    /// Connections are a first-class off-rail resource with their own model and URL (ADR-0040
-    /// rule 3) -- Config Inventory only discovers them, it does not own them. The breadcrumb
-    /// root must not assert Config/Inventory ancestry, mirroring how Integrations' own trail
-    /// carries no synthetic parent.
+    /// The Services area has no page of its own, so its heading links to its first page, as Attention does.
     /// </summary>
-    private static IReadOnlyList<BreadcrumbItem> Connections(params (string Label, string? Href)[] tail) =>
-        Trail([("Connections", "/connections"), .. tail]);
-
-    /// <summary>Schedules: same off-rail, first-class rationale as <see cref="Connections"/>.</summary>
-    private static IReadOnlyList<BreadcrumbItem> Schedules(params (string Label, string? Href)[] tail) =>
-        Trail([("Schedules", "/schedules"), .. tail]);
+    private static IReadOnlyList<BreadcrumbItem> Services(params (string Label, string? Href)[] tail) =>
+        Trail([(SectionOwnerConstants.Services, "/connections"), .. tail]);
 
     private static IReadOnlyList<BreadcrumbItem> Notifications(params (string Label, string? Href)[] tail)
     {
@@ -908,14 +895,14 @@ public static class ManagementBreadcrumbResolver
         return true;
     }
 
-    // --- Automation ---
+    // --- Runs and schedules ---
 
     private static bool MatchRunsDetail(string[] s, out IReadOnlyList<BreadcrumbItem>? c)
     {
         c = null;
         if (!Matches(s, "runs", "{id}"))
             return false;
-        c = Automation(
+        c = Integrations(
             ("Runs", "/runs"),
             ("Run", null));
         return true;
@@ -926,7 +913,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "runs"))
             return false;
-        c = Automation(("Runs", null));
+        c = Integrations(("Runs", null));
         return true;
     }
 
@@ -935,7 +922,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "schedules", "new"))
             return false;
-        c = Schedules(("New", null));
+        c = Integrations(("Schedules", "/schedules"), ("New", null));
         return true;
     }
 
@@ -944,7 +931,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "schedules", "{id}"))
             return false;
-        c = Schedules(("Schedule", null));
+        c = Integrations(("Schedules", "/schedules"), ("Schedule", null));
         return true;
     }
 
@@ -953,7 +940,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "schedules"))
             return false;
-        c = Trail(("Schedules", null));
+        c = Integrations(("Schedules", null));
         return true;
     }
 
@@ -973,7 +960,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "control", "blocked-work"))
             return false;
-        c = Operations(("Runs", RunStatusFacets.BlockedRunsHref));
+        c = Integrations(("Runs", RunStatusFacets.BlockedRunsHref));
         return true;
     }
 
@@ -1009,7 +996,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "workflows", "start"))
             return false;
-        c = Automation(("Start workflow", null));
+        c = Operations(("Start workflow", null));
         return true;
     }
 
@@ -1071,7 +1058,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "connections", "new"))
             return false;
-        c = Connections(("New", null));
+        c = Services(("Connections", "/connections"), ("New", null));
         return true;
     }
 
@@ -1080,7 +1067,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "connections", "{id}"))
             return false;
-        c = Connections(("Connection", null));
+        c = Services(("Connections", "/connections"), ("Connection", null));
         return true;
     }
 
@@ -1089,7 +1076,7 @@ public static class ManagementBreadcrumbResolver
         c = null;
         if (!Matches(s, "connections"))
             return false;
-        c = Trail(("Connections", null));
+        c = Services(("Connections", null));
         return true;
     }
 

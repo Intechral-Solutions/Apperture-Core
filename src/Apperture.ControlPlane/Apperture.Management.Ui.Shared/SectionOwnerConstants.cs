@@ -19,6 +19,11 @@ public static class SectionOwnerConstants
     /// <summary>First-class Integrations rail domain.</summary>
     public const string Integrations = "Integrations";
 
+    /// <summary>
+    /// Services rail domain. A menu label only: there is no Service entity, route or permission (ADR-0044).
+    /// </summary>
+    public const string Services = "Services";
+
     /// <summary>First-class Business Data rail domain.</summary>
     public const string BusinessData = "Business Data";
 
@@ -36,6 +41,7 @@ public static class SectionOwnerConstants
     {
         ControlCenter,
         Integrations,
+        Services,
         BusinessData,
         Config
     };

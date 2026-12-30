@@ -6,20 +6,22 @@ using Xunit;
 namespace Apperture.Management.Ui.Shared.Tests;
 
 /// <summary>
-/// What navigation showed before menus, areas and titles were read from the page list. These tests use only the
-/// public entry points that existed then, so the same file passes on both sides of the change. Update an expectation
-/// here only when the product owner has approved the visible change.
+/// The whole menu, the area of every address and the static titles, written out. Update an expectation here only when
+/// the product owner has approved the visible change.
 /// </summary>
 public sealed class NavigationBaselineTests
 {
     private const string FullMenu = """
         Control Center
           Control Center | /control/center
-          Runs | /runs
           Execute | /execute
           Audit | /control/audit | ViewAudit
         Integrations
-          Integrations | /integrations | ViewIntegrations
+          All Integrations | /integrations | ViewIntegrations
+          All Runs | /runs
+          All Schedules | /schedules | ManageSchedules
+        Services
+          All Connections | /connections | ViewConnections
         Business Data
           Collections | /business-data
           Customers | /business-data/customers | ViewIntegrations
@@ -58,7 +60,7 @@ public sealed class NavigationBaselineTests
         .ToArray();
 
     [Fact]
-    public void Menu_is_unchanged_for_every_combination_of_capabilities()
+    public void Menu_is_as_approved_for_every_combination_of_capabilities()
     {
         for (var mask = 0; mask < 1 << Tokens.Length; mask++)
         {
@@ -67,23 +69,25 @@ public sealed class NavigationBaselineTests
             var actual = Render(DomainMenuCapabilityFilter.Apply(ControlPanelMenuDefinitions.GetDefaultMenus(), held.Contains));
             var expected = Render(DomainMenuCapabilityFilter.Apply(Parse(FullMenu), held.Contains));
 
-            actual.Should().Be(expected, "the menu must not change for [{0}]", string.Join(", ", held));
+            actual.Should().Be(expected, "the menu must match for [{0}]", string.Join(", ", held));
         }
     }
 
     [Theory]
     [InlineData("Control Center",
-        "/ /control/center /control/audit /control/blocked-work /dashboard /runs /runs/r1 /execute /operations/start "
+        "/ /control/center /control/audit /dashboard /execute /operations/start "
         + "/workflows/start /runtimes/rt1/controls/shutdown/requests /runtimes/rt1/controls/shutdown/requests/q1")]
     [InlineData("Integrations",
         "/integrations /integrations/new /integrations/i1 /integrations/i1/settings /integrations/i1/connections "
         + "/integrations/i1/schedules /integrations/i1/runs /integrations/i1/notifications "
-        + "/integrations/i1/notifications/definitions/new /integrations/i1/schedule-diagnostics")]
+        + "/integrations/i1/notifications/definitions/new /integrations/i1/schedule-diagnostics "
+        + "/runs /runs/r1 /control/blocked-work /schedules /schedules/new /schedules/s1")]
+    [InlineData("Services", "/connections /connections/new /connections/c1")]
     [InlineData("Business Data",
         "/business-data /business-data/customers /business-data/customers/acme /business-data/customers/acme/activity "
         + "/demo/customers /demo/customers/acme /demo/customers/acme/activity")]
     [InlineData("Config",
-        "/connections /connections/new /connections/c1 /schedules /schedules/new /schedules/s1 /config /config/inventory "
+        "/config /config/inventory "
         + "/config/applications /config/applications/new /config/applications/a1 /config/governance "
         + "/config/governance/catalog /config/governance/roles /config/governance/roles/new /config/governance/roles/r1 "
         + "/config/governance/users /config/governance/users/new /config/governance/users/from-entra "
@@ -102,7 +106,7 @@ public sealed class NavigationBaselineTests
         + "/account/preferences /preferences /account/verify-email /account/setup-password /account/reset-password "
         + "/account/forgot-password /me/notifications /login /login/local /access-request /demo/nested-nav /demo/nested-nav/a/b "
         + "/configuration /not-a-page")]
-    public void Active_area_is_unchanged(string area, string paths)
+    public void Active_area_is_as_approved(string area, string paths)
     {
         var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
         foreach (var path in paths.Split(' '))
@@ -192,7 +196,7 @@ public sealed class NavigationBaselineTests
     [InlineData("/login", null)]
     [InlineData("/demo/nested-nav/a", null)]
     [InlineData("/not-a-page", null)]
-    public void Static_title_is_unchanged(string path, string? title)
+    public void Static_title_is_as_approved(string path, string? title)
     {
         ManagementBreadcrumbResolver.ResolveOrientation(path).Title.Should().Be(title);
     }

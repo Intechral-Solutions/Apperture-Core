@@ -2,6 +2,8 @@
 
 Working record of the operator information-architecture change that **shipped**. Runtime source of truth: `ControlPanelMenuDefinitions`, `RouteToSectionResolver`, [control-panel-ui.md](../../control-panel-ui.md), [ADR-0040](../../../02-decisions/ADR-0040-operator-information-architecture.md).
 
+> **Later change:** NAV-2.3 added the Services area with All Connections, and moved Runs and Schedules to Integrations. See [navigation-registry](../navigation-registry/). The text below describes NAV-1 as it shipped.
+
 | File | Role |
 |------|------|
 | [before.md](before.md) | Historical snapshot immediately before the overhaul |

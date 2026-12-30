@@ -150,10 +150,10 @@ public sealed class ConnectionWorkspaceTests
     }
 
     [Fact]
-    public void UI1_the_workspace_breadcrumb_is_rooted_at_connections_with_no_config_or_inventory_ancestry()
+    public void UI1_the_workspace_breadcrumb_is_rooted_at_services_with_no_config_or_inventory_ancestry()
     {
         var crumbs = Apperture.Management.Ui.Shared.ManagementBreadcrumbResolver.Resolve("/connections/conn-1");
 
-        crumbs.Select(c => c.Label).Should().Equal("Connections", "Connection");
+        crumbs.Select(c => c.Label).Should().Equal("Services", "Connections", "Connection");
     }
 }

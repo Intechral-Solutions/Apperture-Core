@@ -14,7 +14,7 @@ public sealed class Uix4ContextualBreadcrumbsTests
     public void Run_detail_without_context_keeps_canonical_trail()
     {
         var o = ManagementBreadcrumbResolver.ResolveOrientation("/runs/run-1");
-        o.Parents.Select(p => p.Label).Should().Equal("Control Center", "Runs");
+        o.Parents.Select(p => p.Label).Should().Equal("Integrations", "Runs");
         o.Title.Should().Be("Run");
     }
 
@@ -32,8 +32,8 @@ public sealed class Uix4ContextualBreadcrumbsTests
         o.Parents.Should().OnlyContain(p => p.IsLinked);
         o.Title.Should().Be("Run");
 
-        // Must not prepend onto Control Center/Runs.
-        o.Parents.Select(p => p.Label).Should().NotContain("Control Center");
+        // Must not prepend onto Integrations/Runs.
+        o.Parents.Select(p => p.Label).Should().NotContain("Integrations");
         o.Parents.Select(p => p.Label).Should().NotContain("Runs");
 
         ManagementBreadcrumbResolver.Resolve("/runs/run-1", DemoCustomer("C-100"))
@@ -55,7 +55,7 @@ public sealed class Uix4ContextualBreadcrumbsTests
             "/runs/run-1",
             new ManagementBreadcrumbNavigationContext(type, key));
 
-        o.Parents.Select(p => p.Label).Should().Equal("Control Center", "Runs");
+        o.Parents.Select(p => p.Label).Should().Equal("Integrations", "Runs");
         o.Title.Should().Be("Run");
     }
 
@@ -74,7 +74,7 @@ public sealed class Uix4ContextualBreadcrumbsTests
     public void Context_on_runs_list_does_not_alter_trail()
     {
         var o = ManagementBreadcrumbResolver.ResolveOrientation("/runs", DemoCustomer("C-100"));
-        o.Parents.Select(p => p.Label).Should().Equal("Control Center");
+        o.Parents.Select(p => p.Label).Should().Equal("Integrations");
         o.Title.Should().Be("Runs");
     }
 
@@ -86,11 +86,11 @@ public sealed class Uix4ContextualBreadcrumbsTests
         contextual.Parents.Select(p => p.Label).Should().Equal("Customers", "C-100");
 
         var canonical = ManagementBreadcrumbResolver.ResolveOrientationFromNavigationUri("/runs/run-1");
-        canonical.Parents.Select(p => p.Label).Should().Equal("Control Center", "Runs");
+        canonical.Parents.Select(p => p.Label).Should().Equal("Integrations", "Runs");
 
         var malformed = ManagementBreadcrumbResolver.ResolveOrientationFromNavigationUri(
             "/runs/run-1?from=unknown&fromKey=C-100");
-        malformed.Parents.Select(p => p.Label).Should().Equal("Control Center", "Runs");
+        malformed.Parents.Select(p => p.Label).Should().Equal("Integrations", "Runs");
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class Uix4ContextualBreadcrumbsTests
     {
         var tracker = new ManagementShellOrientationTracker();
         var first = tracker.ForceApply("/runs/run-1");
-        first.Parents.Select(p => p.Label).Should().Equal("Control Center", "Runs");
+        first.Parents.Select(p => p.Label).Should().Equal("Integrations", "Runs");
 
         tracker.TryApply(
                 "/runs/run-1?from=demo-customer&fromKey=C-100",
@@ -116,7 +116,7 @@ public sealed class Uix4ContextualBreadcrumbsTests
 
         tracker.TryApply("/runs/run-1", out var back)
             .Should().BeTrue();
-        back.Parents.Select(p => p.Label).Should().Equal("Control Center", "Runs");
+        back.Parents.Select(p => p.Label).Should().Equal("Integrations", "Runs");
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class Uix4ContextualBreadcrumbsTests
     {
         var state = new ManagementBreadcrumbLocationState();
         state.Initialize("/runs/run-1");
-        state.Parents.Select(p => p.Label).Should().Equal("Control Center", "Runs");
+        state.Parents.Select(p => p.Label).Should().Equal("Integrations", "Runs");
 
         state.TryApplyLocation("/runs/run-1?from=demo-customer&fromKey=C-9")
             .Should().BeTrue();
@@ -169,7 +169,7 @@ public sealed class Uix4ContextualBreadcrumbsTests
         ManagementBreadcrumbResolver.Resolve("/dashboard").Select(c => c.Label)
             .Should().Equal("Control Center");
         ManagementBreadcrumbResolver.Resolve("/schedules/s-1").Select(c => c.Label)
-            .Should().Equal("Schedules", "Schedule");
+            .Should().Equal("Integrations", "Schedules", "Schedule");
         ManagementBreadcrumbResolver.Resolve("/config").Select(c => c.Label)
             .Should().Equal("Config", "Overview");
         ManagementBreadcrumbResolver.Resolve(DemoCustomerUiRoutes.List).Select(c => c.Label)
