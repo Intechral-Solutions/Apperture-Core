@@ -169,7 +169,7 @@ public sealed class OperationStartRequestProcessor
         if (saved is not { Held: true, Value: { } done })
             return;
 
-        LogExecutionContractSignalForSuccess(runId, run.Result);
+        LogExecutionContractSignalForSuccess(claim.RunId, run.Result);
         await TryEmitExecutionLifecycleAsync(
             WorkflowLifecycleStatusNames.Completed,
             done.Run,
@@ -405,7 +405,7 @@ public sealed class OperationStartRequestProcessor
                     stepRow.EndedAt = now;
                     stepRow.Error = ex is StepTimeLimitException ? ex.Message : SupportingFailureMessage;
                     if (ex is StepTimeLimitException)
-                        await InterruptedRuns.CloseItemGroupsAsync(_db, run.Id, now, token);
+                        await InterruptedRuns.CloseItemGroupsAsync(_db, claim.RunId, now, token);
                 }
 
                 await StepEvents.AddAsync(_db, problems, token);

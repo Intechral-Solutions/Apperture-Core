@@ -467,7 +467,7 @@ public sealed class WorkflowStartRequestProcessor
                     stepRow.EndedAt = now;
                     stepRow.Error = ex is StepTimeLimitException ? ex.Message : SupportingFailureMessage;
                     if (ex is StepTimeLimitException)
-                        await InterruptedRuns.CloseItemGroupsAsync(_db, run.Id, now, token);
+                        await InterruptedRuns.CloseItemGroupsAsync(_db, claim.RunId, now, token);
                 }
 
                 await StepEvents.AddAsync(_db, problems, token);
