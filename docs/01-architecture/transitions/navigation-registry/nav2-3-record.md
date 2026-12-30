@@ -24,24 +24,26 @@
 
 ## 3. Local runs
 
-All are local iteration at `f9d1f07a`.
+All are local iteration, except the browser suite, which is a runner verification.
 
-| Run | Result |
-|---|---|
-| Ui.Shared, Ui.Client, Arch, Unit | 1,688, 561, 39 and 6,719 (4 skipped) passed |
+| Commit | Run | Result |
+|---|---|---|
+| `f9d1f07a` | Ui.Shared, Ui.Client, Arch, Unit | 1,688, 561, 39 and 6,719 (4 skipped) passed |
+| `2487a98f`, with `f0182f39` merged in | Ui.Shared, Ui.Client, Arch, Unit | 1,688, 566, 39 and 6,786 (4 skipped) passed |
+| `2487a98f` | Browser suite (`verify`) | 396 passed, 5 skipped |
 
-Not run yet: the browser suite, integration tests, end-to-end tests and the whole solution.
+Not run locally: integration tests, end-to-end tests and the whole solution in one run.
 
 ## 4. Independent review
 
 - **Round 1** (`3a50598f`, reading only): provisional acceptance with five Low findings and one note. Three were missing tests, one was outdated text, and one asked for a browser check of the second redraw when the menus arrive.
 - **Round 2** (`f9d1f07a`, with its own builds): accepted. The five findings are closed and there are no new ones. All seven deliberate mistakes were caught. In a comparison of 105 addresses, only the nine that were meant to move differ. The browser check was clean for a person without permissions and for an administrator, with ten direct loads each.
 - **Left open:** someone who may not view connections and opens an old connection link sees "No menu found for 'Services'". A later navigation package handles it.
-- **After the verdict, not checked by the reviewer:** this record.
+- **After the verdict, not checked by the reviewer:** the merge with `master` (`69406850`), which changed no file that this package changes, this record and its line in the transitions index.
 
 ## 5. Evidence
 
-Archived with the steward's private project records, in `evidence/2026-12-30-nav2.3`: review requests, both reports, mutation patches, the reviewer's controls and result files, with checksums for round 2.
+Archived with the steward's private project records, in `evidence/2026-12-30-nav2.3`: review requests, both reports, mutation patches, the reviewer's controls and result files, and a checksum file. SHA-256 of `SHA256SUMS`: `7e386ef0c4f8d878ce94b68d792f99518e5161d62365e2356062be8384c7df72`. The archive is on another local drive, not off the machine.
 
 ## 6. Pull request and closure
 
