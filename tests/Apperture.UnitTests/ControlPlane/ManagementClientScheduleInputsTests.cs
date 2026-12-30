@@ -30,6 +30,22 @@ public sealed class ManagementClientScheduleInputsTests
         bodies.Should().HaveCount(3).And.OnlyContain(b => b.Contains("\"procedureId\":\"p1\"") && b.Contains("\"inputs\":{\"name\":\"Ada\",\"rows\":5}"));
     }
 
+    /// <summary>Without the null, clearing a field on the page would change nothing.</summary>
+    [Fact]
+    public async Task A_removed_input_is_sent_as_null()
+    {
+        var body = "";
+        var client = CreateClient(new FuncHandler(request =>
+        {
+            body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return JsonResponse(HttpStatusCode.OK, Saved);
+        }));
+
+        await client.UpdateScheduleAsync("s1", new UpdateScheduleRequest(Inputs: new Dictionary<string, object?> { ["rows"] = null }));
+
+        body.Should().Contain("\"inputs\":{\"rows\":null}");
+    }
+
     [Theory]
     [InlineData("""{"errors":["Name is required."]}""")]
     [InlineData("""{"error":"Name is required."}""")]

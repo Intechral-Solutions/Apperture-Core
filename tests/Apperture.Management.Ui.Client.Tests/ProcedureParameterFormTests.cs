@@ -147,6 +147,20 @@ public sealed class ProcedureParameterFormTests : BunitContext
     }
 
     [Fact]
+    public void A_saved_choice_that_no_longer_exists_is_not_shown_and_is_named()
+    {
+        IntegrationProcedureParameterFieldDto[] fields = [Field("mode", "enum", null) with { AllowedValues = ["slow", "Steady"] }];
+        var values = new Dictionary<string, object?>();
+
+        ProcedureParameterForm.SeedValues(fields, values, Saved("""{"mode":"fast"}"""));
+        values.Should().BeEmpty();
+        ProcedureParameterForm.UnusableNames(fields, Saved("""{"mode":"fast"}""")).Should().Equal("mode");
+        ProcedureParameterForm.ChangedValues(fields, values, Saved("""{"mode":"fast"}""")).Should().BeEmpty("nobody touched it");
+
+        ProcedureParameterForm.UnusableNames(fields, Saved("""{"mode":"steady"}""")).Should().BeEmpty("capital letters do not matter");
+    }
+
+    [Fact]
     public void Each_field_is_tied_to_its_label_help_and_note()
     {
         IntegrationProcedureParameterFieldDto[] fields = [Field("rows", "int", "7") with { DefaultSource = "setting", Help = "The most rows." }];

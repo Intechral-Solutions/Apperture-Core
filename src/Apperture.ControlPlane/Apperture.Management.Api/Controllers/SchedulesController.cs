@@ -436,7 +436,7 @@ public sealed class SchedulesController : ControllerBase
             owningResourceContext?.ToRef(),
             claim?.ResourceContextId,
             d.ProcedureId,
-            InputReading.ReadSaved(d.InputsJson));
+            InputReading.TryReadSaved(d.InputsJson, out var inputs) ? inputs : null);
     }
 
     private void TryAppendWarningHeader(string value)

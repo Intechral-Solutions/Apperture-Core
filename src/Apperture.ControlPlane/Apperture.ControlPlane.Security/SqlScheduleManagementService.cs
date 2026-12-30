@@ -166,8 +166,11 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
     /// <summary>The names of the inputs that differ. Their values are never recorded, because they may hold personal data.</summary>
     private static List<string> ChangedInputNames(string? beforeJson, string? afterJson)
     {
-        var before = InputReading.ReadSaved(beforeJson) ?? new Dictionary<string, object?>();
-        var after = InputReading.ReadSaved(afterJson) ?? new Dictionary<string, object?>();
+        // Unreadable values have no names. A schedule that holds them must still be able to be renamed, turned off and deleted.
+        _ = InputReading.TryReadSaved(beforeJson, out var before);
+        _ = InputReading.TryReadSaved(afterJson, out var after);
+        before ??= new Dictionary<string, object?>();
+        after ??= new Dictionary<string, object?>();
         return before.Keys.Union(after.Keys, StringComparer.Ordinal)
             .Where(name => !string.Equals(before.GetValueOrDefault(name)?.ToString(), after.GetValueOrDefault(name)?.ToString(), StringComparison.Ordinal)
                 || before.ContainsKey(name) != after.ContainsKey(name))

@@ -86,12 +86,14 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         page.WaitForElement("#schedule-input-name").Input("Bob");
         _schedule = Schedule("daily", "{}");
 
+        _client.Setup(c => c.EnableScheduleAsync("s1", It.IsAny<CancellationToken>())).Callback(() => _schedule = _schedule with { Enabled = true }).Returns(Task.CompletedTask);
         Click(page, "Enable");
         page.WaitForAssertion(() => _client.Verify(c => c.GetScheduleAsync("s1", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
         Click(page, "Save");
 
         page.WaitForAssertion(() => sent.Should().ContainSingle());
         sent.Should().ContainSingle().Which.Inputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Bob" });
+        sent[0].Enabled.Should().BeNull("saving must not turn the schedule off again");
     }
 
     [Fact]

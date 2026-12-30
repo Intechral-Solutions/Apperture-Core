@@ -393,7 +393,7 @@ A run then uses the value it was given, else the saved setting, else the default
 
 The link is checked when both hosts start. The setting must be one of the same module's own, have the same type, and not be a secret. The input must accept everything the setting accepts, and may not state another default. An input without a default takes the setting's. Read a linked value from the inputs in the step, not from the settings: only the inputs hold what was entered for this run.
 
-Clearing the field returns it to the setting or the default. An operator therefore cannot replace a saved text with an empty one for a single run. If that matters, offer a choice for it.
+Clearing the field in a form returns it to the setting or the default, also for an input that has only a default. An operator therefore cannot replace either with an empty text. If that matters, offer a choice for it.
 
 A step that runs for several procedures should read a smaller class that holds only the inputs they all declare. The module test host fails a test whose step looks up a name that nothing declares.
 

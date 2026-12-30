@@ -45,6 +45,7 @@ public sealed class ApiPollingOperationItemRetryServiceTests
         start.ParametersJson.Should().Contain("retrySequence");
         start.ParametersJson.Should().Contain("snapshot-errors");
         start.ParametersJson.Should().NotContain("\"records\"");
+        start.InputSourcesJson.Should().Contain("\"retryMode\":\"apperture\"", "the run page says that no person chose this value");
 
         var parentAfter = await items.GetItemAsync(item.OperationItemId);
         parentAfter!.Status.Should().Be(OperationItemStatuses.Failed);

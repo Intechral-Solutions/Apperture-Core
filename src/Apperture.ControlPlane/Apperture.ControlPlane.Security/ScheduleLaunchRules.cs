@@ -70,8 +70,11 @@ public sealed class ScheduleLaunchRules(
         if (choice.Procedure is not { } procedure)
             return proposed;
 
+        if (!InputReading.TryReadSaved(proposed.InputsJson, out var saved))
+            throw new ScheduleInputException("The inputs saved with this schedule cannot be read. Enter them again.");
+
         var check = await inputs
-            .ResolveAsync(LaunchTarget.Of(procedure), integrationId.Value, InputReading.ReadSaved(proposed.InputsJson), InputSources.Schedule, cancellationToken)
+            .ResolveAsync(LaunchTarget.Of(procedure), integrationId.Value, saved, InputSources.Schedule, cancellationToken)
             .ConfigureAwait(false);
         if (!check.IsValid)
             throw new ScheduleInputException(check.Message);

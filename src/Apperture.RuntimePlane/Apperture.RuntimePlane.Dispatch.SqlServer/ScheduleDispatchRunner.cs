@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.RuntimeComposition;
 using Apperture.Core.Application.Scheduling;
@@ -588,16 +587,9 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
         if (definition.IntegrationId is null)
             return new InputCheckResult(new Dictionary<string, object?>(), []);
 
-        IReadOnlyDictionary<string, object?>? saved;
-        try
-        {
-            saved = InputReading.ReadSaved(definition.InputsJson);
-        }
-        catch (JsonException)
-        {
-            // Left to throw, it would end the cycle for the schedules after this one and leave the firing claimed.
-            return new InputCheckResult(new Dictionary<string, object?>(), [new InputProblem("", "The inputs saved with this schedule cannot be read.")]);
-        }
+        // Left to throw, it would end the cycle for the schedules after this one and leave the firing claimed.
+        if (!InputReading.TryReadSaved(definition.InputsJson, out var saved))
+            return new InputCheckResult(new Dictionary<string, object?>(), [new InputProblem("", "The inputs saved with this schedule cannot be read. Enter them again.")]);
 
         return await _inputs
             .ResolveAsync(

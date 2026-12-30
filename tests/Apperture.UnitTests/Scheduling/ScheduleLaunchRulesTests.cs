@@ -137,6 +137,27 @@ public sealed class ScheduleLaunchRulesTests
         (await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: new Dictionary<string, object?>()))).InputsJson.Should().Be(updated.InputsJson);
     }
 
+    [Theory]
+    [InlineData("[1]")]
+    [InlineData("{")]
+    public async Task A_schedule_with_damaged_inputs_can_be_corrected_and_turned_off_but_not_on(string damaged)
+    {
+        await using var rig = await Rig.CreateAsync();
+        var schedule = await rig.Schedules.CreateScheduleAsync(rig.New());
+        (await rig.Harness.Db.ScheduleDefinitions.FindAsync(schedule.Id.Value))!.InputsJson = damaged;
+        await rig.Harness.Db.SaveChangesAsync();
+
+        await rig.Schedules.DisableAsync(schedule.Id);
+        await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Name: "Renamed"));
+        var enable = () => rig.Schedules.EnableAsync(schedule.Id).AsTask();
+        (await enable.Should().ThrowAsync<ScheduleInputException>()).Which.Message.Should().Contain("cannot be read");
+
+        var corrected = await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: Named("Bob"), Enabled: true));
+
+        corrected.InputsJson.Should().Be("""{"name":"Bob"}""");
+        corrected.Enabled.Should().BeTrue();
+    }
+
     [Fact]
     public async Task What_the_procedure_itself_asks_for_is_also_needed_to_schedule_it()
     {

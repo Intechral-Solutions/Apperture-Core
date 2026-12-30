@@ -73,6 +73,8 @@ Not yet done.
 - A setting that changes while a form is open is used with its new value, if the operator left that input alone.
 - A form cannot send an empty text in place of a setting or default. Clearing the field returns it to them, and the form says so. The API can send one for an input that has only a default.
 - A schedule form cannot fix an input to the value its setting has right now: typing that value counts as leaving it alone, so the input keeps following the setting. A yes/no input that was fixed cannot be returned to the setting in the form. The API can do both. INP-1.3 is the place for a control.
+- Two people who change the same input of a schedule at the same time are not warned. The last one saved is kept.
+- `POST /api/schedules` does not ask for permission to view the integration. The route below an integration does. That is older than this change.
 - The direct start routes for a workflow or operation accept the name of a procedure without asking for the permissions that the procedure lists itself. That is older than this change. Starting through the procedure and scheduling it do ask.
 - A run that a schedule started before this change, without a value that is required, can no longer be retried. The refusal names the input.
 - When a worker stops after it started a scheduled run and before it recorded that, and the inputs stop fitting before another worker takes over, the firing is recorded as blocked although its run exists. No second run starts. Blocking by readiness behaves in the same way.

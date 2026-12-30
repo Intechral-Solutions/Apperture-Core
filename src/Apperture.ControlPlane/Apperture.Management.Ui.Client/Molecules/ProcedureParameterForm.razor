@@ -177,7 +177,7 @@
         foreach (var f in fields)
         {
             var value = entered is not null && entered.TryGetValue(f.Key, out var before)
-                ? FormValue(f.Type, before)
+                ? SavedValue(f, before)
                 : FormValue(f.Type, f.DefaultJson);
             if (value is not null)
                 target[f.Key] = value;
@@ -206,7 +206,7 @@
         var changes = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var f in fields)
         {
-            var before = entered.TryGetValue(f.Key, out var saved) ? FormValue(f.Type, saved) : null;
+            var before = entered.TryGetValue(f.Key, out var saved) ? SavedValue(f, saved) : null;
             var now = IsEntered(f, values, entered) ? values[f.Key] : null;
             if (ToText(now) != ToText(before))
                 changes[f.Key] = now;
@@ -215,11 +215,11 @@
         return changes;
     }
 
-    /// <summary>Saved inputs that this form cannot show: the procedure no longer has them, or their values no longer fit their type.</summary>
+    /// <summary>Saved inputs that this form cannot show: the procedure no longer has them, or their values no longer fit their type or choices.</summary>
     public static IReadOnlyList<string> UnusableNames(
         IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
         IReadOnlyDictionary<string, JsonElement> entered) =>
-        entered.Where(e => fields.FirstOrDefault(f => f.Key == e.Key) is not { } f || FormValue(f.Type, e.Value) is null).Select(e => e.Key).ToList();
+        entered.Where(e => fields.FirstOrDefault(f => f.Key == e.Key) is not { } f || SavedValue(f, e.Value) is null).Select(e => e.Key).ToList();
 
     /// <summary>True when the value differs from what a run would use anyway, or was entered before and still stands.</summary>
     private static bool IsEntered(
@@ -231,13 +231,22 @@
             return false;
         var text = ToText(value);
         return (!IsBlank(value) && text != ToText(FormValue(f.Type, f.DefaultJson)))
-            || (entered is not null && entered.TryGetValue(f.Key, out var before) && text == ToText(FormValue(f.Type, before)));
+            || (entered is not null && entered.TryGetValue(f.Key, out var before) && text == ToText(SavedValue(f, before)));
     }
 
     private static bool IsBlank(object? value) => value is null || (value is string text && string.IsNullOrWhiteSpace(text));
 
     private static string? ToText(object? value) =>
         value is bool yes ? (yes ? "yes" : "no") : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>What was entered before, as this form can show it. Null for a value of another type and for a choice that no longer exists.</summary>
+    private static object? SavedValue(IntegrationProcedureParameterFieldDto f, JsonElement saved)
+    {
+        var value = FormValue(f.Type, saved);
+        return f.AllowedValues is { Count: > 0 } choices && value is string text
+            ? choices.FirstOrDefault(c => string.Equals(c, text, StringComparison.OrdinalIgnoreCase))
+            : value;
+    }
 
     private static object? FormValue(string type, string? json)
     {

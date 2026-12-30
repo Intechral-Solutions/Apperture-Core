@@ -62,7 +62,9 @@ public static class ScheduleProcedures
     public static string? Change(string? inputsJson, IReadOnlyDictionary<string, object?> changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        var inputs = (InputReading.ReadSaved(inputsJson) ?? new Dictionary<string, object?>()).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
+        // Values that cannot be read are lost already. Starting again from none lets the operator correct the schedule.
+        _ = InputReading.TryReadSaved(inputsJson, out var saved);
+        var inputs = (saved ?? new Dictionary<string, object?>()).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
         foreach (var (name, value) in changes)
         {
             if (value is null or JsonElement { ValueKind: JsonValueKind.Null })

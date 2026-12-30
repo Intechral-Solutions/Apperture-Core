@@ -252,10 +252,15 @@ public sealed class ScheduleDispatchTests
     {
         var db = NewDb();
         await SeedAsync(db, "Sample.HelloWorld", "Sample.HelloWorld.HelloWorld", "Sample.HelloWorld.procedures.greet", inputsJson);
+        SeedScheduleWithWorkflowTarget(
+            db, "s2", "a2", "Sample.HelloWorld.HelloWorld", "* * * * *", "UTC", lastAttemptedUtc: DeterministicLastAttemptedUtc, integrationId: "int1");
+        db.ScheduleDefinitions.Local.Single(s => s.Id == "s2").InputsJson = """{"name":"Ada"}""";
+        await db.SaveChangesAsync();
 
         await RunAsync(db, [new HelloWorldModule()]);
 
-        var held = await db.ScheduleRuns.AsNoTracking().SingleAsync();
+        (await db.ScheduleRuns.AsNoTracking().SingleAsync(r => r.ScheduleId == "s2")).Outcome.Should().Be("Dispatched");
+        var held = await db.ScheduleRuns.AsNoTracking().SingleAsync(r => r.ScheduleId == "s1");
         held.Outcome.Should().Be("BlockedByInputs");
         held.OutcomeReason.Should().Contain("cannot be read");
     }
