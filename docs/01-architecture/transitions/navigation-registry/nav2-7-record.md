@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`: built and tested locally, second review and browser tests open |
+| Status | `in progress`: built and tested locally, not merged |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [NAV-2.0 design gate](nav2-design-gate.md), section 9 and fact 7 |
 
@@ -28,7 +28,7 @@
 ### Left out
 
 - Two pages keep their own message when the person may not open them: an integration's notifications, and creating a notification definition for an integration. They need a combination of permissions that is not about the integration itself, and the message names it. Both use `ItemUnavailable` for the integration.
-- Older behaviour when an address changes to another item of the same type while the page stays open. An integration's runs, schedules, connections and settings pages read their integration only when they open, and the connection, schedule, module, role and user pages can show a slow earlier answer. The run page had the same fault, and there it was easy to reach: opening the new run after a retry could end with the old run's details above the new run's buttons. It is fixed. The other pages need the same guard in a later package. A search found no link from one of the first four pages to the same page of another integration. This package does not change it.
+- Older behaviour when an address changes to another item of the same type while the page stays open. An integration's runs, schedules, connections and settings pages read their integration only when they open, and the connection, schedule, module, role, user and notification definition pages can show a slow earlier answer. The run page had the same fault, and there it was easy to reach: opening the new run after a retry could end with the old run's details above the new run's buttons. It is fixed. The other pages need the same guard in a later package. A search found no link from one of the first four pages to the same page of another integration. This package does not change it.
 - An id that `ItemLink` does not accept, such as one with a colon, gives plain text instead of a link. Runtime ids are chosen by whoever enrols the runtime and are not checked for this.
 - The Entra directory pages have an id in their address, but they search an outside directory and are not about one item.
 - The stored action address of the built-in notification stays until notifications carry item links.
@@ -48,16 +48,17 @@
 
 ## 3. Local runs
 
-Local iterations on 30 December 2026, one at a time. They are not acceptance evidence.
+All on 30 December 2026, one at a time.
 
-| Suite | Result |
-|---|---|
-| UI client | 687 passed |
-| UI shared | 1,707 passed |
-| Architecture | 39 passed |
-| Unit | 6,807 passed, 4 skipped |
+| Suite | Version | Result |
+|---|---|---|
+| Browser, on a fresh clone | `212ee086` | 396 passed, 5 skipped |
+| UI client | `212ee086` | 694 passed |
+| UI shared | `05bae5fd` | 1,707 passed |
+| Architecture | `05bae5fd` | 39 passed |
+| Unit | `05bae5fd` | 6,832 passed, 4 skipped |
 
-The first UI client run failed 49 of 687 tests. All 49 were faults in the new tests: 48 released page services the wrong way and one expected an exact number of requests. The browser suite has not run.
+`05bae5fd` includes SDK-8.2b at `c42e852f`. Only UI client tests changed between it and `212ee086`. The integration and end-to-end projects were not built locally. The repository's checks build and run them.
 
 ## 4. Independent review
 
@@ -80,12 +81,14 @@ A second review read `51c1ca65` and accepted it, on condition that the browser s
 
 | Finding | Outcome |
 |---|---|
-| A With polling on, an action's result disappeared after two seconds | Fixed |
+| A With polling on, an action's result disappeared at the next redraw | Fixed |
 | B An integration's notifications page showed failed reads as empty lists | Fixed, tested |
 | C A slow answer about one run could replace the next run | Fixed on the run page, tested. The other pages are listed under "Left out" |
-| D Test gaps | Tests added for B, C, E and F. The kept message on the integration, module and schedule pages is not tested |
+| D Test gaps | Tests added for B, C, E and F. Not tested: the kept message on the integration, module and schedule pages, refused actions or timeline of a run, and a refused user list on an integration's notifications page |
 | E A page that recovered could not be gone back to | Fixed, tested |
 | F The notification definition page read everything twice when it opened | Fixed, tested |
+
+A last check read `212ee086` and asked for one more fix. The new guard on the run page let a poll overtake a refresh or an action, and the page was then not drawn again. A poll now waits while something else is loading, and the page is drawn after each poll. Before this package a poll read the run but did not show the change by itself. The integration's notifications page also says when its routing data could not be read.
 
 ## 5. Evidence
 

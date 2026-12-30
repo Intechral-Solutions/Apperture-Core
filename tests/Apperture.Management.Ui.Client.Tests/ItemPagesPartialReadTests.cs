@@ -116,6 +116,34 @@ public sealed class ItemPagesPartialReadTests : ItemPageTestContext
     }
 
     [Fact]
+    public async Task Polling_waits_for_a_running_refresh_and_then_shows_what_changed()
+    {
+        var server = new StubHttpMessageHandler()
+            .Respond("runs/x1", HttpStatusCode.OK, Run)
+            .Respond("runs/x1/actions", HttpStatusCode.OK, "[]")
+            .Respond("runs/x1/timeline", HttpStatusCode.OK, "null");
+        var cut = ItemPages.Open(this, server, "RunDetail", "/runs/x1");
+        cut.WaitForAssertion(() => Refresh().HasAttribute("disabled").Should().BeFalse());
+
+        var slow = new TaskCompletionSource();
+        server.RespondWhen("runs/x1", slow, HttpStatusCode.OK, Run);
+        var before = server.Count("runs/x1");
+        cut.Find("input[type=checkbox]").Change(true);
+        Refresh().Click();
+        await Task.Delay(TimeSpan.FromSeconds(3)); // longer than one poll
+        server.Count("runs/x1").Should().Be(before + 1, "a poll does not overtake what the person asked for");
+
+        slow.SetResult();
+        cut.WaitForAssertion(() => Refresh().HasAttribute("disabled").Should().BeFalse());
+
+        server.Respond("runs/x1", HttpStatusCode.NotFound);
+        cut.WaitForAssertion(
+            () => cut.Markup.Should().Contain("This run is no longer available."), TimeSpan.FromSeconds(6));
+
+        AngleSharp.Dom.IElement Refresh() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Refresh");
+    }
+
+    [Fact]
     public async Task A_slow_answer_about_one_run_does_not_replace_the_next_run()
     {
         var slow = new TaskCompletionSource();

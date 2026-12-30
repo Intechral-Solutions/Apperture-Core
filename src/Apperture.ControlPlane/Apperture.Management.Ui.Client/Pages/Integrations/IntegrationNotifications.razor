@@ -136,7 +136,7 @@
             <p class="text-xs text-muted mb-2">Attention routing recipients — not platform notification subscriptions.</p>
             @if (_attentionRouting is null)
             {
-                <p class="text-xs text-muted">No routing data.</p>
+                <p class="text-xs text-muted">@EmptyText("No routing data.")</p>
             }
             else
             {

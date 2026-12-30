@@ -896,8 +896,13 @@
                 {
                     await InvokeAsync(async () =>
                     {
+                        // Something the person asked for is on its way. It brings fresh data itself.
+                        if (_loading)
+                            return;
+
                         using (BackgroundRequest.Begin())
                             await LoadAsync(preserveActionFeedback: true);
+                        StateHasChanged();
                     });
                 }
             }
@@ -951,6 +956,8 @@
     private async Task InvokeActionAsync<T>(Func<Task<T>> action, Func<T, string> ok)
     {
         var runId = RunId;
+        // Drops a poll that is still reading, so that it cannot enable the buttons while this action is open.
+        _loadGuard.Begin();
         _loading = true;
         _actionMessage = null;
         _newRunId = null;
