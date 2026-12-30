@@ -195,7 +195,7 @@ public sealed class ScheduleLaunchRulesTests
             var moduleId = module.GetManifest().Id;
             rig._integration = (await h.Integrations.CreateIntegrationAsync(
                 new CreateIntegrationRequest("Scheduled", moduleId, ResourceContextId: ResourceContextIds.Shared))).Id;
-            var procedures = new ProcedureRegistryService([module, new HelloWorldModule()]);
+            var procedures = new ProcedureRegistryService([new HelloWorldModule(), new UnisaCampusNexusPaymentPlansModule()]);
             rig.Procedures = [.. await procedures.GetByModuleAsync(moduleId)];
             var auth = new Mock<IProcedureStartAuthorizationService>();
             auth.Setup(a => a.EnsureCanStartTargetAsync(It.IsAny<ProcedureLaunchKind>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
