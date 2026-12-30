@@ -41,7 +41,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         });
         (await worker.TryClaimAsync()).Should().BeTrue();
 
-        await worker.ProcessAsync();
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         calls.Should().Be(1);
         var state = await bench.ReadAsync();
@@ -63,7 +63,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         var worker = bench.Worker("A", async (_, stop) => await Task.Delay(Timeout.Infinite, stop).ContinueWith(_ => { }, TaskScheduler.Default));
         (await worker.TryClaimAsync()).Should().BeTrue();
 
-        await worker.ProcessAsync();
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
     }
@@ -175,7 +175,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         });
         (await worker.TryClaimAsync()).Should().BeTrue();
 
-        await Record.ExceptionAsync(() => worker.ProcessAsync(stopping.Token));
+        await Record.ExceptionAsync(() => worker.ProcessAsync(stopping.Token)).WaitAsync(TimeSpan.FromSeconds(60));
 
         told.Should().BeFalse();
         var state = await bench.ReadAsync();
@@ -200,11 +200,13 @@ public sealed partial class StartRequestClaimSqlServerTests
         bench.Steps = StepSettings(graceSeconds: 1);
         await bench.SeedAsync();
         using var stopping = new CancellationTokenSource();
-        var release = new TaskCompletionSource();
-        var worker = bench.Worker("A", async (_, _) =>
+        using var release = new ManualResetEventSlim();
+        // Never gives its thread back, so the worker must not be on it.
+        var worker = bench.Worker("A", (_, _) =>
         {
-            await stopping.CancelAsync();
-            await release.Task;
+            stopping.Cancel();
+            release.Wait(TimeSpan.FromMinutes(1), CancellationToken.None);
+            return Task.CompletedTask;
         });
         (await worker.TryClaimAsync()).Should().BeTrue();
 
@@ -212,7 +214,7 @@ public sealed partial class StartRequestClaimSqlServerTests
 
         (await bench.Worker("B", (_, _) => Task.CompletedTask).TryClaimAsync()).Should().BeFalse();
         (await bench.ReadAsync()).Statuses.Should().AllBe("running");
-        release.SetResult();
+        release.Set();
     }
 
     [Theory]
@@ -262,7 +264,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         }, fault);
         (await worker.TryClaimAsync()).Should().BeTrue();
 
-        await worker.ProcessAsync();
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         fault.Fired.Should().Be(bench.StepNames.Length);
         calls.Should().Be(bench.StepNames.Length);
@@ -292,7 +294,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         }, fault);
         (await worker.TryClaimAsync()).Should().BeTrue();
 
-        await worker.ProcessAsync();
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         fault.Fired.Should().Be(1);
         calls.Should().Be(bench.StepNames.Length);
@@ -318,7 +320,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         }, lost, check);
         (await worker.TryClaimAsync()).Should().BeTrue();
 
-        await worker.ProcessAsync();
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         check.Fired.Should().BeGreaterThan(0);
         calls.Should().Be(bench.StepNames.Length);
