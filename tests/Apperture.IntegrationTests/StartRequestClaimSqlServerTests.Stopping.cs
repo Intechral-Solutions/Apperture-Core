@@ -334,6 +334,9 @@ public sealed partial class StartRequestClaimSqlServerTests
                 return;
             await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "key");
             await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "KEY ");
+            // Nobody else saves this one, so only the step's own two events can meet.
+            await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "own");
+            await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "OWN ");
             fault.Armed = true;
         }, fault);
         (await worker.TryClaimAsync()).Should().BeTrue();
@@ -344,9 +347,10 @@ public sealed partial class StartRequestClaimSqlServerTests
         calls.Should().Be(bench.StepNames.Length);
         var state = await bench.ReadAsync();
         state.Statuses.Should().AllBe("completed");
-        state.Events.Should().HaveCount(1);
+        state.Events.Should().HaveCount(2);
     }
 
+    /// <summary>EF itself tries again after a broken connection, but not after a time-out.</summary>
     [Theory]
     [MemberData(nameof(Cases))]
     public async Task A_connection_lost_while_checking_what_was_saved_changes_nothing(bool workflow, bool rcsi)
@@ -354,7 +358,8 @@ public sealed partial class StartRequestClaimSqlServerTests
         await using var bench = await Bench.CreateAsync(workflow, rcsi);
         await bench.SeedAsync();
         var lost = new LostCommitAnswers(new TimeoutException("No answer."));
-        var check = new BeforeCheck(() => bench.KillSessionsAsync("A"));
+        var timeOut = await bench.TimeOutAsync();
+        var check = new BeforeCheck(() => Task.FromException(timeOut));
         var calls = 0;
         var worker = bench.Worker("A", (_, _) =>
         {
