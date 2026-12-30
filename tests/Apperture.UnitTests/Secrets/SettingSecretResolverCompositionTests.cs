@@ -48,6 +48,7 @@ public sealed class SettingSecretResolverCompositionTests
         var services = Composed();
         services.AddSettingSecretResolution();
         services.AddSettingSecretResolution();
+        services.AddScoped(_ => Mock.Of<Apperture.Core.Application.Integration.IIntegrationConfigurationRegistry>());
         services.AddAppertureIntegrationRuntimeAccessors();
 
         services.Count(d => d.ServiceType == typeof(ISettingSecretResolver)).Should().Be(1);
@@ -75,6 +76,7 @@ public sealed class SettingSecretResolverCompositionTests
     {
         var services = Composed();
         services.AddScoped(_ => Mock.Of<IIntegrationSettingsResolver>());
+        services.AddScoped(_ => Mock.Of<Apperture.Core.Application.Integration.IIntegrationConfigurationRegistry>());
         services.AddAppertureIntegrationRuntimeAccessors();
         services.AddScoped<IEmailSmtpCredentialResolver, EmailSmtpCredentialResolver>();
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });

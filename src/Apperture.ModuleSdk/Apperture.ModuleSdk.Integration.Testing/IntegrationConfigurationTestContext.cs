@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.ModuleSdk.Integration.Readiness;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ModuleSdk.Integration.Testing;
 
@@ -111,8 +112,7 @@ public sealed class IntegrationConfigurationTestContext
 
     public ConfigurationReadinessResult EvaluateIntegration(IIntegrationConfigurationContributor contributor) =>
         ConfigurationReadinessEvaluator.EvaluateIntegration(
-            contributor.GetSettingDefinitions(),
-            contributor.GetConnectionRequirements(),
+            contributor.GetIntegrationConfiguration(),
             ToEvidenceSnapshot(),
             DateTimeOffset.UtcNow);
 
@@ -121,111 +121,37 @@ public sealed class IntegrationConfigurationTestContext
         string procedureId) =>
         ConfigurationReadinessEvaluator.EvaluateProcedure(
             procedureId,
-            contributor.GetSettingDefinitions(),
-            contributor.GetConnectionRequirements(),
-            contributor.GetProcedureRequirements(),
+            contributor.GetIntegrationConfiguration(),
             ToEvidenceSnapshot(),
             DateTimeOffset.UtcNow);
 
-    public IIntegrationSettingsAccessor CreateSettingsAccessor() =>
-        new TestIntegrationSettingsAccessor(_settings, _secrets, _secretValues);
+    /// <summary>The saved settings as a step would read them, for the module whose settings <paramref name="contributor"/> declares.</summary>
+    public IIntegrationSettingsAccessor CreateSettingsAccessor(IIntegrationConfigurationContributor contributor)
+    {
+        ArgumentNullException.ThrowIfNull(contributor);
+        var saved = new Dictionary<string, object?>(_settings, StringComparer.Ordinal);
+        foreach (var key in _invalidSettings)
+            saved[key] = new UnusableSetting($"{key} has a saved value that is not allowed.");
+        foreach (var (key, state) in _secrets.Where(s => s.Value != SecretPresenceState.Missing))
+        {
+            saved[key] = new SecretInput(_ => state == SecretPresenceState.Present
+                ? ValueTask.FromResult(_secretValues[key])
+                : throw IntegrationConfigurationException.InvalidSecretReference(key));
+        }
+
+        return new TestIntegrationSettingsAccessor(contributor.GetIntegrationConfiguration().Settings, saved);
+    }
 
     public IIntegrationConnectionAccessor CreateConnectionAccessor() =>
         new TestIntegrationConnectionAccessor(_connectionCapabilities, _connections);
 }
 
-internal sealed class TestIntegrationSettingsAccessor : IIntegrationSettingsAccessor
+internal sealed class TestIntegrationSettingsAccessor(InputSpecification declared, IReadOnlyDictionary<string, object?> saved)
+    : IIntegrationSettingsAccessor
 {
-    private readonly IReadOnlyDictionary<string, object?> _settings;
-    private readonly IReadOnlyDictionary<string, SecretPresenceState> _secrets;
-    private readonly IReadOnlyDictionary<string, string> _secretValues;
-
-    public TestIntegrationSettingsAccessor(
-        IReadOnlyDictionary<string, object?> settings,
-        IReadOnlyDictionary<string, SecretPresenceState> secrets,
-        IReadOnlyDictionary<string, string> secretValues)
-    {
-        _settings = settings;
-        _secrets = secrets;
-        _secretValues = secretValues;
-    }
-
-    public T GetRequired<T>(string key)
-    {
-        if (!_settings.TryGetValue(key, out var value) || value is null)
-            throw IntegrationConfigurationException.MissingSetting(key);
-
-        return ConvertValue<T>(key, value);
-    }
-
-    public T GetOrDefault<T>(string key, T defaultValue)
-    {
-        if (!_settings.TryGetValue(key, out var value) || value is null)
-            return defaultValue;
-
-        return ConvertValue<T>(key, value);
-    }
-
-    public bool IsConfigured(string key) =>
-        (_settings.TryGetValue(key, out var value) && value is not null && !IsBlank(value))
-        || IsSecretConfigured(key);
-
-    public bool IsSecretConfigured(string key) =>
-        _secrets.TryGetValue(key, out var state) && state == SecretPresenceState.Present;
-
-    public ValueTask<string> GetSecretAsync(string key, CancellationToken cancellationToken = default)
-    {
-        if (!_secrets.TryGetValue(key, out var state))
-            throw IntegrationConfigurationException.MissingSecret(key);
-
-        if (state == SecretPresenceState.InvalidReference)
-            throw IntegrationConfigurationException.InvalidSecretReference(key);
-
-        if (state != SecretPresenceState.Present || !_secretValues.TryGetValue(key, out var plaintext))
-            throw IntegrationConfigurationException.MissingSecret(key);
-
-        return ValueTask.FromResult(plaintext);
-    }
-
-    private static T ConvertValue<T>(string key, object value)
-    {
-        try
-        {
-            if (value is T typed)
-                return typed;
-
-            if (typeof(T) == typeof(string))
-                return (T)(object)Convert.ToString(value)!;
-
-            if (typeof(T) == typeof(bool))
-                return (T)(object)Convert.ToBoolean(value);
-
-            if (typeof(T) == typeof(int))
-                return (T)(object)Convert.ToInt32(value);
-
-            if (typeof(T) == typeof(decimal))
-                return (T)(object)Convert.ToDecimal(value);
-
-            if (typeof(T) == typeof(Uri))
-                return (T)(object)new Uri(Convert.ToString(value)!, UriKind.Absolute);
-
-            if (typeof(T) == typeof(TimeSpan))
-            {
-                if (value is TimeSpan ts)
-                    return (T)(object)ts;
-                return (T)(object)System.Xml.XmlConvert.ToTimeSpan(Convert.ToString(value)!);
-            }
-
-            return (T)Convert.ChangeType(value, typeof(T));
-        }
-        catch (Exception ex) when (ex is not IntegrationConfigurationException)
-        {
-            throw IntegrationConfigurationException.InvalidSetting(key, ex.Message);
-        }
-    }
-
-    private static bool IsBlank(object value) =>
-        value is string s && string.IsNullOrWhiteSpace(s);
+    public ValueTask<T> ReadAsync<T>(CancellationToken cancellationToken = default)
+        where T : class =>
+        ValueTask.FromResult(IntegrationSettingsReader.Read<T>(declared, saved));
 }
 
 internal sealed class TestIntegrationConnectionAccessor : IIntegrationConnectionAccessor

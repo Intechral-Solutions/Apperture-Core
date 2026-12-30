@@ -123,7 +123,7 @@ internal static class InputClassReader
         }
 
         var start = Canonical(startingValue);
-        var untouched = start is string { Length: 0 }
+        var untouched = (start is string { Length: 0 } && type != InputType.Secret)
             || (start is not null && !canBeNull && valueType.IsValueType && Equals(startingValue, Activator.CreateInstance(valueType)));
         var optional = canBeNull || input?.Optional == true || type == InputType.YesNo;
         var @default = untouched && (!optional || start is string) ? null : start;
@@ -165,6 +165,12 @@ internal static class InputClassReader
             return InputType.DateTime;
         if (type == typeof(TimeSpan))
             return InputType.Duration;
+        if (type == typeof(Uri))
+            return InputType.WebAddress;
+        if (type == typeof(TimeZoneInfo))
+            return InputType.TimeZone;
+        if (type == typeof(SecretInput))
+            return InputType.Secret;
         return type.IsEnum && !type.IsDefined(typeof(FlagsAttribute)) ? InputType.Choice : null;
     }
 
@@ -209,10 +215,14 @@ internal static class InputClassReader
         {
             int or short or byte => Convert.ToInt64(value, CultureInfo.InvariantCulture),
             Enum => value.ToString(),
+            Uri address => address.OriginalString,
+            TimeZoneInfo zone => zone.Id,
+            // Reported as a fault: a secret has no default.
+            SecretInput => "",
             _ => value,
         };
 
-    private static string NameOf(PropertyInfo property) =>
+    public static string NameOf(PropertyInfo property) =>
         property.GetCustomAttribute<InputAttribute>()?.Name ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name);
 
     private static string Words(string name)

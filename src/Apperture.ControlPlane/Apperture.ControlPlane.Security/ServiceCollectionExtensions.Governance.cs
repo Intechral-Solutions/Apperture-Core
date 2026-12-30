@@ -270,6 +270,7 @@ public static class ServiceCollectionExtensions
         var list = modules?.ToList() ?? [];
         // A faulty definition stops the host here, before it can serve a form or accept a launch.
         ModuleInputValidator.ThrowIfInvalid(list);
+        IntegrationConfigurationValidator.ThrowIfInvalid(list);
         services.AddSingleton<IEnumerable<IModule>>(list);
         foreach (var module in list)
             IntegrationConfigurationServiceCollectionExtensions.RegisterModuleIntegrationConfiguration(services, module);

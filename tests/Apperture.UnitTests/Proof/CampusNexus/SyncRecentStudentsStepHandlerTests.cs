@@ -76,6 +76,9 @@ public sealed class SyncRecentStudentsStepHandlerTests
 
         public string? ResourceContextId => null;
 
+        public ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default) where T : class =>
+            throw new NotSupportedException("This module has no settings.");
+
         public ValueTask<T?> ResolveSlotAsync<T>(string slotName, CancellationToken cancellationToken = default)
             where T : class
         {

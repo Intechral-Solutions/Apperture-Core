@@ -28,6 +28,7 @@ public sealed class RunsBlockedFacetSqlServerTests
     public async Task ListRunsAsync_StatusBlocked_MatchesOnlyTheBlockedRun_AgainstRealSqlServer()
     {
         var connectionString = SqlServerTestConfiguration.RequireConnectionString();
+        SqlServerTestConfiguration.EnsureTestDatabaseExists(connectionString);
 
         var services = new ServiceCollection();
         services.AddApperturePersistence(connectionString);

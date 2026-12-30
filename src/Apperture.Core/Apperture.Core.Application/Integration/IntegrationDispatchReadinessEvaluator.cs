@@ -103,9 +103,7 @@ public sealed class IntegrationDispatchReadinessEvaluator : IIntegrationDispatch
             {
                 reasons = ConfigurationReadinessEvaluator.EvaluateProcedure(
                         procedureId,
-                        moduleConfiguration.Settings,
-                        moduleConfiguration.Connections,
-                        moduleConfiguration.Procedures,
+                        moduleConfiguration,
                         evidence,
                         evaluatedAt)
                     .Reasons;
@@ -113,8 +111,7 @@ public sealed class IntegrationDispatchReadinessEvaluator : IIntegrationDispatch
             else
             {
                 reasons = ConfigurationReadinessEvaluator.EvaluateIntegration(
-                        moduleConfiguration.Settings,
-                        moduleConfiguration.Connections,
+                        moduleConfiguration,
                         evidence,
                         evaluatedAt)
                     .Reasons;

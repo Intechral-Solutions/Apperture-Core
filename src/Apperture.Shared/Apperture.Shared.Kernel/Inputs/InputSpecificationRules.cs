@@ -52,6 +52,9 @@ internal static class InputSpecificationRules
         if (field.Type == InputType.Choice)
             return MatchChoice(field, (string)value) is null ? $"must be one of: {string.Join(", ", field.Choices.Select(c => c.Value))}." : null;
 
+        if (field.Type is InputType.WebAddress or InputType.TimeZone)
+            return null;
+
         if (value is string text)
         {
             if (field.MaxLength is { } max && text.Length > max)
@@ -132,19 +135,30 @@ internal static class InputSpecificationRules
         if (field.Default is null)
             yield break;
 
+        if (field.Type == InputType.Secret)
+        {
+            yield return "is a secret and has a default. A secret can never be written in code.";
+            yield break;
+        }
+
         if (field.Required)
             yield return "is required and also has a default, so it would never be asked for. Choose one.";
         if (field.Default.GetType() != valueType)
             yield return "has a default of the wrong type.";
+        else if (field.Type is InputType.WebAddress or InputType.TimeZone && !InputValueConverter.TryConvert(field.Type, field.Default, out _, out var unreadable))
+            yield return $"has a default that is not allowed: it {unreadable}";
         else if (limitsUsable && LimitProblem(field, field.Default) is { } problem)
             yield return $"has a default that is not allowed: it {problem}";
     }
 
     private static int Compare(object left, object right) => ((IComparable)left).CompareTo(right);
 
-    private static string Show(object value) =>
+    /// <summary>A value as text, written the way an operator types it.</summary>
+    public static string Show(object value) =>
         value switch
         {
+            bool yes => yes ? "true" : "false",
+            TimeSpan duration => duration.ToString("c", CultureInfo.InvariantCulture),
             DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             TimeOnly time => time.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
             DateTimeOffset moment => moment.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", CultureInfo.InvariantCulture),

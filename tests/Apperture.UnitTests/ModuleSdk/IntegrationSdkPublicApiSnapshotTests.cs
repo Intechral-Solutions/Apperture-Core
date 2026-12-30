@@ -35,15 +35,14 @@ public sealed class IntegrationSdkPublicApiSnapshotTests
       nameof(ProcedureExecutionOutcome),
       nameof(ProcedureOutcomeKind),
       // Settings
-      nameof(IModuleIntegrationSettingDefinitionContributor),
       nameof(PlatformSettingDefinition),
       // Configuration (SDK-6C)
       nameof(IIntegrationConfigurationContributor),
       nameof(IIntegrationSettingsAccessor),
       nameof(IIntegrationConnectionAccessor),
-      nameof(IntegrationSettingDefinition),
-      nameof(ConnectionRequirementDefinition),
-      nameof(ProcedureRequirementSet),
+      nameof(IntegrationConfiguration),
+      nameof(ConnectionAttribute),
+      nameof(IntegrationSettingsReader),
       nameof(ConfigurationReadinessEvaluator),
       nameof(ConfigurationEvidenceSnapshot),
   ];

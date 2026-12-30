@@ -9,7 +9,8 @@ public static class PlatformSettingResolvedValueFactory
         PlatformSettingValueSource source,
         byte[]? rowVersion = null,
         string valueScopeKind = PlatformSettingScopeConstants.InstanceKind,
-        string? valueScopeId = PlatformSettingScopeConstants.InstanceId)
+        string? valueScopeId = PlatformSettingScopeConstants.InstanceId,
+        string? problem = null)
     {
         var normalized = def.ValueType == PlatformSettingValueType.StringArray
             ? PlatformSettingsValueCodec.CoerceStringArray(currentValue)
@@ -44,7 +45,8 @@ public static class PlatformSettingResolvedValueFactory
             MaxItems = def.MaxItems,
             IsSensitive = def.IsSensitive,
             IsSecretConfigured = isSecretConfigured,
-            HasPlatformOverride = source == PlatformSettingValueSource.Database
+            HasPlatformOverride = source == PlatformSettingValueSource.Database,
+            Problem = problem
         };
     }
 }

@@ -100,12 +100,5 @@ public sealed class FileImportModule : IModule, IModuleStepHandlerRegistrar, IIn
         registry.Register(ModuleIdValue, "Complete", new FileImportCompleteStepHandler(_store));
     }
 
-    public IReadOnlyList<IntegrationSettingDefinition> GetSettingDefinitions() =>
-        FileImportIntegrationConfiguration.Settings;
-
-    public IReadOnlyList<ConnectionRequirementDefinition> GetConnectionRequirements() =>
-        FileImportIntegrationConfiguration.Connections;
-
-    public IReadOnlyList<ProcedureRequirementSet> GetProcedureRequirements() =>
-        FileImportIntegrationConfiguration.Procedures;
+    public IntegrationConfiguration GetIntegrationConfiguration() => FileImportIntegrationConfiguration.Create();
 }

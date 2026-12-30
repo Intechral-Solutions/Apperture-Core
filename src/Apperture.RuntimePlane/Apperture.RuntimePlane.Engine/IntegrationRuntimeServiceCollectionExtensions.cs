@@ -27,8 +27,8 @@ public static class IntegrationRuntimeServiceCollectionExtensions
         services.AddSingleton<IIntegrationSettingDefinitionRegistry>(sp =>
             new CompositeIntegrationSettingDefinitionRegistry(
                 sp.GetRequiredService<IntegrationSettingDefinitionRegistry>(),
-                sp.GetServices<IModuleIntegrationSettingDefinitionContributor>()));
-        services.AddScoped<IIntegrationSettingsResolver, RuntimeIntegrationSettingsResolver>();
+                sp.GetRequiredService<IIntegrationConfigurationRegistry>()));
+        services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
         return services;
     }
 }

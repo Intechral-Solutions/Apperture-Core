@@ -1,108 +1,62 @@
 using Apperture.ModuleSdk.Integration.Configuration;
+using Apperture.Shared.Kernel.Inputs;
 using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
 
+/// <summary>What is saved for each API Polling integration.</summary>
+[InputSpec("Sample.ApiPolling.settings")]
+public sealed class ApiPollingSettings
+{
+    [Input(
+        Name = ApiPollingSettingKeys.PageSize,
+        Label = "Page size",
+        Help = "How many records to ask for at a time. Not used yet: a run uses the value entered when it starts.")]
+    [InputRange(Min = "1")]
+    public int PageSize { get; init; } = ApiPollingSettingDefaults.PageSize;
+
+    [Input(
+        Name = ApiPollingSettingKeys.MaxRecordsPerSync,
+        Label = "Most records per sync",
+        Help = "Records after this number are skipped. Not used yet: a run uses the value entered when it starts.")]
+    [InputRange(Min = "1")]
+    public int MaxRecordsPerSync { get; init; } = ApiPollingSettingDefaults.MaxRecordsPerSync;
+
+    [Input(
+        Name = ApiPollingSettingKeys.IncludeDeleted,
+        Label = "Include deleted",
+        Help = "When on, records that the directory marks as deleted are polled too. Not used yet: a run uses the value entered when it starts.")]
+    public bool IncludeDeleted { get; init; } = ApiPollingSettingDefaults.IncludeDeleted;
+
+    [Input(
+        Name = ApiPollingSettingKeys.FailOnRecordError,
+        Label = "Fail on record error",
+        Help = "When on, the sync stops at the first failed record and skips the rest. Not used yet: a run uses the value entered when it starts.")]
+    public bool FailOnRecordError { get; init; } = ApiPollingSettingDefaults.FailOnRecordError;
+
+    [Input(
+        Name = ApiPollingSettingKeys.StrictModeDefault,
+        Label = "Strict mode default",
+        Help = "When on, any failed record makes the whole sync fail. Not used yet: a run uses the value entered when it starts.")]
+    public bool StrictModeDefault { get; init; } = ApiPollingSettingDefaults.StrictModeDefault;
+}
+
+/// <summary>The connections each API Polling integration needs.</summary>
+public sealed class ApiPollingConnections
+{
+    [Connection(
+        Name = ApiPollingConnectionKeys.DirectoryApi,
+        Label = "Directory API",
+        Help = "The sample directory that is polled for account records.",
+        Kind = ConnectionCapabilityKinds.HttpApi,
+        Verification = ConnectionVerificationExpectation.UnsupportedOk)]
+    public required ISampleDirectoryApiClient DirectoryApi { get; init; }
+}
+
 internal static class ApiPollingIntegrationConfiguration
 {
-    internal static IReadOnlyList<IntegrationSettingDefinition> Settings { get; } =
-    [
-        PageSize(),
-        MaxRecordsPerSync(),
-        IncludeDeleted(),
-        FailOnRecordError(),
-        StrictModeDefault(),
-    ];
-
-    internal static IReadOnlyList<ConnectionRequirementDefinition> Connections { get; } =
-    [
-        DirectoryApi(),
-    ];
-
-    internal static IReadOnlyList<ProcedureRequirementSet> Procedures { get; } =
-    [
-        new ProcedureRequirementSet
-        {
-            ProcedureId = "Sample.ApiPolling.procedures.poll",
-            RequiredConnectionKeys = [ApiPollingConnectionKeys.DirectoryApi],
-        },
-    ];
-
-    private static ConnectionRequirementDefinition DirectoryApi() =>
-        new()
-        {
-            Key = ApiPollingConnectionKeys.DirectoryApi,
-            DisplayName = "Directory API",
-            Description =
-                "Sample directory API client used to poll external account snapshots.",
-            IsRequired = true,
-            CapabilityContractType = typeof(ISampleDirectoryApiClient).FullName!,
-            CapabilityKind = ConnectionCapabilityKinds.HttpApi,
-            VerificationExpectation = ConnectionVerificationExpectation.UnsupportedOk,
-            Order = 1,
-        };
-
-    private static IntegrationSettingDefinition PageSize() =>
-        new()
-        {
-            Key = ApiPollingSettingKeys.PageSize,
-            DisplayName = "Page size",
-            Description = "API page size when polling directory snapshots.",
-            ValueKind = IntegrationSettingValueKind.Integer,
-            IsRequired = false,
-            DefaultValue = ApiPollingSettingDefaults.PageSize,
-            Order = 1,
-        };
-
-    private static IntegrationSettingDefinition MaxRecordsPerSync() =>
-        new()
-        {
-            Key = ApiPollingSettingKeys.MaxRecordsPerSync,
-            DisplayName = "Max records per sync",
-            Description =
-                "Records beyond this limit are Skipped with skipped_max_records (not silently ignored).",
-            ValueKind = IntegrationSettingValueKind.Integer,
-            IsRequired = false,
-            DefaultValue = ApiPollingSettingDefaults.MaxRecordsPerSync,
-            Order = 2,
-        };
-
-    private static IntegrationSettingDefinition IncludeDeleted() =>
-        new()
-        {
-            Key = ApiPollingSettingKeys.IncludeDeleted,
-            DisplayName = "Include deleted",
-            Description =
-                "When enabled, tombstoned records and records missing from the latest snapshot are classified as deleted.",
-            ValueKind = IntegrationSettingValueKind.Boolean,
-            IsRequired = false,
-            DefaultValue = ApiPollingSettingDefaults.IncludeDeleted,
-            Order = 3,
-        };
-
-    private static IntegrationSettingDefinition FailOnRecordError() =>
-        new()
-        {
-            Key = ApiPollingSettingKeys.FailOnRecordError,
-            DisplayName = "Fail on record error",
-            Description =
-                "Stop after the first failed record; remaining known records are Skipped with skipped_fail_on_record_error.",
-            ValueKind = IntegrationSettingValueKind.Boolean,
-            IsRequired = false,
-            DefaultValue = ApiPollingSettingDefaults.FailOnRecordError,
-            Order = 4,
-        };
-
-    private static IntegrationSettingDefinition StrictModeDefault() =>
-        new()
-        {
-            Key = ApiPollingSettingKeys.StrictModeDefault,
-            DisplayName = "Strict mode default",
-            Description =
-                "When enabled and the procedure does not pass strictMode, any record failure finalizes the sync as Failed and emits sync.failed.",
-            ValueKind = IntegrationSettingValueKind.Boolean,
-            IsRequired = false,
-            DefaultValue = ApiPollingSettingDefaults.StrictModeDefault,
-            Order = 5,
-        };
+    internal static IntegrationConfiguration Create() => IntegrationConfiguration.Empty
+        .WithSettings<ApiPollingSettings>()
+        .WithConnections<ApiPollingConnections>()
+        .ForProcedure("Sample.ApiPolling.procedures.poll", needs => needs.Connection<ApiPollingConnections>(c => c.DirectoryApi));
 }

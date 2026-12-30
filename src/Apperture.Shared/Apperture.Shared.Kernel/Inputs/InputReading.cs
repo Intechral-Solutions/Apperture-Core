@@ -24,6 +24,12 @@ public static class InputReading
         {
             if (!parameters.TryGetValue(field.Name, out var raw))
                 continue;
+            if (field.Type == InputType.Secret && raw is SecretInput secret)
+            {
+                property.SetValue(inputs, secret);
+                continue;
+            }
+
             if (!InputValueConverter.TryConvert(field.Type, raw, out var value, out var problem))
             {
                 problems.Add(new InputProblem(field.Name, $"{field.DisplayName} {problem}"));
@@ -43,6 +49,14 @@ public static class InputReading
                 }
 
                 value = Enum.Parse(target, choice);
+            }
+            else if (target == typeof(Uri))
+            {
+                value = new Uri((string)value, UriKind.Absolute);
+            }
+            else if (target == typeof(TimeZoneInfo))
+            {
+                value = TimeZoneInfo.FindSystemTimeZoneById((string)value);
             }
             else if (value is long whole && target != typeof(long))
             {
