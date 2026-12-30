@@ -43,6 +43,9 @@ public sealed record PlatformSettingResolvedDto
 
     public bool RequiresRestart { get; init; }
 
+    /// <summary>Rarely needed, so the editor keeps it out of sight until it is asked for.</summary>
+    public bool IsAdvanced { get; init; }
+
     public string? RowVersionBase64 { get; init; }
 
     /// <summary>Why the saved value cannot be used, or null.</summary>
@@ -113,6 +116,7 @@ public static class PlatformSettingsDtoMapper
             Source = value.Source.ToString(),
             IsEditable = value.IsEditable,
             RequiresRestart = value.RequiresRestart,
+            IsAdvanced = value.IsAdvanced,
             RowVersionBase64 = value.RowVersionBase64,
             MinInteger = value.MinInteger,
             Problem = value.Problem,

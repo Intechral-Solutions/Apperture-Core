@@ -95,7 +95,7 @@
     {
       "id": "rt-start-claims", "kind": "mapped",
       "paths": ["src/Apperture.RuntimePlane/Apperture.RuntimePlane.Engine/Claims/**", "**/StartRequestWorker.cs", "**/WorkflowStartRequestProcessor.cs", "**/OperationStartRequestProcessor.cs", "**/*StartRequestLeaseOptions.cs", "**/StepExecutionOptions.cs", "**/IClaimableStartRequest.cs", "**/WorkflowStartRequestEntity.cs", "**/OperationStartRequestEntity.cs"],
-      "tests": ["StartRequestClaimTests", "StartRequestClaimSqlServerTests", "StartRequestWorkerTests", "OperationStartRequestProcessorTests", "WorkflowCancelTests"],
+      "tests": ["StartRequestClaimTests", "StartRequestClaimSqlServerTests", "StepTimeLimitSettingsTests", "StartRequestWorkerTests", "OperationStartRequestProcessorTests", "WorkflowCancelTests"],
       "reason": "which worker holds a run, how the claim is renewed, and that each change to a run is saved under its claim"
     },
     {
@@ -107,7 +107,7 @@
     {
       "id": "rt-module-settings", "kind": "mapped",
       "paths": ["src/Apperture.Shared/Apperture.Shared.Kernel/Inputs/**", "src/Apperture.ModuleSdk/Apperture.ModuleSdk.Integration/Configuration/**", "src/Apperture.ModuleSdk/Apperture.ModuleSdk.Integration/Readiness/**", "src/Apperture.Core/Apperture.Core.Application/PlatformSettings/**", "**/IntegrationSettings*.cs", "**/IntegrationSettings.razor", "src/Apperture.Modules/**/*IntegrationConfiguration.cs"],
-      "tests": ["IntegrationConfigurationTests", "ModuleSettingValueTests", "ModuleSettingsSqlServerTests", "ModuleConfigurationReadinessTests", "ConfigurationReadinessEvaluatorTests", "IntegrationSettingsAccessorSecretTests", "SettingAuditValuePolicyTests", "SettingSecretOwnershipSqlServerTests", "SingleInputReaderSourceGuardTests", "HelloWorldDemoIntegrationSettingsTests", "IntegrationSettingProblemUiTests"],
+      "tests": ["IntegrationConfigurationTests", "ModuleSettingValueTests", "ModuleSettingsSqlServerTests", "ModuleConfigurationReadinessTests", "ConfigurationReadinessEvaluatorTests", "IntegrationSettingsAccessorSecretTests", "SettingAuditValuePolicyTests", "SettingSecretOwnershipSqlServerTests", "SingleInputReaderSourceGuardTests", "HelloWorldDemoIntegrationSettingsTests", "IntegrationSettingProblemUiTests", "IntegrationAdvancedSettingsUiTests"],
       "reason": "how a module describes its settings and connections, and how a saved setting is checked, stored, shown and read by a step"
     },
     {

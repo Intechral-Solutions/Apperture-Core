@@ -1,4 +1,6 @@
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Persistence.SqlServer.Options;
+using Microsoft.Extensions.Logging;
 
 namespace Apperture.RuntimePlane.Engine.Claims;
 
@@ -10,5 +12,29 @@ internal static class StepTimeLimits
     {
         var limit = ofIntegration ?? ofModule ?? options.DefaultTimeLimit;
         return limit < options.MaxTimeLimit ? limit : options.MaxTimeLimit;
+    }
+
+    /// <summary>The limit an operator set for the integration, or null. A saved limit that cannot be used is logged and counts as not set.</summary>
+    public static async Task<TimeSpan?> OfIntegrationAsync(
+        IIntegrationSettingsResolver? settings,
+        string? integrationId,
+        string moduleId,
+        string key,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        if (settings is null || string.IsNullOrWhiteSpace(integrationId))
+            return null;
+
+        var saved = await settings.GetResolvedAsync(integrationId, moduleId, key, cancellationToken);
+        if (saved is not { HasPlatformOverride: true })
+            return null;
+        if (saved is { Problem: null, CurrentValue: TimeSpan limit })
+            return limit;
+
+        logger?.LogWarning(
+            "The time limit {SettingKey} saved for integration {IntegrationId} cannot be used, so the module's or the worker's own limit applies. {Problem}",
+            key, integrationId, saved.Problem);
+        return null;
     }
 }

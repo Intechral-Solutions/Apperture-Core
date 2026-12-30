@@ -1,4 +1,5 @@
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Workflow;
 using Apperture.ModuleSdk.Abstractions;
@@ -120,6 +121,7 @@ public sealed class StartRequestWorker : BackgroundService
                 var integrationExecution = scope.ServiceProvider.GetService<IOptions<IntegrationExecutionOptions>>();
                 var lifecycleEmitter = scope.ServiceProvider.GetService<ExecutionLifecyclePlatformEventEmitter>();
                 var procedures = scope.ServiceProvider.GetRequiredService<IProcedureRegistryService>();
+                var timeLimits = scope.ServiceProvider.GetRequiredService<IIntegrationSettingsResolver>();
                 var processor = new WorkflowStartRequestProcessor(
                     db,
                     executor,
@@ -132,7 +134,8 @@ public sealed class StartRequestWorker : BackgroundService
                     audit,
                     integrationExecution,
                     lifecycleEmitter,
-                    _stepExecution);
+                    _stepExecution,
+                    timeLimits);
                 var operationRegistry = scope.ServiceProvider.GetRequiredService<IOperationRegistryService>();
                 var operationProcessor = new OperationStartRequestProcessor(
                     db,
@@ -146,7 +149,8 @@ public sealed class StartRequestWorker : BackgroundService
                     audit,
                     integrationExecution,
                     lifecycleEmitter,
-                    _stepExecution);
+                    _stepExecution,
+                    timeLimits);
 
                 // Best-effort: attempt a small batch each poll. The database compares the expiry with its own clock, as the claim itself does.
                 var pending = await db.WorkflowStartRequests.AsNoTracking()

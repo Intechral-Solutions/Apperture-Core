@@ -441,6 +441,8 @@ new OperationDefinition(id, "Refresh", ModuleId, OperationCategory.Command, null
 ```
 
 - Choose what the slowest normal run needs, with room to spare. The limit is for a step that is stuck.
+- An operator can change the limit for one integration, on its settings page under **Advanced settings**. Apperture makes that setting for every step and operation, so declare none yourself.
+- A saved change belongs to the workflow's id and the step's name. After you rename either, your own limit applies again.
 - The worker's own maximum, 24 hours by default, caps every limit.
 - The worker does not start when a limit is zero or negative, or names a step that the workflow does not have.
 

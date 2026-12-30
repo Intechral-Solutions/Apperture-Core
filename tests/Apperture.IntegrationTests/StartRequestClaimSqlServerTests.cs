@@ -3,13 +3,16 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Reflection;
 using Apperture.Core.Application.Execution;
+using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.OperationItems;
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Operations;
 using Apperture.Core.Domain.Workflow;
 using Apperture.IntegrationTests.Audit;
 using Apperture.ModuleSdk.Abstractions;
+using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Migrations;
 using Apperture.Persistence.SqlServer.Options;
@@ -968,6 +971,24 @@ public sealed partial class StartRequestClaimSqlServerTests
         /// <summary>What the module sets in code, for every step.</summary>
         public TimeSpan? TimeLimit { get; set; }
 
+        /// <summary>The integration the seeded run belongs to.</summary>
+        public string? Integration { get; set; }
+
+        /// <summary>Saves a time limit of an integration as it is stored, for the first step or the operation.</summary>
+        public async Task SaveTimeLimitAsync(string integration, string valueJson)
+        {
+            await using var db = Scratch.NewDb();
+            await new SqlPlatformSettingValueRepository(db).UpsertAsync(
+                new PlatformSettingValue
+                {
+                    Key = _workflow ? StepTimeLimitSettings.KeyOfStep("Test.Flow", "one") : StepTimeLimitSettings.KeyOfOperation("Test.Act"),
+                    ScopeKind = PlatformSettingScopeConstants.IntegrationKind,
+                    ScopeId = integration,
+                    ValueJson = valueJson
+                },
+                expectedRowVersion: null);
+        }
+
         /// <summary>A workflow of two steps, or the one step an operation has.</summary>
         public string[] StepNames => _workflow ? ["one", "two"] : ["Act"];
 
@@ -986,9 +1007,9 @@ public sealed partial class StartRequestClaimSqlServerTests
             AddRun(db, Run, "requested");
             var now = DateTimeOffset.UtcNow;
             if (_workflow)
-                db.WorkflowStartRequests.Add(new WorkflowStartRequestEntity { RunId = Run, WorkflowInstanceId = "i-" + Run, WorkflowDefinitionId = "Test.Flow", CreatedAt = now, Status = "requested" });
+                db.WorkflowStartRequests.Add(new WorkflowStartRequestEntity { RunId = Run, WorkflowInstanceId = "i-" + Run, WorkflowDefinitionId = "Test.Flow", IntegrationId = Integration, CreatedAt = now, Status = "requested" });
             else
-                db.OperationStartRequests.Add(new OperationStartRequestEntity { RunId = Run, OperationInstanceId = "i-" + Run, OperationDefinitionId = "Test.Act", CreatedAt = now, Status = "requested" });
+                db.OperationStartRequests.Add(new OperationStartRequestEntity { RunId = Run, OperationInstanceId = "i-" + Run, OperationDefinitionId = "Test.Act", IntegrationId = Integration, CreatedAt = now, Status = "requested" });
             await db.SaveChangesAsync();
         }
 
@@ -1036,6 +1057,10 @@ public sealed partial class StartRequestClaimSqlServerTests
             services.AddScoped<IWorkflowExecutor, StepExecutor>();
             services.AddSingleton<IWorkflowDefinitionResolver>(new Definitions(TimeLimit));
             services.AddSingleton<IOperationRegistryService>(new Definitions(TimeLimit));
+            services.AddSingleton<IIntegrationSettingDefinitionRegistry>(new CompositeIntegrationSettingDefinitionRegistry(
+                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [new Definitions(TimeLimit)]));
+            services.AddScoped<IPlatformSettingValueRepository, SqlPlatformSettingValueRepository>();
+            services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
             services.AddSingleton(Unused<IModuleRegistryService>.Create());
             services.AddSingleton(Unused<IProcedureRegistryService>.Create());
             return services.BuildServiceProvider(validateScopes: true);
@@ -1059,15 +1084,16 @@ public sealed partial class StartRequestClaimSqlServerTests
             var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
             var executor = new ScopedStepExecutor(services.GetRequiredService<IServiceScopeFactory>());
             var definitions = new Definitions(TimeLimit);
+            var settings = scope.ServiceProvider.GetRequiredService<IIntegrationSettingsResolver>();
             if (_workflow)
             {
                 var p = new WorkflowStartRequestProcessor(
-                    db, executor, definitions, name, Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps));
+                    db, executor, definitions, name, Options.Create(new WorkflowStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps), settings: settings);
                 return new WorkerUnderTest(p.TryClaimAsync, p.ProcessClaimedAsync);
             }
 
             var o = new OperationStartRequestProcessor(
-                db, executor, definitions, name, Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps));
+                db, executor, definitions, name, Options.Create(new OperationStartRequestLeaseOptions { LeaseDuration = Lease, RenewInterval = Renew }), procedures: null, stepExecution: Options.Create(Steps), settings: settings);
             return new WorkerUnderTest(o.TryClaimAsync, o.ProcessClaimedAsync);
         }
 
@@ -1186,16 +1212,24 @@ public sealed partial class StartRequestClaimSqlServerTests
         }
     }
 
-    private sealed class Definitions(TimeSpan? timeLimit) : IWorkflowDefinitionResolver, IOperationRegistryService
+    private sealed class Definitions(TimeSpan? timeLimit) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
     {
         private OperationDefinition Act { get; } =
             new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit };
 
+        private WorkflowDefinition Flow { get; } = new(new WorkflowDefinitionId("Test.Flow"), "Flow", "Test", ["one", "two"])
+        {
+            StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>()
+        };
+
+        public ModuleManifest GetManifest() => new("Test", "Test", "1.0.0", "");
+
+        public IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(CancellationToken cancellationToken = default) => new[] { Flow }.ToAsyncEnumerable();
+
+        public IAsyncEnumerable<OperationDefinition> GetOperationsAsync(CancellationToken cancellationToken = default) => new[] { Act }.ToAsyncEnumerable();
+
         public ValueTask<WorkflowDefinition?> GetByIdAsync(WorkflowDefinitionId id, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<WorkflowDefinition?>(new WorkflowDefinition(id, "Flow", "Test", ["one", "two"])
-            {
-                StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>()
-            });
+            ValueTask.FromResult<WorkflowDefinition?>(Flow);
 
         public ValueTask<IReadOnlyList<OperationDefinition>> ListAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<OperationDefinition>>([Act]);
         public ValueTask<OperationDefinition?> GetOperationAsync(OperationId operationId, CancellationToken cancellationToken = default) => ValueTask.FromResult<OperationDefinition?>(Act);

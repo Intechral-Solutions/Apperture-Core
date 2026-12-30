@@ -68,6 +68,50 @@ public sealed partial class StartRequestClaimSqlServerTests
         (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
     }
 
+    /// <summary>The worker is the hosted one, so this also shows that it hands the saved limits to both processors.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task The_time_limit_of_an_integration_replaces_a_longer_one_of_the_module(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        bench.TimeLimit = TimeSpan.FromHours(1);
+        bench.Integration = "int-a";
+        await bench.SaveTimeLimitAsync("int-a", "\"00:00:01\"");
+        await bench.SeedAsync();
+        await using var services = bench.Services((_, stop) => Task.Delay(Timeout.Infinite, stop));
+        using var worker = bench.HostedWorker(services);
+
+        await worker.StartAsync(default);
+        await bench.WaitForAsync(x => x.Statuses.All(s => s == "failed"), TimeSpan.FromSeconds(30));
+        await worker.StopAsync(default);
+
+        (await bench.ReadAsync()).Failure.Should().Contain("time limit of 1 second");
+    }
+
+    [Theory]
+    [InlineData(true, "int-a", "\"01:00:00\"", "completed")]
+    [InlineData(false, "int-a", "\"01:00:00\"", "completed")]
+    [InlineData(true, "int-b", "\"01:00:00\"", "failed")]
+    [InlineData(false, "int-b", "\"01:00:00\"", "failed")]
+    [InlineData(true, "int-a", "\"soon\"", "failed")]
+    [InlineData(false, "int-a", "\"soon\"", "failed")]
+    [InlineData(true, "int-a", "\"00:00:00\"", "failed")]
+    [InlineData(false, "int-a", "\"00:00:00\"", "failed")]
+    public async Task Only_a_usable_limit_of_the_same_integration_gives_a_step_more_time(bool workflow, string savedFor, string valueJson, string expected)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi: true);
+        bench.TimeLimit = TimeSpan.FromSeconds(1);
+        bench.Integration = "int-a";
+        await bench.SaveTimeLimitAsync(savedFor, valueJson);
+        await bench.SeedAsync();
+        var worker = bench.Worker("A", (step, stop) => step.Name == bench.FirstStep ? Task.Delay(TimeSpan.FromSeconds(3), stop) : Task.CompletedTask);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        (await bench.ReadAsync()).Statuses.Should().AllBe(expected);
+    }
+
     /// <summary>The handler blocks its thread and never looks at the token. The worker must not wait for it, and it must not change the run.</summary>
     [Theory]
     [MemberData(nameof(Cases))]

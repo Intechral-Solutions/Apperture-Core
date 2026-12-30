@@ -35,6 +35,8 @@ public sealed record PlatformSettingResolvedValue
 
     public bool RequiresRestart { get; init; }
 
+    public bool IsAdvanced { get; init; }
+
     public string? RowVersionBase64 { get; init; }
 
     public int? MinInteger { get; init; }

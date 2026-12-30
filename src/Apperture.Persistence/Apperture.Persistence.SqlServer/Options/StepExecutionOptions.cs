@@ -1,3 +1,5 @@
+using Apperture.Core.Application.PlatformSettings;
+
 namespace Apperture.Persistence.SqlServer.Options;
 
 /// <summary>How long a step may run, and how a running step is told to stop.</summary>
@@ -28,7 +30,7 @@ public sealed class StepExecutionOptions
     {
         if (DefaultTimeLimit <= TimeSpan.Zero || MaxTimeLimit < DefaultTimeLimit)
             return "DefaultTimeLimit must be longer than zero, and not longer than MaxTimeLimit.";
-        if (MaxTimeLimit > TimeSpan.FromDays(7))
+        if (MaxTimeLimit > StepTimeLimitSettings.Longest)
             return "MaxTimeLimit must not be longer than seven days.";
         if (StopGrace <= TimeSpan.Zero || StopGrace > TimeSpan.FromMinutes(10))
             return "StopGrace must be longer than zero, and at most ten minutes.";

@@ -2,6 +2,7 @@ using Apperture.Core.Application;
 using Apperture.Core.Application.ControlFacade;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Audit;
 using Apperture.Core.Domain.Operations;
@@ -36,6 +37,7 @@ public sealed class OperationStartRequestProcessor
     private readonly IAuditService? _audit;
     private readonly ILogger? _logger;
     private readonly StepExecutionOptions _steps;
+    private readonly IIntegrationSettingsResolver? _settings;
     private readonly StartClaims<OperationStartRequestEntity> _claims;
 
     private readonly IntegrationExecutionOptions? _integrationExecution;
@@ -54,12 +56,14 @@ public sealed class OperationStartRequestProcessor
         IAuditService? audit = null,
         IOptions<IntegrationExecutionOptions>? integrationExecution = null,
         ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null,
-        IOptions<StepExecutionOptions>? stepExecution = null)
+        IOptions<StepExecutionOptions>? stepExecution = null,
+        IIntegrationSettingsResolver? settings = null)
     {
         _db = db;
         _executor = executor;
         _operationRegistry = operationRegistry;
         _steps = stepExecution?.Value ?? new StepExecutionOptions();
+        _settings = settings;
         _claims = new StartClaims<OperationStartRequestEntity>(db, StartClaimSql.OperationTable, workerId, leaseOptions.Value, _steps, logger);
         _logger = logger;
         _moduleRegistry = moduleRegistry;
@@ -113,6 +117,13 @@ public sealed class OperationStartRequestProcessor
         }
 
         var stepName = definition.Name; // MVP contract: operation name == single handler step name.
+        var ofIntegration = await StepTimeLimits.OfIntegrationAsync(
+            _settings,
+            IntegrationOf(rows.Request, rows.Run),
+            definition.ModuleId,
+            StepTimeLimitSettings.KeyOfOperation(definition.Id.Value),
+            _logger,
+            cancellationToken);
         var started = await _claims.SaveAsync(claim, (request, token) => StartStepAsync(request, stepName, token), cancellationToken);
         if (!started.Held)
             return;
@@ -130,7 +141,7 @@ public sealed class OperationStartRequestProcessor
             return;
         }
 
-        var limit = StepTimeLimits.Choose(ofIntegration: null, definition.TimeLimit, _steps);
+        var limit = StepTimeLimits.Choose(ofIntegration, definition.TimeLimit, _steps);
         var run = await RunStepAsync(claim, definition, step, limit, parameters, cancellationToken);
         if (run.End == StepEnd.Interrupted)
         {
@@ -267,6 +278,9 @@ public sealed class OperationStartRequestProcessor
         return new StartedStep(rows, stepName, attempt);
     }
 
+    private string? IntegrationOf(OperationStartRequestEntity request, OperationRunEntity run) =>
+        request.IntegrationId ?? run.IntegrationId ?? _integrationExecution?.DefaultIntegrationId;
+
     private Task<StepRun> RunStepAsync(
         StartClaim claim,
         OperationDefinition definition,
@@ -293,7 +307,7 @@ public sealed class OperationStartRequestProcessor
             instance.CorrelationKey,
             instance.CurrentStepName,
             instance.Version);
-        var integrationScope = request.IntegrationId ?? run.IntegrationId ?? _integrationExecution?.DefaultIntegrationId;
+        var integrationScope = IntegrationOf(request, run);
         string? scheduleId = ControlFacade.TryParseScheduleId(instance.CorrelationKey, out var parsed) ? parsed : null;
         return _claims.RunStepAsync(
             claim,

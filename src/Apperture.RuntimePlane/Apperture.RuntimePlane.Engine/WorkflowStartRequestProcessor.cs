@@ -2,6 +2,7 @@ using Apperture.Core.Application;
 using Apperture.Core.Application.ControlFacade;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Audit;
 using Apperture.Core.Domain.Workflow;
@@ -36,6 +37,7 @@ public sealed class WorkflowStartRequestProcessor
     private readonly ILogger? _logger;
     private readonly string _workerId;
     private readonly StepExecutionOptions _steps;
+    private readonly IIntegrationSettingsResolver? _settings;
     private readonly StartClaims<WorkflowStartRequestEntity> _claims;
     private readonly IntegrationExecutionOptions? _integrationExecution;
     private readonly ExecutionLifecyclePlatformEventEmitter? _lifecycleEmitter;
@@ -53,13 +55,15 @@ public sealed class WorkflowStartRequestProcessor
         IAuditService? audit = null,
         IOptions<IntegrationExecutionOptions>? integrationExecution = null,
         ExecutionLifecyclePlatformEventEmitter? lifecycleEmitter = null,
-        IOptions<StepExecutionOptions>? stepExecution = null)
+        IOptions<StepExecutionOptions>? stepExecution = null,
+        IIntegrationSettingsResolver? settings = null)
     {
         _db = db;
         _executor = executor;
         _definitionResolver = definitionResolver;
         _workerId = workerId;
         _steps = stepExecution?.Value ?? new StepExecutionOptions();
+        _settings = settings;
         _claims = new StartClaims<WorkflowStartRequestEntity>(db, StartClaimSql.WorkflowTable, workerId, leaseOptions.Value, _steps, logger);
         _logger = logger;
         _moduleRegistry = moduleRegistry;
@@ -138,12 +142,20 @@ public sealed class WorkflowStartRequestProcessor
         {
             cancellationToken.ThrowIfCancellationRequested();
             var stepName = definition.StepNames[stepIndex];
+            // Read for each step, so that a changed limit counts from the next step on.
+            var ofIntegration = await StepTimeLimits.OfIntegrationAsync(
+                _settings,
+                IntegrationOf(rows.Request, rows.Instance),
+                definition.ModuleId,
+                StepTimeLimitSettings.KeyOfStep(definition.Id.Value, stepName),
+                _logger,
+                cancellationToken);
             var started = await _claims.SaveAsync(claim, (request, token) => StartStepAsync(request, stepName, token), cancellationToken);
             if (!started.Held || started.Value is not { } step)
                 return;
 
             var limit = StepTimeLimits.Choose(
-                ofIntegration: null,
+                ofIntegration,
                 definition.StepTimeLimits.TryGetValue(stepName, out var ofModule) ? ofModule : null,
                 _steps);
             var run = await RunStepAsync(claim, definition, step, limit, parameters, cancellationToken);
@@ -302,6 +314,9 @@ public sealed class WorkflowStartRequestProcessor
         return new StartedStep(rows, stepName, attempt);
     }
 
+    private string? IntegrationOf(WorkflowStartRequestEntity request, WorkflowInstanceEntity instance) =>
+        request.IntegrationId ?? instance.IntegrationId ?? _integrationExecution?.DefaultIntegrationId;
+
     private Task<StepRun> RunStepAsync(
         StartClaim claim,
         WorkflowDefinition definition,
@@ -322,7 +337,7 @@ public sealed class WorkflowStartRequestProcessor
             instance.CorrelationKey,
             instance.CurrentStepName,
             instance.Version);
-        var integrationScope = request.IntegrationId ?? instance.IntegrationId ?? _integrationExecution?.DefaultIntegrationId;
+        var integrationScope = IntegrationOf(request, instance);
         string? scheduleId = ControlFacade.TryParseScheduleId(instance.CorrelationKey, out var parsed) ? parsed : null;
         return _claims.RunStepAsync(
             claim,

@@ -1,6 +1,7 @@
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.PlatformSettings;
+using Apperture.ModuleSdk.Abstractions;
 using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.RuntimePlane.Engine.Integration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,7 +28,8 @@ public static class IntegrationRuntimeServiceCollectionExtensions
         services.AddSingleton<IIntegrationSettingDefinitionRegistry>(sp =>
             new CompositeIntegrationSettingDefinitionRegistry(
                 sp.GetRequiredService<IntegrationSettingDefinitionRegistry>(),
-                sp.GetRequiredService<IIntegrationConfigurationRegistry>()));
+                sp.GetRequiredService<IIntegrationConfigurationRegistry>(),
+                sp.GetRequiredService<IEnumerable<IModule>>()));
         services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
         return services;
     }
