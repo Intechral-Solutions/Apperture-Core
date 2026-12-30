@@ -5,6 +5,7 @@
 
 @inject NavigationManager Nav
 @inject ShellOrientationService ShellOrientation
+@inject DomainMenuService DomainMenus
 
 @* Browser tab and history title: the same title the top bar shows, qualified by the route label
    (for example "Connection — <name>"). It updates when a page publishes its record name. *@
@@ -48,6 +49,7 @@
         // after first paint so PageHeader cannot StateHasChanged this subtree mid first paint.
         _listenToLocation = true;
         Nav.LocationChanged += OnLocationChanged;
+        DomainMenus.Changed += OnMenusChanged;
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -83,6 +85,7 @@
         _acceptPageContext = false;
         Nav.LocationChanged -= OnLocationChanged;
         ShellOrientation.Changed -= OnShellOrientationChanged;
+        DomainMenus.Changed -= OnMenusChanged;
         _location.Dispose();
     }
 
@@ -124,6 +127,27 @@
         });
     }
 
+    private void OnMenusChanged() =>
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed)
+                return;
+
+            // For most people the links stay the same, and nothing is redrawn.
+            var parents = PermittedParents();
+            if (parents.SequenceEqual(_parents))
+                return;
+
+            _parents = parents;
+            StateHasChanged();
+        });
+
+    // Until the menus arrive the trail keeps the area's main page.
+    private IReadOnlyList<BreadcrumbItem> PermittedParents() =>
+        DomainMenus.LastLoaded is null
+            ? _location.Parents
+            : BreadcrumbAreaLinks.Apply(_location.Parents, DomainMenus.GetDomain);
+
     private bool ApplyFromUri(bool force)
     {
         var changed = force
@@ -133,7 +157,7 @@
         if (!changed && !force)
             return false;
 
-        _parents = _location.Parents;
+        _parents = PermittedParents();
         ApplyTitleSubtitle();
         return true;
     }

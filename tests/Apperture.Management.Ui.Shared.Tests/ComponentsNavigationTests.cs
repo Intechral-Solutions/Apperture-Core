@@ -95,6 +95,7 @@ public sealed class ComponentsNavigationTests
         [
             SectionOwnerConstants.ControlCenter,
             SectionOwnerConstants.Integrations,
+            SectionOwnerConstants.Services,
             SectionOwnerConstants.BusinessData,
             SectionOwnerConstants.Config
         ]);

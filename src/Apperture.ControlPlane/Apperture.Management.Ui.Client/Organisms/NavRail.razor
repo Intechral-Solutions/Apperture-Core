@@ -89,8 +89,8 @@
         BuildMenuItems();
     }
 
-    // UIX-2: MainLayout owns post-paint LoadMenusAsync; rail is the sole Changed subscriber
-    // and also owns location SHC for active-domain highlight (layout no longer SHC every nav).
+    // UIX-2: MainLayout owns post-paint LoadMenusAsync. The rail and the top-bar trail subscribe to Changed.
+    // The rail also owns location SHC for active-domain highlight (layout no longer SHC every nav).
 
     public void Dispose()
     {
@@ -142,6 +142,7 @@
         var iconMap = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
         {
             [SectionOwnerConstants.Integrations] = typeof(PuzzlePieceIcon),
+            [SectionOwnerConstants.Services] = typeof(ServerStackIcon),
             [SectionOwnerConstants.BusinessData] = typeof(CircleStackIcon),
             ["Settings"] = typeof(WrenchScrewdriverIcon),
             ["Users"] = typeof(UsersIcon)

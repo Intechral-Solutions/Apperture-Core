@@ -23,7 +23,7 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
     }
 
     [Theory]
-    [InlineData("/runs/run-1", "Control Center", "Runs", "Run")]
+    [InlineData("/runs/run-1", "Integrations", "Runs", "Run")]
     [InlineData("/integrations/int-1", "Integrations", "Integration")]
     [InlineData("/demo/customers/C-100", "Business Data", "Customers", "C-100")]
     public void Resolve_detail_routes_without_prior_state(string path, params string[] expectedLabels)
@@ -48,7 +48,7 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
     public void Resolve_ignores_query_and_fragment(string path)
     {
         var crumbs = ManagementBreadcrumbResolver.Resolve(path);
-        crumbs.Select(c => c.Label).Should().Equal("Control Center", "Runs", "Run");
+        crumbs.Select(c => c.Label).Should().Equal("Integrations", "Runs", "Run");
         crumbs[^2].Href.Should().Be("/runs");
     }
 
@@ -112,7 +112,7 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
     {
         using var state = new ManagementBreadcrumbLocationState();
         state.Initialize("https://app.local/runs/run-1");
-        state.Parents.Select(c => c.Label).Should().Equal("Control Center", "Runs");
+        state.Parents.Select(c => c.Label).Should().Equal("Integrations", "Runs");
         state.Orientation.Title.Should().Be("Run");
     }
 
@@ -123,7 +123,7 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
         state.Initialize("https://app.local/dashboard");
         state.TryApplyLocation("https://app.local/runs").Should().BeTrue();
         state.Orientation.Title.Should().Be("Runs");
-        state.Parents.Should().ContainSingle(c => c.Label == "Control Center");
+        state.Parents.Should().ContainSingle(c => c.Label == "Integrations");
     }
 
     [Fact]

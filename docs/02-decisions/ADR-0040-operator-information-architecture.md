@@ -53,7 +53,7 @@ Live contract: [control-panel-ui.md](../01-architecture/control-panel-ui.md). De
 
 - Historical Epics 98–101 remain valid as prior steps; this ADR supersedes their rail/home orientation.
 - Later work (Integration Operations Hub, ResourceContext, Resource Catalog, final Business Data collections, Dashboard Panels, Applications/Services) is explicitly out of scope.
-- **2026-10-03 (RC1 program gate, decisions D-14 and D-15): partial supersession.** The rail and menu placement in this ADR are superseded as follows; the change is implemented by the NAV-2 epic and is **not yet in code**.
+- **2026-10-03 (RC1 program gate, decisions D-14 and D-15): partial supersession.** The rail and menu placement in this ADR are superseded as follows; NAV-2.3 puts it in code (2026-12-30).
   - The rail gains a fifth domain, **Services**. Target order: Control Center, Integrations, Services, Business Data, Config.
   - **Rule 2 is superseded in part.** Runs move from the Control Center menu to the Integrations domain as "All Runs". Blocked work remains the derived facet `/runs?status=blocked`. Scheduler cycle stays on Control Center.
   - **Rule 3 is superseded in part.** Schedules join the Integrations domain as "All Schedules". Connections join the Services domain as "All Connections". They are now reachable from the rail. They keep their own models.
