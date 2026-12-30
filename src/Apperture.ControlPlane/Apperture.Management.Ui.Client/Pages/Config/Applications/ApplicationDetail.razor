@@ -222,6 +222,7 @@
 
     private ResourceContextDto? _context;
     private ResourceContextOwnershipSummaryDto? _summary;
+    private bool _summaryFailed;
     private string? _resourcesType;
 
     private string _name = "";
@@ -290,13 +291,19 @@
                 _description = _context.Description ?? "";
                 _slug = _context.Slug;
 
-                var summaries = await Client.GetResourceContextSummaryAsync();
-                _summary = summaries.TryGetValue(_context.Id, out var s) ? s : null;
+                _summary = null;
+                _summaryFailed = false;
+                try
+                {
+                    var summaries = await Client.GetResourceContextSummaryAsync();
+                    _summary = summaries.TryGetValue(_context.Id, out var s) ? s : null;
+                }
+                catch (Exception)
+                {
+                    // The application itself was read, so the page stays.
+                    _summaryFailed = true;
+                }
             }
-        }
-        catch (Exception)
-        {
-            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {
@@ -318,7 +325,11 @@
     {
         var counts = ApplicationResourcesPresentation.LiveCounts(_summary);
         <p class="text-xs text-muted">
-            @if (_summary is null)
+            @if (_summaryFailed)
+            {
+                <span>The resource counts could not be loaded.</span>
+            }
+            else if (_summary is null)
             {
                 <span>No resources yet.</span>
             }

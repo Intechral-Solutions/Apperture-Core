@@ -62,9 +62,22 @@
     </PageHeader>
     <MismatchNotice OwnerResourceContextId="@_detail?.ResourceContextId" ResourceKindLabel="run" Historical="true" />
 
+    @* Shown whatever the page shows: a reload that fails must not hide that a new run was started. *@
+    @if (!string.IsNullOrEmpty(_actionMessage))
+    {
+        <ActionFeedback Message="@_actionMessage">
+            @if (!string.IsNullOrEmpty(_newRunId))
+            {
+                <div class="mt-2">
+                    <DrillInLink Href="@PreserveRunHref($"/runs/{_newRunId}")">Open new run: @_newRunId</DrillInLink>
+                </div>
+            }
+        </ActionFeedback>
+    }
+
     @if (_unavailable is { } unavailable)
     {
-        <ItemUnavailable Item="run" Status="unavailable" OnRetry="RefreshAsync" />
+        <ItemUnavailable Item="run" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
     }
     else if (_detail is null)
     {
@@ -72,18 +85,6 @@
     }
     else
     {
-        @if (!string.IsNullOrEmpty(_actionMessage))
-        {
-            <ActionFeedback Message="@_actionMessage">
-                @if (!string.IsNullOrEmpty(_newRunId))
-                {
-                    <div class="mt-2">
-                        <DrillInLink Href="@PreserveRunHref($"/runs/{_newRunId}")">Open new run: @_newRunId</DrillInLink>
-                    </div>
-                }
-            </ActionFeedback>
-        }
-
         @if (_returnAffordance is not null)
         {
             <div class="flex flex-wrap items-center gap-3 text-sm">
@@ -833,10 +834,12 @@
                 try { _blockedWork = await Client.GetBlockedWorkItemAsync(RunId); } catch { _blockedWork = null; }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // The run's actions or timeline could not be read. Without them the page would show a half-true run.
-            _unavailable = ItemReadStatus.Failed;
+            _unavailable = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden }
+                ? ItemReadStatus.Forbidden
+                : ItemReadStatus.Failed;
         }
         finally
         {

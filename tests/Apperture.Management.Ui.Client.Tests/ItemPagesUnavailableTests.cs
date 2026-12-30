@@ -1,15 +1,9 @@
 using System.Net;
 using System.Reflection;
-using Apperture.Management.Client;
 using Apperture.Management.Ui.Client.Pages.Attention;
-using Apperture.Management.Ui.Client.Services;
-using Apperture.Management.Ui.Shared.Options;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Moq;
 using Xunit;
 
 namespace Apperture.Management.Ui.Client.Tests;
@@ -58,7 +52,11 @@ public sealed class ItemPagesUnavailableTests : BunitContext
     [
         "EntraDirectoryUsers", "EntraDirectoryGroups", // search tools over an outside directory
         "NestedNavDemo", // developer sample
+        "DemoCustomersLegacyRedirect", "GovernanceRedirects", // old addresses that only forward
     ];
+
+    /// <summary>The server cannot be reached at all.</summary>
+    private const HttpStatusCode NoAnswer = 0;
 
     private static readonly Assembly Ui = typeof(AttentionContactGroupDetail).Assembly;
 
@@ -74,6 +72,7 @@ public sealed class ItemPagesUnavailableTests : BunitContext
                 data.Add(page, HttpStatusCode.NotFound);
                 data.Add(page, HttpStatusCode.Forbidden);
                 data.Add(page, HttpStatusCode.InternalServerError);
+                data.Add(page, NoAnswer);
             }
 
             return data;
@@ -87,7 +86,7 @@ public sealed class ItemPagesUnavailableTests : BunitContext
         var (_, address, item) = Pages.Single(p => p.Page == page);
         _server.Status = status;
 
-        var cut = Open(page, address);
+        var cut = ItemPages.Open(this, _server, page, address);
 
         cut.WaitForAssertion(() => cut.Markup.Should().Contain(status switch
         {
@@ -97,7 +96,7 @@ public sealed class ItemPagesUnavailableTests : BunitContext
         }));
         cut.Markup.Should().NotContain(ServerText);
         cut.FindAll(".ui-state-panel").Should().ContainSingle("one message, not one for each part of the page");
-        if (status != HttpStatusCode.InternalServerError)
+        if (status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
             return;
 
         var before = _server.Requests;
@@ -110,59 +109,10 @@ public sealed class ItemPagesUnavailableTests : BunitContext
     {
         var withId = Ui.GetTypes()
             .Where(t => t.GetCustomAttributes<RouteAttribute>().Any(r => r.Template.Contains('{')))
-            .Where(t => !IsRedirect(t))
             .Select(t => t.Name)
             .Except(NotItemPages);
 
         withId.Should().BeEquivalentTo(Pages.Select(p => p.Page));
-    }
-
-    // Old addresses that only forward to the page that replaced them.
-    private static bool IsRedirect(Type page) => page.Name.Contains("Redirect", StringComparison.Ordinal);
-
-    private IRenderedComponent<IComponent> Open(string page, string address)
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        var capabilities = new Mock<IOperatorCapabilitiesService>();
-        capabilities.Setup(c => c.GetCapabilitiesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(EveryCapability());
-
-        Services.AddLogging();
-        Services.AddOptions<ShellUiOptions>();
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        Services.AddAppertureShellServices();
-        Services.AddItemUnavailable();
-        Services.AddSingleton<IManagementClient>(
-            new ManagementClient(new HttpClient(_server) { BaseAddress = new Uri("https://api.example/api/") }));
-        Services.AddSingleton(capabilities.Object);
-        Services.GetRequiredService<NavigationManager>().NavigateTo(address);
-
-        var type = Ui.GetTypes().Single(t => t.Name == page && t.GetCustomAttributes<RouteAttribute>().Any());
-        return Render<IComponent>(builder =>
-        {
-            builder.OpenComponent(0, type);
-            foreach (var (name, value) in RouteValues(type, address))
-                builder.AddAttribute(1, name, value);
-            builder.CloseComponent();
-        });
-    }
-
-    private static IEnumerable<(string Name, string Value)> RouteValues(Type type, string address)
-    {
-        var parts = address.Split('/');
-        var template = type.GetCustomAttributes<RouteAttribute>()
-            .Select(r => r.Template.Split('/'))
-            .First(t => t.Length == parts.Length && t.Zip(parts).All(p => p.First.StartsWith('{') || p.First == p.Second));
-
-        return template.Zip(parts)
-            .Where(p => p.First.StartsWith('{'))
-            .Select(p => (p.First.Trim('{', '}', '?'), p.Second));
-    }
-
-    private static OperatorCapabilitiesDto EveryCapability()
-    {
-        var constructor = typeof(OperatorCapabilitiesDto).GetConstructors().Single(c => c.GetParameters().Length > 1);
-        return (OperatorCapabilitiesDto)constructor.Invoke(
-            constructor.GetParameters().Select(p => p.ParameterType == typeof(bool) ? (object)true : null).ToArray());
     }
 
     private sealed class FixedStatusHandler : HttpMessageHandler
@@ -176,6 +126,9 @@ public sealed class ItemPagesUnavailableTests : BunitContext
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _requests);
+            if (Status == NoAnswer)
+                throw new HttpRequestException(ServerText);
+
             return Task.FromResult(new HttpResponseMessage(Status)
             {
                 Content = new StringContent($$"""{"message":"{{ServerText}}"}""", System.Text.Encoding.UTF8, "application/json"),

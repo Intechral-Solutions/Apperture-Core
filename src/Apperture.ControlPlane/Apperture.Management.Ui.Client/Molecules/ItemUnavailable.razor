@@ -43,6 +43,13 @@
     /// <summary>Reads the item again.</summary>
     [Parameter, EditorRequired] public EventCallback OnRetry { get; set; }
 
+    protected override void OnParametersSet()
+    {
+        // A failed read may work later, so that page stays worth going back to.
+        if (Status is ItemReadStatus.Missing or ItemReadStatus.Forbidden)
+            PreviousPage.MarkCurrentUnavailable();
+    }
+
     private DomainMenuItem? List =>
         ItemListEntry.Find("/" + Nav.ToBaseRelativePath(Nav.Uri), DomainMenus.GetDomain);
 }

@@ -448,7 +448,15 @@
             return;
 
         _dataLoadKey = key;
+        _loading = true;
+        _unavailable = null;
         _integrationName = null;
+        _definitions = [];
+        _explicitSubscriptions = [];
+        _instances = [];
+        _outboxRows = [];
+        _attentionRouting = null;
+        _resolution = null;
         await LoadAsync();
     }
 
@@ -524,18 +532,14 @@
                 .ToList();
 
             if (_canManageSubscriptions)
-            {
-                var userPage = await Client.GetUserPageAsync(0, 200);
-                _users = userPage.Items;
-                _teams = await Client.ListOperationalTeamsAsync(includeDisabled: false);
-                _contacts = await Client.ListManagedContactsAsync(null, 200) ?? [];
-            }
+                await LoadRecipientChoicesAsync();
 
             await ApplyPostCreateContextAsync();
         }
         catch (Exception)
         {
-            _unavailable = ItemReadStatus.Failed;
+            // The integration itself was read, so the page stays.
+            _error = "Some of this page could not be loaded.";
         }
         finally
         {
@@ -546,6 +550,20 @@
                 EntityShellTitles.Detail(_integrationName, "Integration"),
                 "Notifications");
         }
+    }
+
+    // Each list needs its own permission, so one that is refused leaves the others and the rest of the page alone.
+    private async Task LoadRecipientChoicesAsync()
+    {
+        _users = [];
+        _teams = [];
+        _contacts = [];
+        var failed = false;
+        try { _users = (await Client.GetUserPageAsync(0, 200)).Items; } catch (Exception) { failed = true; }
+        try { _teams = await Client.ListOperationalTeamsAsync(includeDisabled: false); } catch (Exception) { failed = true; }
+        try { _contacts = await Client.ListManagedContactsAsync(null, 200) ?? []; } catch (Exception) { failed = true; }
+        if (failed)
+            _error = "Some of the people, teams or contacts to choose from could not be loaded.";
     }
 
     private async Task ApplyPostCreateContextAsync()

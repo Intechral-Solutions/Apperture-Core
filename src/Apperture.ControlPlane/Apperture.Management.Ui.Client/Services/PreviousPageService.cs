@@ -15,6 +15,8 @@ public sealed class PreviousPageService : IDisposable
 
     private readonly NavigationManager _navigation;
     private string _current;
+    private string? _previous;
+    private bool _currentUnavailable;
 
     public PreviousPageService(NavigationManager navigation)
     {
@@ -24,16 +26,37 @@ public sealed class PreviousPageService : IDisposable
     }
 
     /// <summary>The previous page's address inside the application, or null.</summary>
-    public string? Href { get; private set; }
+    public string? Href
+    {
+        get
+        {
+            // The router can draw the new page before this service hears about the navigation.
+            Observe(_navigation.Uri);
+            return _previous is not null && PathOf(_previous) != PathOf(_current) ? _previous : null;
+        }
+    }
+
+    /// <summary>The page on screen has nothing to show, so nobody should be sent back to it.</summary>
+    public void MarkCurrentUnavailable()
+    {
+        Observe(_navigation.Uri);
+        _currentUnavailable = true;
+    }
 
     public void Dispose() => _navigation.LocationChanged -= OnLocationChanged;
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Observe(e.Location);
+
+    private void Observe(string uri)
     {
-        var next = Address(e.Location);
+        var next = Address(uri);
         // A changed filter is the same page.
-        if (PathOf(next) != PathOf(_current) && CanGoBackTo(_current))
-            Href = _current;
+        if (PathOf(next) != PathOf(_current))
+        {
+            if (!_currentUnavailable && CanGoBackTo(_current))
+                _previous = _current;
+            _currentUnavailable = false;
+        }
 
         _current = next;
     }

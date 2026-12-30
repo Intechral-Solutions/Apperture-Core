@@ -69,6 +69,35 @@ public sealed class ItemUnavailableRenderTests : BunitContext
     }
 
     [Fact]
+    public void Going_back_is_right_even_when_the_page_is_drawn_before_the_service_hears_of_it()
+    {
+        Nav.NavigateTo("/schedules");
+        string? drawn = null;
+        PreviousPageService? previous = null;
+        // Subscribed first, as the router is.
+        Nav.LocationChanged += (_, _) => drawn = previous?.Href;
+        previous = Services.GetRequiredService<PreviousPageService>();
+        Nav.NavigateTo("/runs");
+
+        Nav.NavigateTo("/connections/c1");
+
+        drawn.Should().Be("/runs");
+    }
+
+    [Fact]
+    public void A_refused_page_is_not_a_page_to_go_back_to()
+    {
+        Nav.NavigateTo("/runs");
+        Services.GetRequiredService<PreviousPageService>();
+        Nav.NavigateTo("/runs/r1");
+        RenderMessage(ItemReadStatus.Forbidden);
+
+        Nav.NavigateTo("/runs/r2");
+
+        RenderMessage(ItemReadStatus.Forbidden).Find("a").GetAttribute("href").Should().Be("/runs");
+    }
+
+    [Fact]
     public void A_refused_item_opened_directly_leads_to_the_first_area()
     {
         Nav.NavigateTo("/runs/r1");

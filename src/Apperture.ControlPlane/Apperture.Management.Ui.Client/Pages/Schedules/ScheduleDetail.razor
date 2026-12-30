@@ -125,7 +125,7 @@
             <ActionFeedback Message="@_actionMessage" />
         }
 
-        <ItemUnavailable Item="schedule" Status="unavailable" OnRetry="RefreshAsync" />
+        <ItemUnavailable Item="schedule" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
     }
     else if (!string.IsNullOrEmpty(_error))
     {

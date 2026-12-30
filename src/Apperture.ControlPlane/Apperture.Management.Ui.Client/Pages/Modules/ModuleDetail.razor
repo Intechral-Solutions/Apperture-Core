@@ -36,7 +36,7 @@
             <ActionFeedback Message="@_actionMessage" />
         }
 
-        <ItemUnavailable Item="module" Status="unavailable" OnRetry="RefreshAsync" />
+        <ItemUnavailable Item="module" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
     }
     else if (_module is null && string.IsNullOrEmpty(_actionMessage))
     {

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`, not built, tested or reviewed |
+| Status | `in progress`, not built or tested |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [NAV-2.0 design gate](nav2-design-gate.md), section 9 and fact 7 |
 
@@ -12,7 +12,7 @@
 - **Typed reads.** The client's single-item reads return `ItemRead<T>` with `Found`, `Missing`, `Forbidden` or `Failed`. They throw only when the caller cancels. A missing sign-in counts as `Failed`; the sign-in recovery handles it.
 - **A changed item.** `ItemChangedNotice` is the layout for a feature that opens an item in an unexpected state. No feature uses it yet.
 - **No page addresses from the server.** Inventory, application resources, control center, control activity and dashboard results carry a `LinkTarget`, which names an item or a page. The client finds the address. These response fields changed: `href` became `link`, `navigationHref` became `navigationLink`, and `detailLink` is now an object.
-- The test email's button leads to the application's own address, not to a page in it. Without a configured address there is no button.
+- The test email's button leads to the configured base address, not to a page in it. Without a configured address there is no button. Where the API and the user interface have different addresses, the configured one decides where the button leads, as before.
 - `BuildCreateConnectionHref` is deleted.
 
 ### Additions to the design gate
@@ -20,10 +20,16 @@
 - Item type `runtime_instance`. The control center links to the page that lists one runtime's shutdown requests.
 - The id of a `shutdown_request` link is the runtime's id and the request's id joined with `~`, because the page needs both.
 - The page of a shutdown request says that the request is no longer available when the runtime's list does not hold it. Before, it showed the list with nothing highlighted.
+- Only the item's own read decides that a page has nothing to show. When another part of the page cannot be read, the item stays and the page says what is missing. A run is the exception: without its actions and timeline the page would show a half-true run.
+- The result of an action stays on screen when the reload after it fails, and when the person presses Retry.
+- "Go back" never leads to a page that showed the missing or not permitted message.
 - The user page keeps the user on screen below the message when only a reload fails, so a confirmed change stays visible.
 
 ### Left out
 
+- Two pages keep their own message when the person may not open them: an integration's notifications, and creating a notification definition for an integration. They need a combination of permissions that is not about the integration itself, and the message names it. Both use `ItemUnavailable` for the integration.
+- Older behaviour when an address changes to another item of the same type while the page stays open. An integration's runs, schedules, connections and settings pages read their integration only when they open, and the run, connection, schedule, module, role and user pages can show a slow earlier answer. A search found no link from one of the first four pages to the same page of another integration. This package does not change it.
+- An id that `ItemLink` does not accept, such as one with a colon, gives plain text instead of a link. Runtime ids are chosen by whoever enrols the runtime and are not checked for this.
 - The Entra directory pages have an id in their address, but they search an outside directory and are not about one item.
 - The stored action address of the built-in notification stays until notifications carry item links.
 - Messages after a failed action, such as a refused save, still use the server's text.
@@ -32,9 +38,11 @@
 
 | Property | Control |
 |---|---|
-| Every page with an id in its address shows the right message for 404, 403 and 500, once, without server text | `ItemPagesUnavailableTests`, which also fails for a new page that is not listed |
+| Every page with an id in its address shows the right message for 404, 403, 500 and no answer, once, without server text | `ItemPagesUnavailableTests`, which also fails for a new page that is not listed |
 | Each message offers the right way on, and never a list outside the person's menu | `ItemUnavailableRenderTests`, `ItemListEntryTests` |
 | Each server answer, network fault, timeout and unreadable answer has one outcome | `ManagementClientItemReadTests` |
+| A part that cannot be read leaves the item on screen, and an action's result survives a failed reload | `ItemPagesPartialReadTests` |
+| "Go back" leads to the last page that had something to show | `ItemUnavailableRenderTests` |
 | Server code writes no page address, apart from five named files | `ServerPageAddressGuardTests` |
 | Every item type and linkable page has an address | `NavigationRegistryTests`, `NavigationLinksTests` |
 
@@ -44,7 +52,20 @@ None yet.
 
 ## 4. Independent review
 
-Not started.
+A first review read the code at `57574ed0` before it was compiled and asked for changes.
+
+| Finding | Outcome |
+|---|---|
+| 1 (blocking) A refused or failed part hid an item that had been read | Fixed, tested |
+| 2 "Go back" could lead to the page before the right one, or to a refused page | Fixed, tested |
+| 3 A failed schedules read looked like "no schedules" | Fixed, tested |
+| 4 An action's result disappeared when the reload after it failed | Fixed, tested for runs |
+| 5 Moving between items on one open page | The regression is fixed. Older behaviour is listed under "Left out" |
+| 6 A run's refused actions or timeline gave the wrong message | Fixed |
+| 7 Test gaps | Partial reads, recovery after Retry, no answer and an explicit list of forwarding pages added |
+| 8 The record overstated coverage | Corrected under "Left out" |
+| 9 Some runtime ids give no link | Listed under "Left out" |
+| 10 Where the test email's button leads | Corrected in section 1 |
 
 ## 5. Evidence
 

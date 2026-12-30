@@ -63,7 +63,12 @@
     }
     else if (_unavailable is { } unavailable)
     {
-        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="RefreshAsync" />
+        @if (!string.IsNullOrEmpty(_actionMessage))
+        {
+            <ActionFeedback Kind="@_actionFeedbackKind" Message="@_actionMessage" />
+        }
+
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="ReloadAfterActionAsync" />
     }
     else if (_loading)
     {

@@ -76,6 +76,12 @@
                     <DrillInLink Href="@IntegrationUiRoutes.ScheduleDiagnostics(IntegrationId)">Schedule diagnostics</DrillInLink>
                 </div>
             }
+            else if (_schedulesFailed)
+            {
+                <ErrorState Message="The schedules could not be loaded.">
+                    <button type="button" class="mt-3 ui-toolbar-btn" @onclick="LoadAsync">Retry</button>
+                </ErrorState>
+            }
             else
             {
                 <EmptyState Message="No schedules yet. Add a schedule to run workflows on a recurring basis.">
@@ -140,6 +146,7 @@
 
     private IntegrationDto? _integration;
     private IReadOnlyList<ScheduleDto>? _schedules;
+    private bool _schedulesFailed;
     private IReadOnlyList<WorkflowDto>? _workflows;
 
     private bool _capabilitiesLoaded;
@@ -186,12 +193,14 @@
                 return;
             }
 
+            _schedulesFailed = false;
             try { _schedules = await Client.GetIntegrationSchedulesAsync(IntegrationId); }
             catch (HttpRequestException)
             {
                 // Fall back to the operator-detail's embedded schedule summaries if the dedicated
                 // endpoint is unavailable, matching Overview's existing degrade-gracefully pattern.
                 var detail = await Client.GetIntegrationOperatorDetailAsync(IntegrationId);
+                _schedulesFailed = !detail.IsFound;
                 _schedules = detail.Item?.Schedules.Select(s => new ScheduleDto(
                     s.Id, s.Name, s.RecurrenceExpression, "UTC", s.Enabled, 0, null, 1, s.IntegrationId)).ToList();
             }
