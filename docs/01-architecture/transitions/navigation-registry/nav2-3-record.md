@@ -1,0 +1,48 @@
+# NAV-2.3: the new menu areas
+
+| | |
+|---|---|
+| Status | `in review`, not merged |
+| Owner / implementer | Product owner / Claude |
+| Scope source | [NAV-2.0 design gate](nav2-design-gate.md), sections 5 and 12; program gate decisions D-14 and D-15 |
+
+## 1. What changed
+
+- Integrations holds All Integrations, All Runs and All Schedules. Runs is no longer under Control Center, and All Schedules is a new entry.
+- Services is a new area with All Connections. It appears only for people who may view connections, unless a module adds an entry to it.
+- The breadcrumbs and the highlighted area of runs, schedules, blocked work and connections follow the new places. No address changed.
+- **Addition to the design gate:** the first link of a trail leads to the first page of that area in the person's own menu. Someone who may open Runs but not Integrations is sent to Runs, not to a page that refuses them. An area without any entry is plain text. Other links in a trail are not checked this way.
+
+## 2. Properties and controls
+
+| Property | Control |
+|---|---|
+| Each combination of capabilities gives the areas and entries of section 5 | `NavigationBaselineTests`, `Nav1OperatorInformationArchitectureTests` |
+| Each capability opens only its own entries | `MenusControllerCapabilityTests` |
+| Every parent of a moved page has the right name and address | `BreadcrumbAreaLinksTests`, `ShellSectionOwnerTests` |
+| The area link follows the person's menu, also after moving to another page | `TopBarAreaLinkRenderTests` |
+
+## 3. Local runs
+
+All are local iteration at `f9d1f07a`.
+
+| Run | Result |
+|---|---|
+| Ui.Shared, Ui.Client, Arch, Unit | 1,688, 561, 39 and 6,719 (4 skipped) passed |
+
+Not run yet: the browser suite, integration tests, end-to-end tests and the whole solution.
+
+## 4. Independent review
+
+- **Round 1** (`3a50598f`, reading only): provisional acceptance with five Low findings and one note. Three were missing tests, one was outdated text, and one asked for a browser check of the second redraw when the menus arrive.
+- **Round 2** (`f9d1f07a`, with its own builds): accepted. The five findings are closed and there are no new ones. All seven deliberate mistakes were caught. In a comparison of 105 addresses, only the nine that were meant to move differ. The browser check was clean for a person without permissions and for an administrator, with ten direct loads each.
+- **Left open:** someone who may not view connections and opens an old connection link sees "No menu found for 'Services'". A later navigation package handles it.
+- **After the verdict, not checked by the reviewer:** this record.
+
+## 5. Evidence
+
+Archived with the steward's private project records, in `evidence/2026-12-30-nav2.3`: review requests, both reports, mutation patches, the reviewer's controls and result files, with checksums for round 2.
+
+## 6. Pull request and closure
+
+The pull request, its checks and the merge are recorded here after the merge.
