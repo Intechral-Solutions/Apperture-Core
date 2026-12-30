@@ -307,11 +307,10 @@ public sealed class IntegrationProcedureServiceTests
             procedures.Object,
             Mock.Of<IWorkflowDefinitionResolver>(),
             operations.Object,
-            Mock.Of<IPrincipalContext>(),
-            Mock.Of<IExecutablePermissionEvaluator>(),
-            Mock.Of<IWorkflowStartAuthorizationService>(),
-            operationStartAuth.Object,
-            TestExecutionStarts.Create(operations: operationDispatch.Object, unit: unit));
+            new ProcedureStartAuthorizationService(
+                Mock.Of<IPrincipalContext>(), Mock.Of<IExecutablePermissionEvaluator>(), Mock.Of<IWorkflowStartAuthorizationService>(), operationStartAuth.Object),
+            TestExecutionStarts.Create(operations: operationDispatch.Object, unit: unit),
+            new LaunchInputService(procedures.Object, operations.Object, new SavedTestSettings()));
 
         var outcome = await sut.LaunchAsync(
             IntegrationKey,
@@ -421,11 +420,10 @@ public sealed class IntegrationProcedureServiceTests
             new ProcedureRegistryService(modules),
             Mock.Of<IWorkflowDefinitionResolver>(),
             new OperationRegistryService(modules),
-            Mock.Of<IPrincipalContext>(),
-            Mock.Of<IExecutablePermissionEvaluator>(),
-            Mock.Of<IWorkflowStartAuthorizationService>(),
-            Mock.Of<IOperationStartAuthorizationService>(),
-            TestExecutionStarts.Create(operations: dispatch.Object));
+            new ProcedureStartAuthorizationService(
+                Mock.Of<IPrincipalContext>(), Mock.Of<IExecutablePermissionEvaluator>(), Mock.Of<IWorkflowStartAuthorizationService>(), Mock.Of<IOperationStartAuthorizationService>()),
+            TestExecutionStarts.Create(operations: dispatch.Object),
+            TestLaunchInputs.For(modules));
 
         return (sut, () => dispatched);
     }
@@ -485,11 +483,13 @@ public sealed class IntegrationProcedureServiceTests
             procedures ?? Mock.Of<IProcedureRegistryService>(),
             workflowDefinitions ?? Mock.Of<IWorkflowDefinitionResolver>(),
             Mock.Of<IOperationRegistryService>(),
-            principal ?? Mock.Of<IPrincipalContext>(),
-            permissionEvaluator ?? Mock.Of<IExecutablePermissionEvaluator>(),
-            workflowStartAuth ?? Mock.Of<IWorkflowStartAuthorizationService>(),
-            Mock.Of<IOperationStartAuthorizationService>(),
+            new ProcedureStartAuthorizationService(
+                principal ?? Mock.Of<IPrincipalContext>(),
+                permissionEvaluator ?? Mock.Of<IExecutablePermissionEvaluator>(),
+                workflowStartAuth ?? Mock.Of<IWorkflowStartAuthorizationService>(),
+                Mock.Of<IOperationStartAuthorizationService>()),
             TestExecutionStarts.Create(
                 Mock.Of<IWorkflowStartDispatchService>(),
-                Mock.Of<IOperationStartDispatchService>()));
+                Mock.Of<IOperationStartDispatchService>()),
+            new LaunchInputService(procedures ?? Mock.Of<IProcedureRegistryService>(), Mock.Of<IOperationRegistryService>(), new SavedTestSettings()));
 }

@@ -1,5 +1,6 @@
 @page "/schedules/{ScheduleId}"
 @using System.Net
+@using Apperture.Core.Domain.Scheduling
 @using Apperture.Management.Client
 @using Apperture.Management.Ui.Client.Services
 @using Apperture.Management.Ui.Shared
@@ -120,17 +121,7 @@
 
     @if (!string.IsNullOrEmpty(_error))
     {
-        <ErrorState Message="@_error">
-            @if (_validationErrors is { Count: > 0 })
-            {
-                <ul class="mt-2 list-disc pl-4 text-muted">
-                    @foreach (var err in _validationErrors)
-                    {
-                        <li>@err</li>
-                    }
-                </ul>
-            }
-        </ErrorState>
+        <ErrorState Message="@_error" />
     }
     else if (_detail is null)
     {
@@ -204,6 +195,26 @@
                         <div class="mt-2">
                             <DrillInLink Href="@IntegrationConfigurationOperatorUiHelpers.BuildConfigurationOverviewHref(_detail.IntegrationId)">
                                 Fix integration configuration
+                            </DrillInLink>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (IntegrationConfigurationOperatorUiHelpers.FormatBlockedByInputsSummary(_detail.LastOutcome, _detail.LastOutcomeReason) is { } inputsSummary)
+            {
+                <div class="ui-detail-block mt-2 text-sm text-body">
+                    <div class="font-semibold">Inputs need attention</div>
+                    <div class="mt-1 text-xs text-muted">@inputsSummary</div>
+                    @if (_capabilities?.CanManageSchedules == true && !_editing)
+                    {
+                        <button type="button" class="ui-toolbar-btn mt-2" @onclick="StartEdit">Correct the inputs</button>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_detail.IntegrationId))
+                    {
+                        <div class="mt-2">
+                            <DrillInLink Href="@IntegrationConfigurationOperatorUiHelpers.BuildConfigurationOverviewHref(_detail.IntegrationId)">
+                                Open the integration's settings
                             </DrillInLink>
                         </div>
                     }
@@ -294,7 +305,21 @@
             <ManagementSection Title="Edit schedule"
                                Layer="ManagementSection.UiLayer.Detail"
                                Help="@Epic33UiDisplayHelpers.ScheduleActionExplanatoryText">
-                <div class="text-xs text-muted mb-3">Target cannot be changed after creation.</div>
+                <div class="text-xs text-muted mb-3">What a schedule starts cannot be changed after creation. Its inputs can.</div>
+                @if (!string.IsNullOrEmpty(_saveError))
+                {
+                    <ErrorState Message="@_saveError">
+                        @if (_validationErrors is { Count: > 0 })
+                        {
+                            <ul class="mt-2 list-disc pl-4 text-muted">
+                                @foreach (var err in _validationErrors)
+                                {
+                                    <li>@err</li>
+                                }
+                            </ul>
+                        }
+                    </ErrorState>
+                }
                 <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <div>
                         <label class="block text-xs text-muted">Name</label>
@@ -327,6 +352,16 @@
                                @bind="_editTimeZone" />
                         <div class="mt-1 text-xs text-muted">Cron is interpreted in this zone (IANA, e.g. America/Los_Angeles). Fire times are stored as UTC.</div>
                     </div>
+                    @if (!string.IsNullOrWhiteSpace(_detail.IntegrationId))
+                    {
+                        <div class="md:col-span-2">
+                            <ScheduleProcedureFields @ref="_procedure"
+                                                     IntegrationId="@_detail.IntegrationId"
+                                                     ProcedureId="@_detail.ProcedureId"
+                                                     TargetDefinitionId="@TargetDefinitionId"
+                                                     SavedInputs="@_detail.Inputs" />
+                        </div>
+                    }
                     <div class="md:col-span-2">
                         <SectionActions>
                         <button type="button"
@@ -357,6 +392,8 @@
                     <MetadataItem Label="Integration" Monospace="true" Value="@(_detail.IntegrationId ?? "-")" />
                     <MetadataItem Label="Recurrence" Monospace="true" Value="@_detail.RecurrenceExpression" />
                     <MetadataItem Label="Time zone" Value="@_detail.TimeZone" />
+                    <MetadataItem Label="Procedure" Monospace="true" Value="@(_detail.ProcedureId ?? "-")" />
+                    <MetadataItem Label="Inputs entered" Value="@FormatInputs(_detail.Inputs)" />
                     <MetadataItem Label="Target type" Monospace="true" Value="@GetTargetKind(_detail.TargetJobType)" />
                     <MetadataItem Label="Target configuration" Monospace="true" Value="@(_detail.TargetJobConfiguration ?? "-")" />
                 </MetadataGrid>
@@ -429,6 +466,7 @@
     private bool? _integrationRunnable;
     private bool _loading;
     private string? _error;
+    private string? _saveError;
     private string? _actionMessage;
     private IReadOnlyList<string>? _validationErrors;
 
@@ -437,6 +475,7 @@
     private string _editRecurrence = "";
     private string _editTimeZone = "";
     private bool _editEnabled;
+    private ScheduleProcedureFields? _procedure;
     private string? _dataLoadKey;
     private bool _moveDialogOpen;
     private bool _confirmDeleteOpen;
@@ -452,6 +491,12 @@
             ? string.Empty
             : RunScheduleOperatorUiHelpers.BuildScheduleDetailSubtitle(_detail);
 
+    private string? TargetDefinitionId =>
+        _detail is null ? null : new ScheduledTarget((ScheduledJobType)_detail.TargetJobType, _detail.TargetJobConfiguration).DefinitionId;
+
+    private static string FormatInputs(IReadOnlyDictionary<string, System.Text.Json.JsonElement>? inputs) =>
+        inputs is { Count: > 0 } ? string.Join(", ", inputs.Select(i => $"{i.Key} = {i.Value}")) : "None";
+
     private void StartEdit()
     {
         if (_detail is null) return;
@@ -460,14 +505,14 @@
         _editRecurrence = _detail.RecurrenceExpression;
         _editTimeZone = _detail.TimeZone;
         _editEnabled = _detail.Enabled;
-        _error = null;
+        _saveError = null;
         _validationErrors = null;
     }
 
     private void CancelEdit()
     {
         _editing = false;
-        _error = null;
+        _saveError = null;
         _validationErrors = null;
     }
 
@@ -476,7 +521,7 @@
         if (_detail is null) return;
 
         _loading = true;
-        _error = null;
+        _saveError = null;
         _validationErrors = null;
         try
         {
@@ -489,23 +534,25 @@
                 name == _detail.Name ? null : name,
                 recurrence == _detail.RecurrenceExpression ? null : recurrence,
                 timeZone == _detail.TimeZone ? null : timeZone,
-                _editEnabled == _detail.Enabled ? null : _editEnabled);
+                _editEnabled == _detail.Enabled ? null : _editEnabled,
+                _procedure?.ChosenProcedureId,
+                _procedure?.ChangedInputs);
             await Client.UpdateScheduleAsync(ScheduleId, request);
             _editing = false;
             await LoadAsync();
         }
         catch (ScheduleValidationException ex)
         {
-            _error = "Validation failed.";
+            _saveError = "Validation failed.";
             _validationErrors = ex.Errors;
         }
         catch (HttpRequestException ex)
         {
-            _error = ex.Message;
+            _saveError = ex.Message;
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            _saveError = ex.Message;
         }
         finally
         {

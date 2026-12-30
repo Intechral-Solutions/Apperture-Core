@@ -1632,7 +1632,11 @@ public sealed record RunDetailDto(
     string? IntegrationId = null,
     string? ProcedureId = null,
     RunOperationItemizationSummaryDto? OperationItemization = null,
-    string? ResourceContextId = null);
+    string? ResourceContextId = null,
+    IReadOnlyList<RunInputDto>? Inputs = null);
+
+/// <summary>One value a run was started with. <see cref="Source"/> is null when it was not saved.</summary>
+public sealed record RunInputDto(string Name, string Label, string Value, string? Source);
 
 public sealed record RunOperationItemizationSummaryDto(
     int GroupCount,

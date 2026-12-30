@@ -20,6 +20,13 @@ public sealed class ScheduleDefinitionEntity
     public int TargetJobType { get; set; }
     public string? TargetJobConfigurationJson { get; set; }
     public string? ExecutionPolicyRef { get; set; }
+
+    /// <summary>INP-1.2: the procedure the schedule starts. Null for a schedule from before it was recorded.</summary>
+    public string? ProcedureId { get; set; }
+
+    /// <summary>INP-1.2: what was entered for the procedure's inputs. Null when nothing was.</summary>
+    public string? InputsJson { get; set; }
+
     public int Version { get; set; }
 
     /// <summary>Epic 66: last transition to enabled or create-as-enabled.</summary>

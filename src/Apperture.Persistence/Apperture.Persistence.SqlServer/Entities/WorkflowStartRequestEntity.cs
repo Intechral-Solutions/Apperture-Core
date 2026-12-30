@@ -12,6 +12,10 @@ public sealed class WorkflowStartRequestEntity : IClaimableStartRequest
     public string WorkflowInstanceId { get; set; } = "";
     public string WorkflowDefinitionId { get; set; } = "";
     public string? ParametersJson { get; set; }
+
+    /// <summary>INP-1.2: where each value came from, by input name. Null for a run from before it was recorded.</summary>
+    public string? InputSourcesJson { get; set; }
+
     public string? IdempotencyKey { get; set; }
     public string? CorrelationId { get; set; }
 

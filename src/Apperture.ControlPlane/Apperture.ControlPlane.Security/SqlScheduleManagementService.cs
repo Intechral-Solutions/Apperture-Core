@@ -8,6 +8,7 @@ using Apperture.Core.Domain.ResourceContexts;
 using Apperture.Core.Domain.Scheduling;
 using Apperture.Persistence.SqlServer;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Apperture.ControlPlane.Security;
@@ -27,6 +28,7 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
     private readonly AppertureDbContext _db;
     private readonly IResourceOwnershipMutationGate _ownershipGate;
     private readonly IPrincipalContext _principalContext;
+    private readonly IScheduleLaunchRules _launchRules;
     private readonly IAuditedUnitOfWork? _auditedUnitOfWork;
     private readonly IAuditEventWriter? _auditEvents;
 
@@ -39,6 +41,7 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
         AppertureDbContext db,
         IResourceOwnershipMutationGate ownershipGate,
         IPrincipalContext principalContext,
+        IScheduleLaunchRules launchRules,
         IAuditedUnitOfWork? auditedUnitOfWork = null,
         IAuditEventWriter? auditEvents = null)
     {
@@ -50,6 +53,7 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
         _db = db;
         _ownershipGate = ownershipGate;
         _principalContext = principalContext;
+        _launchRules = launchRules;
         _auditedUnitOfWork = auditedUnitOfWork;
         _auditEvents = auditEvents;
     }
@@ -122,8 +126,10 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
                     owningContextId = await ResolveOwningResourceContextAsync(definition, integration, ct).ConfigureAwait(false);
                 }
 
+                // The person must be allowed to start what they schedule, and a run must be able to start with these inputs.
+                var accepted = await _launchRules.AcceptAsync(definition, isNew: true, ct).ConfigureAwait(false);
                 var merged = ScheduleLifecycleEvidenceApplier.MergeForPersist(
-                    null, definition with { ResourceContextId = owningContextId }, _timeProvider.GetUtcNow());
+                    null, accepted with { ResourceContextId = owningContextId }, _timeProvider.GetUtcNow());
                 await transaction.StageAsync(
                     AuditEvents.ScheduleCreated(
                         merged.Id.Value,
@@ -132,7 +138,9 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
                         merged.Enabled,
                         runtimePlaneId?.Value,
                         runtimePlaneId is null ? 0 : 1,
-                        owningContextId.Value),
+                        owningContextId.Value,
+                        merged.ProcedureId,
+                        ChangedInputNames(null, merged.InputsJson)),
                     ct).ConfigureAwait(false);
                 await _repo.AddDefinitionAsync(merged, ct).ConfigureAwait(false);
                 if (runtimePlaneId is not null)
@@ -153,6 +161,18 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
             async (committed, ct) => await _repo.GetDefinitionAsync(definition.Id, ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"Schedule {definition.Id.Value} could not be read back."),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The names of the inputs that differ. Their values are never recorded, because they may hold personal data.</summary>
+    private static List<string> ChangedInputNames(string? beforeJson, string? afterJson)
+    {
+        var before = InputReading.ReadSaved(beforeJson) ?? new Dictionary<string, object?>();
+        var after = InputReading.ReadSaved(afterJson) ?? new Dictionary<string, object?>();
+        return before.Keys.Union(after.Keys, StringComparer.Ordinal)
+            .Where(name => !string.Equals(before.GetValueOrDefault(name)?.ToString(), after.GetValueOrDefault(name)?.ToString(), StringComparison.Ordinal)
+                || before.ContainsKey(name) != after.ContainsKey(name))
+            .Order(StringComparer.Ordinal)
+            .ToList();
     }
 
     private async ValueTask RequireActorAsync(CancellationToken cancellationToken)
@@ -210,8 +230,8 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para>Only the fields a PATCH can change are applied (name, recurrence, time zone, enabled), over the schedule as locked;
-    /// the target, execution policy, integration and ownership are never rewritten by an update. Established PATCH semantics are
+    /// <para>Only the name, recurrence, time zone and enabled flag are applied, over the schedule as locked;
+    /// the procedure, inputs, target, execution policy, integration and ownership are never rewritten by an update. Established PATCH semantics are
     /// otherwise unchanged. See <see cref="ChangeAsync"/>.</para>
     /// </remarks>
     public async ValueTask UpdateScheduleAsync(ScheduleDefinition definition, CancellationToken cancellationToken = default) =>
@@ -272,9 +292,11 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
     /// computed against it, the reactivation guard against its owning context, then the one primary row and the write.
     /// </summary>
     /// <remarks>
+    /// <para>Turning the schedule on, or changing its procedure or inputs, asks <see cref="IScheduleLaunchRules"/> first. That happens
+    /// against the locked row, so a request cannot pass on what another one has just replaced.</para>
     /// <para>A request that changes nothing declares a no-op and records nothing. A request that changes the enabled flag is
     /// recorded under <c>schedule.enabled</c> or <c>schedule.disabled</c>, with the names of any other fields it changed; otherwise
-    /// under <c>schedule.updated</c>. Names, never values: the recurrence and time zone have no field. The lifecycle timestamps are
+    /// under <c>schedule.updated</c>. Names, never values: the recurrence, time zone and inputs have no field. The lifecycle timestamps are
     /// computed by the same merge as before, in the same save.</para>
     /// <para>Returns the definition as written (the locked row for a no-op). With <paramref name="readBack"/>, a verified commit
     /// whose acknowledgement was lost returns the schedule read back from committed state; without it, null, as the callers
@@ -303,6 +325,15 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
                     ?? throw new ScheduleNotFoundException(scheduleId);
 
                 var proposed = propose(fresh);
+                if (fresh.ProcedureId is not null && !string.Equals(fresh.ProcedureId, proposed.ProcedureId, StringComparison.Ordinal))
+                    throw new ScheduleInputException("The procedure of a schedule cannot be changed. Create a schedule for the other procedure.");
+                if ((proposed.Enabled && !fresh.Enabled)
+                    || !string.Equals(fresh.ProcedureId, proposed.ProcedureId, StringComparison.Ordinal)
+                    || !string.Equals(fresh.InputsJson, proposed.InputsJson, StringComparison.Ordinal))
+                {
+                    proposed = await _launchRules.AcceptAsync(proposed, isNew: false, ct).ConfigureAwait(false);
+                }
+
                 var changed = new List<string>();
                 if (!string.Equals(fresh.Name, proposed.Name, StringComparison.Ordinal))
                     changed.Add("name");
@@ -310,6 +341,11 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
                     changed.Add("recurrence");
                 if (!string.Equals(fresh.TimeZone, proposed.TimeZone, StringComparison.Ordinal))
                     changed.Add("timeZone");
+                if (!string.Equals(fresh.ProcedureId, proposed.ProcedureId, StringComparison.Ordinal))
+                    changed.Add("procedure");
+                var changedInputs = ChangedInputNames(fresh.InputsJson, proposed.InputsJson);
+                if (changedInputs.Count > 0)
+                    changed.Add("inputs");
                 var enabledChanges = fresh.Enabled != proposed.Enabled;
 
                 if (!enabledChanges && changed.Count == 0)
@@ -330,8 +366,8 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
                 var resourceContextId = fresh.ResourceContextId?.Value;
                 var auditEvent = enabledChanges
                     ? AuditEvents.ScheduleEnabledChanged(
-                        proposed.Enabled, scheduleId.Value, merged.Name, merged.IntegrationId?.Value, changed, resourceContextId)
-                    : AuditEvents.ScheduleUpdated(scheduleId.Value, merged.Name, merged.IntegrationId?.Value, changed, resourceContextId);
+                        proposed.Enabled, scheduleId.Value, merged.Name, merged.IntegrationId?.Value, changed, resourceContextId, changedInputs)
+                    : AuditEvents.ScheduleUpdated(scheduleId.Value, merged.Name, merged.IntegrationId?.Value, changed, resourceContextId, changedInputs);
                 await transaction.StageAsync(auditEvent, ct).ConfigureAwait(false);
                 await _repo.UpdateDefinitionAsync(merged, ct).ConfigureAwait(false);
                 return merged;

@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Procedures;
 using System.Text.Json;
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Services;
@@ -84,10 +85,10 @@ public sealed class LaunchRefusalTests
     {
         var checks = TestLaunchInputs.For(new FileImportModule());
 
-        var forged = await checks.CheckWorkflowAsync(
-            "Sample.FileImport.Import", null, Parameters($$"""{"fixtureId":"x","{{name}}":true,"parentOperationItemId":"not-mine"}"""), InputCheckOptions.Launch);
-        var plain = await checks.CheckWorkflowAsync(
-            "Sample.FileImport.Import", null, Parameters("""{"fixtureId":"x"}"""), InputCheckOptions.Launch);
+        var forged = await checks.ResolveAsync(
+            new LaunchTarget(ProcedureLaunchKind.Workflow, "Sample.FileImport.Import", null), "int-1", Parameters($$"""{"fixtureId":"x","{{name}}":true,"parentOperationItemId":"not-mine"}"""), InputSources.Entered);
+        var plain = await checks.ResolveAsync(
+            new LaunchTarget(ProcedureLaunchKind.Workflow, "Sample.FileImport.Import", null), "int-1", Parameters("""{"fixtureId":"x"}"""), InputSources.Entered);
 
         forged.Problems.Select(p => p.Field).Should().BeEquivalentTo([name, "parentOperationItemId"]);
         plain.IsValid.Should().BeTrue("nothing describes the values of such a start, so the others pass as they are");
@@ -98,10 +99,15 @@ public sealed class LaunchRefusalTests
     {
         var checks = TestLaunchInputs.For(new FileImportModule());
 
-        foreach (var options in new[] { InputCheckOptions.Retry, InputCheckOptions.PlatformStart })
+        var target = new LaunchTarget(ProcedureLaunchKind.Workflow, "Sample.FileImport.Import", "a.removed.procedure");
+        var saved = Parameters("""{"retryMode":true}""");
+
+        foreach (var check in new[]
         {
-            var check = await checks.CheckWorkflowAsync(
-                "Sample.FileImport.Import", "a.removed.procedure", Parameters("""{"retryMode":true}"""), options);
+            await checks.RepeatAsync(target, saved, new Dictionary<string, string>()),
+            await checks.ResolvePlatformStartAsync(target, saved),
+        })
+        {
             check.IsValid.Should().BeTrue();
             check.Values.Should().ContainKey("retryMode");
         }

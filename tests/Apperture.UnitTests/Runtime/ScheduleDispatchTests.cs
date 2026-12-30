@@ -326,6 +326,7 @@ public sealed class ScheduleDispatchTests
         services.AddSingleton<ISchedulerHostIdentity>(new DefaultSchedulerHostIdentity("test"));
         services.AddSingleton<ISchedulerClaimOptions>(new DefaultSchedulerClaimOptions(5));
         services.AddScoped<IIntegrationDispatchReadinessEvaluator, TestDispatchReadinessEvaluator>();
+        services.AddTestLaunchInputs();
         services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
         return services;
     }

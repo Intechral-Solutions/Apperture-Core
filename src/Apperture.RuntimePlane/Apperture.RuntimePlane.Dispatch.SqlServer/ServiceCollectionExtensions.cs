@@ -2,6 +2,7 @@ using Apperture.Core.Application.RuntimeComposition;
 using Apperture.Core.Application.Services;
 using Apperture.RuntimePlane.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Apperture.RuntimePlane.Dispatch.SqlServer;
 
@@ -25,7 +26,7 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// Registers scheduler dispatch runner for runtime hosts. Epic 28 (workflow), Epic 29 (operation), Epic 36 (multi-host).
-    /// Requires <see cref="AddSqlWorkflowDispatchServices"/> (or equivalent registrations) and schedule persistence.
+    /// Requires <see cref="AddSqlWorkflowDispatchServices"/> (or equivalent registrations), schedule persistence and the integration settings.
     /// Optionally register <see cref="ISchedulerHostIdentity"/> and <see cref="ISchedulerClaimOptions"/> before calling to override defaults.
     /// </summary>
     public static IServiceCollection AddRuntimeSchedulerDispatch(this IServiceCollection services)
@@ -34,6 +35,7 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<ISchedulerHostIdentity>(new DefaultSchedulerHostIdentity());
         if (!services.Any(d => d.ServiceType == typeof(ISchedulerClaimOptions)))
             services.AddSingleton<ISchedulerClaimOptions>(new DefaultSchedulerClaimOptions());
+        services.TryAddScoped<ILaunchInputService, LaunchInputService>();
         services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
         return services;
     }

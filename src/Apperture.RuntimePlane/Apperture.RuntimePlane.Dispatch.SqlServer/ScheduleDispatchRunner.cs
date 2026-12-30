@@ -1,6 +1,6 @@
-using System.Text.Json;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.RuntimeComposition;
+using Apperture.Core.Application.Scheduling;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Audit;
 using Apperture.Core.Domain.Environment;
@@ -11,6 +11,7 @@ using Apperture.Core.Domain.Scheduling;
 using Apperture.Core.Domain.Workflow;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -22,6 +23,8 @@ namespace Apperture.RuntimePlane.Dispatch.SqlServer;
 /// </summary>
 public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
 {
+    private const int MaxInputReasonLength = 1500;
+
     private readonly IScheduleEvaluator _evaluator;
     private readonly IScheduleRepository _repo;
     private readonly ISchedulerLifecycleGuard _guard;
@@ -30,6 +33,7 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
     private readonly IOperationStartDispatchService _operationDispatch;
     private readonly IIntegrationDispatchReadinessEvaluator _readiness;
     private readonly IProcedureRegistryService _procedures;
+    private readonly ILaunchInputService _inputs;
     private readonly IAuditService _audit;
     private readonly ISchedulerHostIdentity _hostIdentity;
     private readonly ISchedulerClaimOptions _claimOptions;
@@ -44,6 +48,7 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
         IOperationStartDispatchService operationDispatch,
         IIntegrationDispatchReadinessEvaluator readiness,
         IProcedureRegistryService procedures,
+        ILaunchInputService inputs,
         IAuditService audit,
         ISchedulerHostIdentity hostIdentity,
         ISchedulerClaimOptions claimOptions,
@@ -57,6 +62,7 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
         _operationDispatch = operationDispatch;
         _readiness = readiness;
         _procedures = procedures;
+        _inputs = inputs;
         _audit = audit;
         _hostIdentity = hostIdentity;
         _claimOptions = claimOptions;
@@ -261,15 +267,17 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
         if (!await EnsureIntegrationOperationalAsync(definition.IntegrationId, definition.ResourceContextId?.Value, candidate, ct))
             return CycleCandidateOutcome.Claimed;
 
-        var workflowId = ParseWorkflowDefinitionId(definition.Target.JobConfiguration);
-        if (workflowId is null)
+        if (definition.Target.DefinitionId is not { } definitionId)
         {
             await CompleteWithOutcomeAsync(candidate, "Failed", "Invalid JobConfiguration: missing workflowDefinitionId", null, ct);
             return CycleCandidateOutcome.Claimed;
         }
 
-        var procedureId = await ResolveProcedureIdAsync(definition, ProcedureLaunchKind.Workflow, workflowId.Value, ct).ConfigureAwait(false);
-        if (!await EnsureIntegrationReadyForDispatchAsync(definition.IntegrationId, procedureId, definition.ResourceContextId?.Value, candidate, ct).ConfigureAwait(false))
+        var workflowId = new WorkflowDefinitionId(definitionId);
+        var choice = await FindProcedureAsync(definition, ct).ConfigureAwait(false);
+        // Without knowing the procedure, its readiness cannot be judged. The missing choice is reported below.
+        if (choice.Problem is null
+            && !await EnsureIntegrationReadyForDispatchAsync(definition.IntegrationId, choice.Procedure?.Id, definition.ResourceContextId?.Value, candidate, ct).ConfigureAwait(false))
             return CycleCandidateOutcome.Claimed;
 
         var canDispatch = await _guard.CanDispatchWorkflowAsync(workflowId, ct);
@@ -295,17 +303,25 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
             return CycleCandidateOutcome.Claimed;
         }
 
+        var inputs = await ResolveInputsAsync(definition, ProcedureLaunchKind.Workflow, definitionId, choice, ct).ConfigureAwait(false);
+        if (!inputs.IsValid)
+        {
+            await BlockByInputsAsync(candidate, inputs.Message, definition.ResourceContextId?.Value, ct).ConfigureAwait(false);
+            return CycleCandidateOutcome.Claimed;
+        }
+
         var request = new StartWorkflowRequest(
             workflowId,
-            Parameters: null,
+            Parameters: inputs.Values.Count == 0 ? null : inputs.Values,
             IdempotencyKey: $"schedule:{candidate.ScheduleId}:{candidate.FireTimeUtc:O}",
             CorrelationId: $"schedule:{candidate.ScheduleId}",
             RetryOfRunId: null,
             IntegrationId: definition.IntegrationId?.Value,
-            ProcedureId: procedureId,
+            ProcedureId: choice.Procedure?.Id,
             ExecutionOrigin: RunExecutionOriginNames.Schedule,
             ResourceContextId: definition.ResourceContextId?.Value,
-            RequestedBy: ActorLiterals.SystemScheduler);
+            RequestedBy: ActorLiterals.SystemScheduler,
+            InputSources: inputs.Sources);
 
         var result = await _workflowDispatch.StartAsync(request, ct);
         if (result is null)
@@ -365,15 +381,17 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
         if (!await EnsureIntegrationOperationalAsync(definition.IntegrationId, definition.ResourceContextId?.Value, candidate, ct))
             return CycleCandidateOutcome.Claimed;
 
-        var operationId = ParseOperationDefinitionId(definition.Target.JobConfiguration);
-        if (operationId is null)
+        if (definition.Target.DefinitionId is not { } definitionId)
         {
             await CompleteWithOutcomeAsync(candidate, "Failed", "Invalid JobConfiguration: missing operationDefinitionId", null, ct);
             return CycleCandidateOutcome.Claimed;
         }
 
-        var procedureId = await ResolveProcedureIdAsync(definition, ProcedureLaunchKind.Operation, operationId.Value, ct).ConfigureAwait(false);
-        if (!await EnsureIntegrationReadyForDispatchAsync(definition.IntegrationId, procedureId, definition.ResourceContextId?.Value, candidate, ct).ConfigureAwait(false))
+        var operationId = new OperationId(definitionId);
+        var choice = await FindProcedureAsync(definition, ct).ConfigureAwait(false);
+        // Without knowing the procedure, its readiness cannot be judged. The missing choice is reported below.
+        if (choice.Problem is null
+            && !await EnsureIntegrationReadyForDispatchAsync(definition.IntegrationId, choice.Procedure?.Id, definition.ResourceContextId?.Value, candidate, ct).ConfigureAwait(false))
             return CycleCandidateOutcome.Claimed;
 
         var canDispatch = await _guard.CanDispatchOperationAsync(operationId, ct);
@@ -399,16 +417,24 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
             return CycleCandidateOutcome.Claimed;
         }
 
+        var inputs = await ResolveInputsAsync(definition, ProcedureLaunchKind.Operation, definitionId, choice, ct).ConfigureAwait(false);
+        if (!inputs.IsValid)
+        {
+            await BlockByInputsAsync(candidate, inputs.Message, definition.ResourceContextId?.Value, ct).ConfigureAwait(false);
+            return CycleCandidateOutcome.Claimed;
+        }
+
         var request = new StartOperationRequest(
             operationId.Value,
-            Parameters: null,
+            Parameters: inputs.Values.Count == 0 ? null : inputs.Values,
             IdempotencyKey: $"schedule:{candidate.ScheduleId}:{candidate.FireTimeUtc:O}",
             CorrelationId: $"schedule:{candidate.ScheduleId}",
             IntegrationId: definition.IntegrationId?.Value,
-            ProcedureId: procedureId,
+            ProcedureId: choice.Procedure?.Id,
             ExecutionOrigin: RunExecutionOriginNames.Schedule,
             ResourceContextId: definition.ResourceContextId?.Value,
-            RequestedBy: ActorLiterals.SystemScheduler);
+            RequestedBy: ActorLiterals.SystemScheduler,
+            InputSources: inputs.Sources);
 
         var result = await _operationDispatch.StartAsync(request, ct);
         if (result is null)
@@ -534,23 +560,65 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
         return $"Schedule dispatch blocked ({scope}): {string.Join("; ", blocking)}";
     }
 
-    private async Task<string?> ResolveProcedureIdAsync(
-        ScheduleDefinition definition,
-        ProcedureLaunchKind launchKind,
-        string targetDefinitionId,
-        CancellationToken ct)
+    private async Task<ScheduleProcedureChoice> FindProcedureAsync(ScheduleDefinition definition, CancellationToken ct)
     {
         if (definition.IntegrationId is null)
-            return null;
+            return new ScheduleProcedureChoice(null, null);
 
         var integration = await _integrations.GetByIdAsync(definition.IntegrationId, ct).ConfigureAwait(false);
-        if (integration is null)
-            return null;
+        return integration is null
+            ? new ScheduleProcedureChoice(null, null)
+            : await ScheduleProcedures.FindAsync(_procedures, integration.ModuleId, definition, ct).ConfigureAwait(false);
+    }
 
-        var procedure = await _procedures
-            .FindByTargetAsync(integration.ModuleId, launchKind, targetDefinitionId, ct)
+    /// <summary>
+    /// What this firing runs with: the schedule's own values, and the settings and defaults as they are now. A schedule without an
+    /// integration has no settings or inputs and starts as it always did.
+    /// </summary>
+    private async Task<InputCheckResult> ResolveInputsAsync(
+        ScheduleDefinition definition,
+        ProcedureLaunchKind kind,
+        string definitionId,
+        ScheduleProcedureChoice choice,
+        CancellationToken ct)
+    {
+        if (choice.Problem is not null)
+            return new InputCheckResult(new Dictionary<string, object?>(), [new InputProblem("", choice.Problem)]);
+        if (definition.IntegrationId is null)
+            return new InputCheckResult(new Dictionary<string, object?>(), []);
+
+        return await _inputs
+            .ResolveAsync(
+                new LaunchTarget(kind, definitionId, choice.Procedure?.Id),
+                definition.IntegrationId.Value,
+                InputReading.ReadSaved(definition.InputsJson),
+                InputSources.Schedule,
+                ct)
             .ConfigureAwait(false);
-        return procedure?.Id;
+    }
+
+    /// <summary>No run is started. The schedule stays on, so it runs at its next time once the inputs are corrected.</summary>
+    private async Task BlockByInputsAsync(ScheduleFireCandidate candidate, string problems, string? resourceContextId, CancellationToken ct)
+    {
+        // The column holds 2048 characters, and a reason that does not fit would leave the firing claimed for ever.
+        var reason = problems.Length <= MaxInputReasonLength ? problems : problems[..MaxInputReasonLength] + "…";
+        await CompleteWithOutcomeAsync(candidate, "BlockedByInputs", reason, null, ct).ConfigureAwait(false);
+        try
+        {
+            await _audit.AppendAsync(new AuditRecord(
+                new AuditRecordId(Guid.NewGuid().ToString("N")),
+                new ActorId("system:scheduler"),
+                SchedulerAuditActionNames.BlockedByInputs,
+                Resource: null,
+                Outcome: "blocked",
+                Timestamp: DateTimeOffset.UtcNow,
+                new CorrelationId(ScheduleFireCorrelation.ForAudit(candidate.ScheduleId, candidate.FireTimeUtc)),
+                Details: $"schedule:{candidate.ScheduleId};{reason}",
+                ScheduleId: candidate.ScheduleId,
+                ResourceContextId: resourceContextId
+            ), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) { LogAuditAppendFailed(ex, candidate); }
     }
 
     private async Task<bool> EnsureIntegrationOperationalAsync(
@@ -624,39 +692,5 @@ public sealed class ScheduleDispatchRunner : IScheduleDispatchRunner
             LastOutcomeReason: reason,
             LastSuccessfulDispatchUtc: outcome == "Dispatched" ? now : null
         ), ct);
-    }
-
-    private static WorkflowDefinitionId? ParseWorkflowDefinitionId(string? jobConfiguration)
-    {
-        if (string.IsNullOrWhiteSpace(jobConfiguration))
-            return null;
-        try
-        {
-            var doc = JsonDocument.Parse(jobConfiguration);
-            if (doc.RootElement.TryGetProperty("workflowDefinitionId", out var prop))
-            {
-                var val = prop.GetString();
-                return string.IsNullOrEmpty(val) ? null : new WorkflowDefinitionId(val);
-            }
-        }
-        catch { }
-        return null;
-    }
-
-    private static OperationId? ParseOperationDefinitionId(string? jobConfiguration)
-    {
-        if (string.IsNullOrWhiteSpace(jobConfiguration))
-            return null;
-        try
-        {
-            var doc = JsonDocument.Parse(jobConfiguration);
-            if (doc.RootElement.TryGetProperty("operationDefinitionId", out var prop))
-            {
-                var val = prop.GetString();
-                return string.IsNullOrEmpty(val) ? null : new OperationId(val);
-            }
-        }
-        catch { }
-        return null;
     }
 }

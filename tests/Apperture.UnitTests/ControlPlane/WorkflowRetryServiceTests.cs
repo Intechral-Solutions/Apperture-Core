@@ -272,7 +272,7 @@ public sealed class WorkflowRetryServiceTests
         AppertureDbContext db,
         bool allowAuthz,
         RecordingAuditedUnitOfWork? unit = null,
-        ILaunchInputCheckService? inputs = null)
+        ILaunchInputService? inputs = null)
     {
         var definitionResolver = new StubDefinitionResolver(new WorkflowDefinition(
             WorkflowId,
@@ -290,7 +290,7 @@ public sealed class WorkflowRetryServiceTests
         IWorkflowRunRetryAuthorizationService authz,
         RecordingAuditedUnitOfWork unit,
         RecordingAuditEventWriter events,
-        ILaunchInputCheckService? inputs = null) =>
+        ILaunchInputService? inputs = null) =>
         new(db, authz, dispatch, unit, events, new SignedIn(), inputs ?? TestLaunchInputs.For());
 
     private static void SeedTerminalRun(AppertureDbContext db, string runId, string instanceId, string status, string? resourceContextId = null)

@@ -32,8 +32,10 @@ internal static class LaunchFieldTokens
     public static string? ApiHelp(this InputField field) =>
         field.Type.ExpectedFormat() is { } format ? $"{field.Help} Format: {format}.".TrimStart() : field.Help;
 
-    public static string? ApiDefaultJson(this InputField field) =>
-        field.Default is null ? null : JsonSerializer.Serialize(field.Default, field.Default.GetType());
+    public static string? ApiDefaultJson(this InputField field) => ApiJson(field.Default);
+
+    public static string? ApiJson(object? value) =>
+        value is null ? null : JsonSerializer.Serialize(value, value.GetType());
 
     /// <summary>A limit as a number. Limits on dates and times have no place in the API's shape and are checked by the server only.</summary>
     public static decimal? ApiLimit(object? limit) =>

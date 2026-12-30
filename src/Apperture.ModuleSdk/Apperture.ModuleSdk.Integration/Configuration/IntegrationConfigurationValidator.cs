@@ -1,8 +1,9 @@
 using Apperture.ModuleSdk.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ModuleSdk.Integration.Configuration;
 
-/// <summary>Refuses modules whose settings or connections are faulty. Hosts call it while they start.</summary>
+/// <summary>Refuses modules whose settings or connections are faulty, or whose inputs name a setting they cannot use. Hosts call it while they start.</summary>
 public static class IntegrationConfigurationValidator
 {
     /// <exception cref="InvalidOperationException">Names the module and the setting, connection or procedure of every fault.</exception>
@@ -12,11 +13,19 @@ public static class IntegrationConfigurationValidator
         var ownerBySetting = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var module in modules)
         {
-            if (module is not IIntegrationConfigurationContributor contributor)
-                continue;
-
             var manifest = module.GetManifest();
-            var configuration = contributor.GetIntegrationConfiguration();
+            var configuration = (module as IIntegrationConfigurationContributor)?.GetIntegrationConfiguration() ?? IntegrationConfiguration.Empty;
+            foreach (var (owner, inputs) in DeclaredInputs(module, manifest))
+            {
+                foreach (var input in inputs.Fields.Where(i => i.FromSetting is not null))
+                {
+                    if (configuration.Settings.Find(input.FromSetting!) is { } setting)
+                        faults.AddRange(input.FindSettingFaults(setting).Select(f => $"module '{manifest.Id}', {owner}: {f}"));
+                    else
+                        faults.Add($"module '{manifest.Id}', {owner}: Input '{input.Name}' takes its value from the setting '{input.FromSetting}', which this module does not describe with WithSettings.");
+                }
+            }
+
             faults.AddRange(configuration.Faults.Select(f => $"module '{manifest.Id}': {f}"));
 
             foreach (var procedure in configuration.Procedures)
@@ -38,5 +47,22 @@ public static class IntegrationConfigurationValidator
 
         if (faults.Count > 0)
             throw new InvalidOperationException("The host cannot start because these module settings or connections are faulty: " + string.Join(" ", faults));
+    }
+
+    private static IEnumerable<(string Owner, InputSpecification Inputs)> DeclaredInputs(IModule module, ModuleManifest? manifest)
+    {
+        foreach (var procedure in manifest?.Procedures ?? [])
+        {
+            if (procedure.Inputs is { } inputs)
+                yield return ($"procedure '{procedure.Id}'", inputs);
+        }
+
+        if (module is not IOperationDefinitionProvider provider)
+            yield break;
+        foreach (var operation in provider.GetOperationsAsync().ToBlockingEnumerable())
+        {
+            if (operation.Inputs is { } inputs)
+                yield return ($"operation '{operation.Id.Value}'", inputs);
+        }
     }
 }

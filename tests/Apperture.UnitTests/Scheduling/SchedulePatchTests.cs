@@ -228,6 +228,7 @@ public sealed class SchedulePatchTests
             h.Db,
             gate.Object,
             ActingPrincipal(),
+            new AnyScheduleMayStart(),
             new RecordingAuditedUnitOfWork());
 
         await service.PatchScheduleAsync(schedule.Id, new SchedulePatch(Name: "Renamed", Enabled: enabled));

@@ -88,8 +88,8 @@ public sealed record IntegrationProcedureExecution(
 /// Runs a module's procedures without a worker, a database or a management host.
 /// </summary>
 /// <remarks>
-/// Declared inputs behave as they do in production: values are checked and typed as at launch, and a launch that would be refused
-/// throws. A step that looks up a name its procedure or operation does not declare also throws
+/// Declared inputs behave as they do in production: values are checked and typed as at launch, an input that is linked to a setting
+/// takes the value saved with <see cref="WithSetting"/> when none is given, and a launch that would be refused throws. A step that looks up a name its procedure or operation does not declare also throws
 /// (<see cref="UndeclaredInputException"/>), because an operator could never supply that value.
 /// </remarks>
 public sealed class IntegrationProcedureTestHost
@@ -340,7 +340,7 @@ public sealed class IntegrationProcedureTestHost
     }
 
     /// <summary>The values as steps receive them, or an exception when production would refuse to start the run.</summary>
-    private static IReadOnlyDictionary<string, object?> Accept(
+    private IReadOnlyDictionary<string, object?> Accept(
         InputSpecification? inputs,
         IReadOnlyDictionary<string, object?>? values,
         InputCheckOptions options,
@@ -349,7 +349,14 @@ public sealed class IntegrationProcedureTestHost
         var accepted = values;
         if (inputs is not null)
         {
-            var result = inputs.Check(values, options);
+            // As in production: a launch falls back on the saved settings, and a start by Apperture does not.
+            var result = options == InputCheckOptions.PlatformStart
+                ? inputs.Resolve(values, options, InputSources.Apperture, null)
+                : inputs.Resolve(
+                    values,
+                    options,
+                    identity.Origin == IntegrationExecutionOrigin.Scheduled ? InputSources.Schedule : InputSources.Entered,
+                    name => _settings.TryGetValue(name, out var saved) ? new SavedSetting(saved) : null);
             if (!result.IsValid)
                 throw new InvalidOperationException($"The launch of '{identity.ProcedureId}' would be refused. {result.Message}");
             accepted = result.Values;

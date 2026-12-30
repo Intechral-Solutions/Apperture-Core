@@ -761,7 +761,12 @@
         _procedureError = null;
         try
         {
-            var outcome = await Client.LaunchIntegrationProcedureAsync(IntegrationId, _selectedProcedureId, _procedureParamValues, null, null);
+            var outcome = await Client.LaunchIntegrationProcedureAsync(
+                IntegrationId,
+                _selectedProcedureId,
+                ProcedureParameterForm.EnteredValues(_selectedProcedureDetail.ParameterFields, _procedureParamValues),
+                null,
+                null);
             if (!outcome.Succeeded || outcome.Result is null)
             {
                 var launchMsg = ProcedureLaunchOperatorUiHelpers.FormatLaunchError(outcome.ErrorCode, outcome.ErrorMessage);

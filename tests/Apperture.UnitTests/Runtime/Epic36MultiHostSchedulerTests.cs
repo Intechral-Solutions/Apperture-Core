@@ -347,6 +347,7 @@ public sealed class Epic36MultiHostSchedulerTests
         services.AddSingleton<ISchedulerHostIdentity>(new DefaultSchedulerHostIdentity(hostId));
         services.AddSingleton<ISchedulerClaimOptions>(new DefaultSchedulerClaimOptions(claimLeaseMinutes));
         services.AddScheduleDispatchRunnerDependencies(modules);
+        services.AddTestLaunchInputs();
         services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
         return services;
     }

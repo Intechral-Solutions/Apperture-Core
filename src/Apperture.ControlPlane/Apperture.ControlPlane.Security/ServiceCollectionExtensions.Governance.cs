@@ -158,7 +158,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IOperationCancelService, OperationCancelService>();
         services.AddScoped<IExecutionCancelService, ExecutionCancelService>();
         services.AddScoped<IOperationStartAuthorizationService, OperationStartAuthorizationService>();
-        services.AddScoped<ILaunchInputCheckService, LaunchInputCheckService>();
+        services.AddScoped<ILaunchInputService, LaunchInputService>();
+        services.AddScoped<IProcedureStartAuthorizationService, ProcedureStartAuthorizationService>();
         services.AddScoped<IRunKindResolver, RunKindResolver>();
         services.AddScoped<IRunQueryService, RunQueryService>();
         services.AddScoped<IRunActionAvailabilityQueryService, RunActionAvailabilityQueryService>();
@@ -180,6 +181,7 @@ public static class ServiceCollectionExtensions
         services.AddResourceContextPersistence();
         // Schedule creation resolves ownership against the owning Integration's ResourceContext.
         services.TryAddScoped<IIntegrationRepository, SqlIntegrationRepository>();
+        services.AddScoped<IScheduleLaunchRules, ScheduleLaunchRules>();
         services.AddScoped<IScheduleManagementService, SqlScheduleManagementService>();
         services.AddScoped<IControlActionAvailabilityProjection, ControlActionAvailabilityProjection>();
         services.AddScoped<IControlActivityQueryService, ControlActivityQueryService>();

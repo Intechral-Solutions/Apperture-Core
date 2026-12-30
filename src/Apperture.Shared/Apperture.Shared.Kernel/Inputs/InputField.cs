@@ -35,6 +35,19 @@ public sealed class InputField
     /// <summary>Apperture supplies this value; it is never shown on a form or accepted at launch.</summary>
     public bool PlatformSupplied { get; init; }
 
+    /// <summary>The stored name of the integration setting that is used when nothing is given. Null when there is none.</summary>
+    public string? FromSetting { get; init; }
+
+    /// <summary>
+    /// Why this input cannot take its value from <paramref name="setting"/>. Empty when every value the setting may hold is also
+    /// a value of this input, and both fall back on the same default.
+    /// </summary>
+    public IReadOnlyList<string> FindSettingFaults(InputField setting)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        return InputSpecificationRules.SettingFaults(this, setting).Select(m => $"Input '{Name}' {m}").ToList();
+    }
+
     /// <summary>
     /// Reads one value as this input's type. False with a problem that can be shown when it cannot be read or breaks a limit.
     /// True with a null value when nothing was given.

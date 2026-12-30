@@ -1,3 +1,4 @@
+using Apperture.Core.Application.Scheduling;
 using Apperture.Core.Domain.Environment;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.Core.Domain.Scheduling;
@@ -157,11 +158,19 @@ public interface IScheduleManagementService
 /// A partial schedule update (<see cref="IScheduleManagementService.PatchScheduleAsync"/>). A null field means no change; a
 /// value replaces the stored one. Target, execution policy, integration and ownership are not patchable.
 /// </summary>
+/// <param name="Name">The new name.</param>
+/// <param name="RecurrenceExpression">The new times.</param>
+/// <param name="TimeZone">The time zone the times are read in.</param>
+/// <param name="Enabled">Turns the schedule on or off.</param>
+/// <param name="ProcedureId">Only for a schedule that has no procedure yet. It must start the schedule's target.</param>
+/// <param name="Inputs">Replaces everything that was entered. Empty removes it, so that settings and defaults apply again.</param>
 public sealed record SchedulePatch(
     string? Name = null,
     string? RecurrenceExpression = null,
     string? TimeZone = null,
-    bool? Enabled = null)
+    bool? Enabled = null,
+    string? ProcedureId = null,
+    IReadOnlyDictionary<string, object?>? Inputs = null)
 {
     /// <summary>The schedule with the fields this patch carries applied and every other field as <paramref name="current"/> has it.</summary>
     public ScheduleDefinition ApplyTo(ScheduleDefinition current) => current with
@@ -170,6 +179,8 @@ public sealed record SchedulePatch(
         RecurrenceExpression = RecurrenceExpression ?? current.RecurrenceExpression,
         TimeZone = TimeZone ?? current.TimeZone,
         Enabled = Enabled ?? current.Enabled,
+        ProcedureId = ProcedureId ?? current.ProcedureId,
+        InputsJson = Inputs is null ? current.InputsJson : ScheduleProcedures.ToInputsJson(Inputs),
     };
 }
 

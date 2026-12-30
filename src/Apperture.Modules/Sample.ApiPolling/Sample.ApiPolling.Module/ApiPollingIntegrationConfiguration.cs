@@ -4,40 +4,40 @@ using Sample.ApiPolling.Contracts;
 
 namespace Sample.ApiPolling;
 
-/// <summary>What is saved for each API Polling integration.</summary>
+/// <summary>What is saved for each API Polling integration. A poll uses these unless a value is entered for it.</summary>
 [InputSpec("Sample.ApiPolling.settings")]
 public sealed class ApiPollingSettings
 {
     [Input(
         Name = ApiPollingSettingKeys.PageSize,
         Label = "Page size",
-        Help = "How many records to ask for at a time. Not used yet: a run uses the value entered when it starts.")]
+        Help = "How many records to ask for at a time.")]
     [InputRange(Min = "1")]
     public int PageSize { get; init; } = ApiPollingSettingDefaults.PageSize;
 
     [Input(
         Name = ApiPollingSettingKeys.MaxRecordsPerSync,
         Label = "Most records per sync",
-        Help = "Records after this number are skipped. Not used yet: a run uses the value entered when it starts.")]
+        Help = "Records after this number are skipped.")]
     [InputRange(Min = "1")]
     public int MaxRecordsPerSync { get; init; } = ApiPollingSettingDefaults.MaxRecordsPerSync;
 
     [Input(
         Name = ApiPollingSettingKeys.IncludeDeleted,
         Label = "Include deleted",
-        Help = "When on, records that the directory marks as deleted are polled too. Not used yet: a run uses the value entered when it starts.")]
+        Help = "When on, records that the directory marks as deleted are polled too.")]
     public bool IncludeDeleted { get; init; } = ApiPollingSettingDefaults.IncludeDeleted;
 
     [Input(
         Name = ApiPollingSettingKeys.FailOnRecordError,
         Label = "Fail on record error",
-        Help = "When on, the sync stops at the first failed record and skips the rest. Not used yet: a run uses the value entered when it starts.")]
+        Help = "When on, the sync stops at the first failed record and skips the rest.")]
     public bool FailOnRecordError { get; init; } = ApiPollingSettingDefaults.FailOnRecordError;
 
     [Input(
         Name = ApiPollingSettingKeys.StrictModeDefault,
         Label = "Strict mode default",
-        Help = "When on, any failed record makes the whole sync fail. Not used yet: a run uses the value entered when it starts.")]
+        Help = "When on, any failed record makes the whole sync fail.")]
     public bool StrictModeDefault { get; init; } = ApiPollingSettingDefaults.StrictModeDefault;
 }
 

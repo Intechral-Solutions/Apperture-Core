@@ -11,7 +11,9 @@ public sealed record CreateIntegrationScheduleRequest(
     int? TargetJobType = 0,
     string? TargetJobConfiguration = null,
     string? ExecutionPolicyRef = null,
-    string? RuntimePlaneId = "local");
+    string? RuntimePlaneId = "local",
+    string? ProcedureId = null,
+    IReadOnlyDictionary<string, object?>? Inputs = null);
 
 /// <summary>Epic 38 / SWM-3: Create schedule request. Null/blank TimeZone → platform Scheduling.DefaultTimeZoneId.</summary>
 public sealed record CreateScheduleRequest(
@@ -23,14 +25,18 @@ public sealed record CreateScheduleRequest(
     string? TargetJobConfiguration = null,
     string? ExecutionPolicyRef = null,
     string? RuntimePlaneId = "local",
-    string? IntegrationId = null);
+    string? IntegrationId = null,
+    string? ProcedureId = null,
+    IReadOnlyDictionary<string, object?>? Inputs = null);
 
 /// <summary>Epic 38: Update schedule request. Shape matches API UpdateScheduleRequestBody.</summary>
 public sealed record UpdateScheduleRequest(
     string? Name = null,
     string? RecurrenceExpression = null,
     string? TimeZone = null,
-    bool? Enabled = null);
+    bool? Enabled = null,
+    string? ProcedureId = null,
+    IReadOnlyDictionary<string, object?>? Inputs = null);
 
 /// <summary>Epic 38: Thrown when schedule create/update returns 400 with validation errors.</summary>
 public sealed class ScheduleValidationException : Exception
@@ -65,7 +71,8 @@ public sealed record ScheduleDto(
     IReadOnlyList<ScheduleStatusReasonDto>? StatusReasons = null,
     /// <summary>CTX-1: Schedule's current owning ResourceContext. Backfilled here — the API has
     /// exposed this since CTX-1 but this client-side DTO was silently dropping it.</summary>
-    string? ResourceContextId = null);
+    string? ResourceContextId = null,
+    string? ProcedureId = null);
 
 /// <summary>
 /// Schedule with execution state for operator visibility. Epic 28, Epic 36 (claim visibility).
@@ -105,4 +112,8 @@ public sealed record ScheduleDetailDto(
     /// <summary>CTX-2: historical ResourceContext snapshot from the active in-progress ScheduleRun this
     /// claim belongs to. Distinct from <see cref="ResourceContextId"/> above (current ownership, CTX-1).
     /// Null whenever no in-progress claim exists.</summary>
-    string? ClaimResourceContextId = null);
+    string? ClaimResourceContextId = null,
+    /// <summary>INP-1.2: the procedure this schedule starts. Null for a schedule from before it was recorded.</summary>
+    string? ProcedureId = null,
+    /// <summary>INP-1.2: what was entered for the procedure's inputs. A value from a setting or a default is not listed.</summary>
+    IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Inputs = null);

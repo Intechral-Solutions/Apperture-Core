@@ -321,6 +321,7 @@ public sealed class ScheduleDeleteTests
             integrations.Db,
             new SqlResourceOwnershipMutationGate(integrations.Db),
             new Harness.FixedPrincipal(),
+            new AnyScheduleMayStart(),
             audit,
             audit);
         var schedule = await schedules.CreateScheduleAsync(new ScheduleDefinition(
@@ -409,7 +410,8 @@ public sealed class ScheduleDeleteTests
                 new SqlIntegrationRepository(Db),
                 Db,
                 Gate,
-                _principal);
+                _principal,
+                new AnyScheduleMayStart());
 
         public async Task<ScheduleDefinition> CreateDisabledStandaloneAsync(string name, string cron, ResourceContextId? contextId = null)
         {
@@ -423,6 +425,7 @@ public sealed class ScheduleDeleteTests
                 Db,
                 new SqlResourceOwnershipMutationGate(Db),
                 new FixedPrincipal(new FixedActor()),
+                new AnyScheduleMayStart(),
                 new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
             return await setup.CreateScheduleAsync(new ScheduleDefinition(
                 new ScheduleId($"s-{Guid.NewGuid():N}"),

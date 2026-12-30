@@ -14,7 +14,7 @@ public interface IScheduleValidationService
     /// <summary>
     /// Validates create request. Returns errors list when invalid.
     /// </summary>
-    ScheduleValidationResult ValidateCreate(string name, string recurrenceExpression, string? timeZone, bool enabled, int? targetJobType, string? targetJobConfiguration);
+    ScheduleValidationResult ValidateCreate(string name, string recurrenceExpression, string? timeZone, bool enabled, int? targetJobType, string? targetJobConfiguration, string? procedureId = null);
 
     /// <summary>
     /// Validates update request. Only validates fields that are provided (non-null).
@@ -33,7 +33,7 @@ public sealed record ScheduleValidationResult(bool IsValid, IReadOnlyList<string
 /// </summary>
 public sealed class ScheduleValidationService : IScheduleValidationService
 {
-    public ScheduleValidationResult ValidateCreate(string name, string recurrenceExpression, string? timeZone, bool enabled, int? targetJobType, string? targetJobConfiguration)
+    public ScheduleValidationResult ValidateCreate(string name, string recurrenceExpression, string? timeZone, bool enabled, int? targetJobType, string? targetJobConfiguration, string? procedureId = null)
     {
         var errors = new List<string>();
 
@@ -44,7 +44,9 @@ public sealed class ScheduleValidationService : IScheduleValidationService
         if (jobType != ScheduledJobType.WorkflowExecution && jobType != ScheduledJobType.ModuleOperationExecution)
             errors.Add("TargetJobType must be 0 (Workflow) or 1 (Operation).");
 
-        ValidateTargetConfiguration(jobType, targetJobConfiguration, errors);
+        // A named procedure says what is started, so the target may be left out.
+        if (string.IsNullOrWhiteSpace(procedureId) || !string.IsNullOrWhiteSpace(targetJobConfiguration))
+            ValidateTargetConfiguration(jobType, targetJobConfiguration, errors);
         ValidateRecurrence(recurrenceExpression, errors);
         ValidateTimeZone(timeZone ?? "UTC", errors);
 

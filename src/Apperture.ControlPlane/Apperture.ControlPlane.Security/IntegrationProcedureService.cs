@@ -21,12 +21,9 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
     private readonly IProcedureRegistryService _procedures;
     private readonly IWorkflowDefinitionResolver _workflowDefinitions;
     private readonly IOperationRegistryService _operations;
-    private readonly IPrincipalContext _principalContext;
-    private readonly IExecutablePermissionEvaluator _permissionEvaluator;
-    private readonly IWorkflowStartAuthorizationService _workflowStartAuth;
-    private readonly IOperationStartAuthorizationService _operationStartAuth;
+    private readonly IProcedureStartAuthorizationService _startAuth;
     private readonly IAuditedExecutionStartService _starts;
-    private readonly LaunchInputCheckService _inputs;
+    private readonly ILaunchInputService _inputs;
 
     public IntegrationProcedureService(
         IIntegrationManagementService integrations,
@@ -34,23 +31,18 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         IProcedureRegistryService procedures,
         IWorkflowDefinitionResolver workflowDefinitions,
         IOperationRegistryService operations,
-        IPrincipalContext principalContext,
-        IExecutablePermissionEvaluator permissionEvaluator,
-        IWorkflowStartAuthorizationService workflowStartAuth,
-        IOperationStartAuthorizationService operationStartAuth,
-        IAuditedExecutionStartService starts)
+        IProcedureStartAuthorizationService startAuth,
+        IAuditedExecutionStartService starts,
+        ILaunchInputService inputs)
     {
         _integrations = integrations;
         _readiness = readiness;
         _procedures = procedures;
         _workflowDefinitions = workflowDefinitions;
         _operations = operations;
-        _principalContext = principalContext;
-        _permissionEvaluator = permissionEvaluator;
-        _workflowStartAuth = workflowStartAuth;
-        _operationStartAuth = operationStartAuth;
+        _startAuth = startAuth;
         _starts = starts;
-        _inputs = new LaunchInputCheckService(procedures, operations);
+        _inputs = inputs;
     }
 
     /// <inheritdoc />
@@ -105,7 +97,9 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         var permOk = await HasProcedurePermissionsAsync(procedure, cancellationToken).ConfigureAwait(false);
         var executionStartOk = !targetOk || await HasExecutionStartPermissionAsync(procedure, cancellationToken).ConfigureAwait(false);
         var blocked = BuildBlockedCodes(integrationBlockedReason, targetOk, permOk, executionStartOk, procedure.LaunchKind);
-        var fields = ToParameterFields(await LaunchInputs.ForProcedureAsync(procedure, _operations, cancellationToken).ConfigureAwait(false));
+        var fields = ToParameterFields(
+            await LaunchInputs.ForProcedureAsync(procedure, _operations, cancellationToken).ConfigureAwait(false),
+            await _inputs.GetStartingValuesAsync(LaunchTarget.Of(procedure), integration.Id.Value, cancellationToken).ConfigureAwait(false));
         return new IntegrationProcedureDetailDto(
             procedure.Id,
             procedure.DisplayName,
@@ -166,7 +160,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
 
         try
         {
-            await EnsureProcedurePermissionsAsync(procedure, cancellationToken).ConfigureAwait(false);
+            await _startAuth.EnsureProcedurePermissionsAsync(procedure, cancellationToken).ConfigureAwait(false);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -175,9 +169,9 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
                 ex.Message);
         }
 
-        var check = procedure.LaunchKind == ProcedureLaunchKind.Operation
-            ? await _inputs.CheckOperationAsync(procedure.TargetDefinitionId, procedure.Id, request.Parameters, InputCheckOptions.Launch, cancellationToken).ConfigureAwait(false)
-            : await _inputs.CheckWorkflowAsync(procedure.TargetDefinitionId, procedure.Id, request.Parameters, InputCheckOptions.Launch, cancellationToken).ConfigureAwait(false);
+        var check = await _inputs
+            .ResolveAsync(LaunchTarget.Of(procedure), integration.Id.Value, request.Parameters, InputSources.Entered, cancellationToken)
+            .ConfigureAwait(false);
         if (!check.IsValid)
         {
             return new IntegrationProcedureLaunchOutcome.Failed(
@@ -206,7 +200,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
                 var wfId = new WorkflowDefinitionId(procedure.TargetDefinitionId);
                 try
                 {
-                    await _workflowStartAuth.EnsureCanStartWorkflowAsync(wfId, cancellationToken).ConfigureAwait(false);
+                    await _startAuth.EnsureCanStartTargetAsync(procedure.LaunchKind, wfId.Value, cancellationToken).ConfigureAwait(false);
                 }
                 catch (UnauthorizedAccessException ex)
                 {
@@ -225,7 +219,8 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
                         RetryOfRunId: null,
                         IntegrationId: integValue,
                         ProcedureId: procedure.Id,
-                        ExecutionOrigin: RunExecutionOriginNames.Manual),
+                        ExecutionOrigin: RunExecutionOriginNames.Manual,
+                        InputSources: check.Sources),
                     ExecutionLaunchChannel.Procedure,
                     cancellationToken).ConfigureAwait(false);
                 if (dispatchResult is null)
@@ -244,10 +239,9 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
             }
             case ProcedureLaunchKind.Operation:
             {
-                var opId = new OperationId(procedure.TargetDefinitionId);
                 try
                 {
-                    await _operationStartAuth.EnsureCanStartOperationAsync(opId, cancellationToken).ConfigureAwait(false);
+                    await _startAuth.EnsureCanStartTargetAsync(procedure.LaunchKind, procedure.TargetDefinitionId, cancellationToken).ConfigureAwait(false);
                 }
                 catch (UnauthorizedAccessException ex)
                 {
@@ -264,7 +258,8 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
                         request.CorrelationId,
                         integValue,
                         procedure.Id,
-                        ExecutionOrigin: RunExecutionOriginNames.Manual),
+                        ExecutionOrigin: RunExecutionOriginNames.Manual,
+                        InputSources: check.Sources),
                     ExecutionLaunchChannel.Procedure,
                     cancellationToken).ConfigureAwait(false);
                 if (dispatchResult is null)
@@ -337,21 +332,8 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
     {
         try
         {
-            switch (procedure.LaunchKind)
-            {
-                case ProcedureLaunchKind.Workflow:
-                    await _workflowStartAuth
-                        .EnsureCanStartWorkflowAsync(new WorkflowDefinitionId(procedure.TargetDefinitionId), cancellationToken)
-                        .ConfigureAwait(false);
-                    return true;
-                case ProcedureLaunchKind.Operation:
-                    await _operationStartAuth
-                        .EnsureCanStartOperationAsync(new OperationId(procedure.TargetDefinitionId), cancellationToken)
-                        .ConfigureAwait(false);
-                    return true;
-                default:
-                    return false;
-            }
+            await _startAuth.EnsureCanStartTargetAsync(procedure.LaunchKind, procedure.TargetDefinitionId, cancellationToken).ConfigureAwait(false);
+            return true;
         }
         catch (UnauthorizedAccessException)
         {
@@ -359,30 +341,17 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         }
     }
 
-    private async ValueTask EnsureProcedurePermissionsAsync(ProcedureDefinition procedure, CancellationToken cancellationToken)
-    {
-        if (procedure.RequiredPermissions is not { Count: > 0 } required)
-            return;
-
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken).ConfigureAwait(false);
-        if (actor is null)
-            throw new UnauthorizedAccessException("No authenticated actor.");
-
-        var allowed = await _permissionEvaluator.EvaluateAllAsync(actor, required, cancellationToken).ConfigureAwait(false);
-        if (!allowed)
-            throw new UnauthorizedAccessException("Not authorized for this procedure.");
-    }
-
     private async ValueTask<bool> HasProcedurePermissionsAsync(ProcedureDefinition procedure, CancellationToken cancellationToken)
     {
-        if (procedure.RequiredPermissions is not { Count: > 0 })
+        try
+        {
+            await _startAuth.EnsureProcedurePermissionsAsync(procedure, cancellationToken).ConfigureAwait(false);
             return true;
-
-        var actor = await _principalContext.GetCurrentActorAsync(cancellationToken).ConfigureAwait(false);
-        if (actor is null)
+        }
+        catch (UnauthorizedAccessException)
+        {
             return false;
-
-        return await _permissionEvaluator.EvaluateAllAsync(actor, procedure.RequiredPermissions, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask<bool> IsTargetExecutableAsync(ProcedureDefinition procedure, CancellationToken cancellationToken)
@@ -425,7 +394,7 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
             _ => kind.ToString().ToLowerInvariant()
         };
 
-    private static IReadOnlyList<IntegrationProcedureParameterFieldDto> ToParameterFields(InputSpecification? inputs) =>
+    private static IReadOnlyList<IntegrationProcedureParameterFieldDto> ToParameterFields(InputSpecification? inputs, InputCheckResult starting) =>
         inputs.OperatorFields()
             .Select(f => new IntegrationProcedureParameterFieldDto(
                 f.Name,
@@ -437,6 +406,8 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
                 f.MaxLength,
                 f.ApiHelp(),
                 f.Label,
-                f.ApiDefaultJson()))
+                LaunchFieldTokens.ApiJson(starting.Values.GetValueOrDefault(f.Name)),
+                starting.Sources.GetValueOrDefault(f.Name),
+                starting.Problems.FirstOrDefault(p => p.Field == f.Name)?.Message))
             .ToList();
 }

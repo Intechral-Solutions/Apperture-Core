@@ -142,6 +142,7 @@ public sealed class Epic73SqlSeamsIntegrationTests
             services.AddScoped<IIntegrationDispatchReadinessEvaluator, Epic73AlwaysRunnableReadiness>();
             services.AddSingleton<IProcedureRegistryService>(sp =>
                 new ProcedureRegistryService(sp.GetRequiredService<IEnumerable<IModule>>(), null));
+            services.AddTestLaunchInputs();
             services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
 
             await using (var provider = services.BuildServiceProvider())

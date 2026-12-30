@@ -43,6 +43,14 @@
                            value="@GetStringValue(f.Key)"
                            @oninput="e => SetValue(f.Key, e.Value?.ToString())" />
                 }
+                @if (f.Problem is not null && !Values.ContainsKey(f.Key))
+                {
+                    <div class="mt-1 text-xs text-warning">@f.Problem</div>
+                }
+                else if (SettingNote(f) is { } note)
+                {
+                    <div class="mt-1 text-xs text-muted">@note</div>
+                }
             </div>
         }
     </div>
@@ -55,8 +63,25 @@
     [Parameter, EditorRequired]
     public Dictionary<string, object?> Values { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>What was entered before, for a form that changes a schedule. Null for a new run.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<string, JsonElement>? Entered { get; set; }
+
+    /// <summary>What the values are for: "run" or "schedule".</summary>
+    [Parameter]
+    public string Purpose { get; set; } = "run";
+
     [Parameter]
     public EventCallback OnChanged { get; set; }
+
+    private string? SettingNote(IntegrationProcedureParameterFieldDto f)
+    {
+        if (f.DefaultSource != "setting" || FormValue(f.Type, f.DefaultJson) is not { } saved)
+            return null;
+        return IsEntered(f, Values, Entered)
+            ? $"Used for this {Purpose} instead of the integration's saved setting, {ToText(saved)}."
+            : $"From the integration's saved setting. A change here is for this {Purpose} only.";
+    }
 
     private string? GetStringValue(string key) =>
         Values.TryGetValue(key, out var v) ? v?.ToString() : null;
@@ -83,6 +108,7 @@
         if (string.IsNullOrWhiteSpace(text))
         {
             Values.Remove(f.Key);
+            _ = NotifyChangedAsync();
             return;
         }
 
@@ -126,44 +152,70 @@
         SetBool(key, value);
     }
 
-    /// <summary>Populate <paramref name="target"/> from field defaults.</summary>
-    public static void SeedValues(IReadOnlyList<IntegrationProcedureParameterFieldDto> fields, Dictionary<string, object?> target)
+    /// <summary>Fills <paramref name="target"/> with what a run would use, and what was entered before in its place.</summary>
+    public static void SeedValues(
+        IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
+        Dictionary<string, object?> target,
+        IReadOnlyDictionary<string, JsonElement>? entered = null)
     {
         target.Clear();
         foreach (var f in fields)
         {
-            if (string.IsNullOrEmpty(f.DefaultJson))
-                continue;
-            try
-            {
-                using var doc = JsonDocument.Parse(f.DefaultJson);
-                var el = doc.RootElement;
-                switch (f.Type.ToLowerInvariant())
-                {
-                    case "bool" when el.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                        target[f.Key] = el.GetBoolean();
-                        break;
-                    case "int" when el.TryGetInt64(out var i):
-                        target[f.Key] = i;
-                        break;
-                    case "decimal" when el.TryGetDecimal(out var d):
-                        target[f.Key] = d;
-                        break;
-                    case "string":
-                    case "enum":
-                    case "json":
-                    case "date":
-                    case "time":
-                    case "duration":
-                    case "datetime" when el.ValueKind == JsonValueKind.String:
-                        target[f.Key] = el.GetString();
-                        break;
-                }
-            }
-            catch (JsonException)
-            {
-                // ignore bad defaults
-            }
+            var value = entered is not null && entered.TryGetValue(f.Key, out var before)
+                ? FormValue(f.Type, before)
+                : FormValue(f.Type, f.DefaultJson);
+            if (value is not null)
+                target[f.Key] = value;
         }
     }
+
+    /// <summary>
+    /// Only what the operator entered. A value that came from a setting or a default and was left alone is not sent, so the server
+    /// can say where it came from, and a schedule keeps following the setting.
+    /// </summary>
+    public static Dictionary<string, object?> EnteredValues(
+        IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
+        IReadOnlyDictionary<string, object?> values,
+        IReadOnlyDictionary<string, JsonElement>? entered = null) =>
+        fields.Where(f => IsEntered(f, values, entered)).ToDictionary(f => f.Key, f => values[f.Key], StringComparer.Ordinal);
+
+    /// <summary>True when the value differs from what a run would use anyway, or was entered before and still stands.</summary>
+    private static bool IsEntered(
+        IntegrationProcedureParameterFieldDto f,
+        IReadOnlyDictionary<string, object?> values,
+        IReadOnlyDictionary<string, JsonElement>? entered)
+    {
+        if (!values.TryGetValue(f.Key, out var value) || value is null)
+            return false;
+        var text = ToText(value);
+        return text != ToText(FormValue(f.Type, f.DefaultJson))
+            || (entered is not null && entered.TryGetValue(f.Key, out var before) && text == ToText(FormValue(f.Type, before)));
+    }
+
+    private static string? ToText(object? value) =>
+        value is bool yes ? (yes ? "yes" : "no") : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+
+    private static object? FormValue(string type, string? json)
+    {
+        if (string.IsNullOrEmpty(json))
+            return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return FormValue(type, doc.RootElement);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static object? FormValue(string type, JsonElement value) =>
+        type.ToLowerInvariant() switch
+        {
+            "bool" => value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null,
+            "int" => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var whole) ? whole : null,
+            "decimal" => value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var exact) ? exact : null,
+            _ => value.ValueKind == JsonValueKind.String ? value.GetString() : null,
+        };
 }

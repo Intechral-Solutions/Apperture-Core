@@ -104,6 +104,18 @@ public static class ProcedureLaunchOperatorUiHelpers
         return $"/execute?{string.Join("&", parts)}";
     }
 
+    /// <summary>Where a value of a run came from, in words. The codes are those the API returns.</summary>
+    public static string DescribeInputSource(string? source) =>
+        source switch
+        {
+            "entered" => "Entered when the run was started",
+            "schedule" => "Saved with the schedule",
+            "setting" => "From the integration's saved setting",
+            "default" => "Default",
+            "apperture" => "Set by Apperture",
+            _ => "Source not recorded",
+        };
+
     public static IReadOnlyList<string> ValidateProcedureParameters(
         IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
         IReadOnlyDictionary<string, object?> values)

@@ -33,4 +33,6 @@ public sealed record StartWorkflowRequest(
     /// request input. Persisted on the start request row; the worker that later claims the row is recorded separately
     /// (<c>ClaimedBy</c>).
     /// </summary>
-    string? RequestedBy = null);
+    string? RequestedBy = null,
+    /// <summary>Where each parameter came from: one of <see cref="Apperture.Shared.Kernel.Inputs.InputSources"/> by name. Saved with the request.</summary>
+    IReadOnlyDictionary<string, string>? InputSources = null);

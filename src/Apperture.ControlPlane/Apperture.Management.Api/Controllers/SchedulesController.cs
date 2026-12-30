@@ -8,6 +8,7 @@ using Apperture.Core.Domain.Environment;
 using Apperture.Core.Domain.Integration;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.Core.Domain.Scheduling;
+using Apperture.Shared.Kernel.Inputs;
 using Client = Apperture.Management.Client;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -135,12 +136,13 @@ public sealed class SchedulesController : ControllerBase
             timeZone,
             body.Enabled,
             body.TargetJobType,
-            body.TargetJobConfiguration);
+            body.TargetJobConfiguration,
+            body.ProcedureId);
         if (!validation.IsValid)
             return BadRequest(new { errors = validation.Errors });
         var jobType = (ScheduledJobType)(body.TargetJobType ?? 0);
         var id = Guid.NewGuid().ToString("N")[..24];
-        var target = new ScheduledTarget(jobType, body.TargetJobConfiguration!);
+        var target = new ScheduledTarget(jobType, body.TargetJobConfiguration);
         var integrationId = new IntegrationId(body.IntegrationId!);
         var definition = new ScheduleDefinition(
             new ScheduleId(id),
@@ -155,7 +157,9 @@ public sealed class SchedulesController : ControllerBase
         {
             ResourceContextId = string.IsNullOrWhiteSpace(body.ResourceContextId)
                 ? null
-                : new ResourceContextId(body.ResourceContextId)
+                : new ResourceContextId(body.ResourceContextId),
+            ProcedureId = string.IsNullOrWhiteSpace(body.ProcedureId) ? null : body.ProcedureId,
+            InputsJson = ScheduleProcedures.ToInputsJson(body.Inputs),
         };
 
         var planeId = new RuntimePlaneId(body.RuntimePlaneId ?? "local");
@@ -166,6 +170,10 @@ public sealed class SchedulesController : ControllerBase
             // Integration; reject a mismatch). The controller only forwards the caller's request.
             // The definition and its initial assignment are one operation: neither exists without the other.
             created = await _scheduleManagement.CreateScheduleWithAssignmentAsync(definition, planeId, null, cancellationToken);
+        }
+        catch (ScheduleStartForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
         }
         catch (InvalidOperationException ex) when (ex is not AuditInvariantException)
         {
@@ -195,7 +203,7 @@ public sealed class SchedulesController : ControllerBase
         {
             committed = await _scheduleManagement.PatchScheduleAsync(
                 new ScheduleId(id),
-                new SchedulePatch(body.Name, body.RecurrenceExpression, body.TimeZone, body.Enabled),
+                new SchedulePatch(body.Name, body.RecurrenceExpression, body.TimeZone, body.Enabled, body.ProcedureId, body.Inputs),
                 cancellationToken);
         }
         catch (ScheduleNotFoundException)
@@ -206,6 +214,14 @@ public sealed class SchedulesController : ControllerBase
         {
             return Conflict(new { error = ex.Message });
         }
+        catch (ScheduleStartForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (ScheduleInputException ex)
+        {
+            return BadRequest(new { errors = new[] { ex.Message } });
+        }
         catch (InvalidOperationException ex) when (ex is not AuditInvariantException)
         {
             return BadRequest(new { error = ex.Message });
@@ -215,6 +231,8 @@ public sealed class SchedulesController : ControllerBase
 
     [HttpPost("{id}/enable")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> Enable(string id, CancellationToken cancellationToken = default)
@@ -229,6 +247,14 @@ public sealed class SchedulesController : ControllerBase
         catch (ResourceContextArchivedException ex)
         {
             return Conflict(new { error = ex.Message });
+        }
+        catch (ScheduleStartForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (ScheduleInputException ex)
+        {
+            return BadRequest(new { error = ex.Message });
         }
         catch (InvalidOperationException ex) when (ex is not AuditInvariantException)
         {
@@ -360,7 +386,8 @@ public sealed class SchedulesController : ControllerBase
             clarity.ScheduleTimeZoneId,
             clarity.HealthStatus,
             clarity.StatusReasons.Select(r => new ScheduleStatusReasonDto(r.Code, r.Message)).ToList(),
-            d.ResourceContextId?.Value);
+            d.ResourceContextId?.Value,
+            d.ProcedureId);
     }
 
     private static ScheduleDetailDto ToDetailDto(
@@ -407,7 +434,9 @@ public sealed class SchedulesController : ControllerBase
             clarity.StatusReasons.Select(r => new ScheduleStatusReasonDto(r.Code, r.Message)).ToList(),
             d.ResourceContextId?.Value,
             owningResourceContext?.ToRef(),
-            claim?.ResourceContextId);
+            claim?.ResourceContextId,
+            d.ProcedureId,
+            InputReading.ReadSaved(d.InputsJson));
     }
 
     private void TryAppendWarningHeader(string value)
@@ -437,7 +466,8 @@ public sealed record ScheduleDto(
     string? ScheduleTimeZoneId = null,
     string? HealthStatus = null,
     IReadOnlyList<ScheduleStatusReasonDto>? StatusReasons = null,
-    string? ResourceContextId = null);
+    string? ResourceContextId = null,
+    string? ProcedureId = null);
 
 /// <summary>
 /// Schedule with execution state for operator visibility. Epic 28, Epic 36 (claim visibility).
@@ -475,13 +505,22 @@ public sealed record ScheduleDetailDto(
     /// belongs to. Distinct from <see cref="ResourceContextId"/> above, which is the Schedule's current
     /// ownership (CTX-1). Null whenever no in-progress claim exists.
     /// </summary>
-    string? ClaimResourceContextId = null);
+    string? ClaimResourceContextId = null,
+    /// <summary>INP-1.2: the procedure this schedule starts. Null for a schedule from before it was recorded.</summary>
+    string? ProcedureId = null,
+    /// <summary>INP-1.2: what was entered for the procedure's inputs. A value from a setting or a default is not listed.</summary>
+    IReadOnlyDictionary<string, object?>? Inputs = null);
 
 /// <param name="ResourceContextId">
 /// Optional owning ResourceContext. For an Integration-attached schedule it must equal the
 /// Integration's ResourceContext; omitted, the schedule inherits it. A standalone schedule defaults
 /// to the reserved Shared context.
 /// </param>
+/// <param name="ProcedureId">
+/// The procedure to start. It says what is started, so <paramref name="TargetJobConfiguration"/> may be left out. Without it, the
+/// target must have exactly one procedure.
+/// </param>
+/// <param name="Inputs">Values for the procedure's inputs, by name. What is left out comes from a setting or default at each firing.</param>
 public sealed record CreateScheduleRequestBody(
     string Name,
     string RecurrenceExpression,
@@ -492,11 +531,14 @@ public sealed record CreateScheduleRequestBody(
     string? ExecutionPolicyRef = null,
     string? RuntimePlaneId = "local",
     string? IntegrationId = null,
-    string? ResourceContextId = null);
+    string? ResourceContextId = null,
+    string? ProcedureId = null,
+    IReadOnlyDictionary<string, object?>? Inputs = null);
 
 /// <summary>
 /// Epic 38: Target kind and configuration are immutable after creation.
 /// If TargetJobType or TargetJobConfiguration is provided, the API returns 400.
+/// INP-1.2: ProcedureId is accepted only while the schedule has none. Inputs replaces everything that was entered.
 /// </summary>
 public sealed record UpdateScheduleRequestBody(
     string? Name = null,
@@ -504,4 +546,6 @@ public sealed record UpdateScheduleRequestBody(
     string? TimeZone = null,
     bool? Enabled = null,
     int? TargetJobType = null,
-    string? TargetJobConfiguration = null);
+    string? TargetJobConfiguration = null,
+    string? ProcedureId = null,
+    IReadOnlyDictionary<string, object?>? Inputs = null);

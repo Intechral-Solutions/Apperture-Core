@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Procedures;
 using System.Data;
 using System.Text.Json;
 using Apperture.ControlPlane.Security;
@@ -41,8 +42,8 @@ public sealed class TypedLaunchInputSqlServerTests
         await using (var db = scratch.NewDb())
         {
             // The demo event needs a platform event store; switching it off also shows that a typed "false" reaches the step.
-            var values = await CheckAsync(c => c.CheckWorkflowAsync(
-                Workflow, Greet, Body("""{"name":"Ada","emitDemoPlatformEvent":false}"""), InputCheckOptions.Launch));
+            var values = await CheckAsync(c => c.ResolveAsync(
+                new LaunchTarget(ProcedureLaunchKind.Workflow, Workflow, Greet), "int-1", Body("""{"name":"Ada","emitDemoPlatformEvent":false}"""), InputSources.Entered));
             var started = await new WorkflowStartDispatchService(new WorkflowDefinitionResolver(Modules), new SqlWorkflowPersistence(db), db)
                 .StartAsync(new StartWorkflowRequest(new WorkflowDefinitionId(Workflow), values, null, null, ProcedureId: Greet));
             runId = started!.RunId.Value;
@@ -62,8 +63,8 @@ public sealed class TypedLaunchInputSqlServerTests
         string runId;
         await using (var db = scratch.NewDb())
         {
-            var values = await CheckAsync(c => c.CheckOperationAsync(
-                Operation, Ping, Body("""{"message":"hi","name":"Ada"}"""), InputCheckOptions.Launch));
+            var values = await CheckAsync(c => c.ResolveAsync(
+                new LaunchTarget(ProcedureLaunchKind.Operation, Operation, Ping), "int-1", Body("""{"message":"hi","name":"Ada"}"""), InputSources.Entered));
             var started = await new OperationStartDispatchService(new OperationRegistryService(Modules), db)
                 .StartAsync(new StartOperationRequest(Operation, values, null, null, ProcedureId: Ping));
             runId = started!.RunId.Value;
@@ -109,9 +110,9 @@ public sealed class TypedLaunchInputSqlServerTests
 
     private static Dictionary<string, object?> Body(string json) => JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
 
-    private static async Task<IReadOnlyDictionary<string, object?>> CheckAsync(Func<ILaunchInputCheckService, ValueTask<InputCheckResult>> check)
+    private static async Task<IReadOnlyDictionary<string, object?>> CheckAsync(Func<ILaunchInputService, ValueTask<InputCheckResult>> check)
     {
-        var result = await check(new LaunchInputCheckService(new ProcedureRegistryService(Modules), new OperationRegistryService(Modules)));
+        var result = await check(TestLaunchInputs.For([.. Modules]));
         result.Message.Should().BeEmpty();
         return result.Values;
     }

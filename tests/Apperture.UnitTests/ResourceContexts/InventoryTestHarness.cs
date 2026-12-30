@@ -125,6 +125,7 @@ public sealed class InventoryTestHarness : IAsyncDisposable
             Db,
             ownershipGate,
             new AlwaysActor(),
+            new AnyScheduleMayStart(),
             new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
         _schedules = schedules;
 
