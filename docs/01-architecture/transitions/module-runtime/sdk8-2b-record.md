@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`: full runs and the independent review are still to do |
+| Status | `in progress`: the independent review is still to do |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.7. The owner added the limit per integration on 2026-12-29 |
 | How it works | [Start request claims](../../current-architecture-tracking.md#start-request-claims-current-baseline). For module authors: [Time limits](../../../05-modules/module-authoring-guide.md#time-limits) |
@@ -25,7 +25,7 @@ A stuck step ran forever, a cancel waited for the running step to end, and a sto
 | B7 | A stopping worker first lets its step finish. When the step has ended, another worker can continue at once |
 | B8 | A run is not handed over while its step is still running |
 | B9 | A shutdown request is seen while a step runs |
-| B10 | A refused login, or a dedupe key saved in the meantime, does not fail or repeat a finished step |
+| B10 | A refused login, an outage shorter than a claim, or a dedupe key saved in the meantime does not fail or repeat a finished step |
 
 `StartRequestClaimSqlServerTests` shows each on SQL Server, for workflows and operations.
 
@@ -34,6 +34,8 @@ A stuck step ran forever, a cancel waited for the running step to end, and a sto
 - **Definitions:** `WorkflowDefinition.StepTimeLimits` and `OperationDefinition.TimeLimit`.
 - **Integration settings:** the host makes one setting for each step and operation, with a key that starts with `timeLimit:`. The page keeps them in a closed section, **Advanced settings**, which says how many are changed and opens by itself when a saved value cannot be used.
 - **Worker settings:** a new section `StepExecution`. The worker does not start with unusable values.
+- **Saving how a step ended:** tried again for as long as a claim lasts, 2 minutes, when the database cannot be reached.
+- **Startup:** both hosts refuse workflows, steps or operations whose names differ only in capital letters.
 - **Database:** no migration.
 
 **What operators will notice**
@@ -48,16 +50,17 @@ These are `local` runs of the development runner, which its rules do not count a
 
 | Suite | Source | Result |
 |---|---|---|
-| `StartRequestClaimSqlServerTests` and `ModuleSettingsSqlServerTests` | `0d5c140d` | 191 passed |
-| Unit: runtime, integration, settings and worker host | `0d5c140d` | 644 passed |
-| UI components: settings | `0d5c140d` | 10 passed |
-| UI shared code: settings | `0d5c140d` | 51 passed |
+| `StartRequestClaimSqlServerTests`, `ModuleSettingsSqlServerTests` and `AdministratorViabilitySqlServerTests` | `ef8e9997` | 226 passed |
+| Unit | `ef8e9997` | 6,808 passed, 4 skipped |
+| UI shared code | `ef8e9997` | 1,665 passed |
+| UI components | `ef8e9997` | 565 passed |
+| Architecture | `ef8e9997` | 39 passed |
 
-**Not run yet:** the full suites, the other SQL Server classes, and the browser suite.
+**Not run by the implementer:** the other SQL Server classes, the honesty script and the browser suite.
 
 ## 4. Mutation evidence
 
-Each mistake was made in a disposable clone and made at least one SQL Server test fail. All ran with row versioning off only. L01 to L11, L14 and L15 ran at `57dfc37b`; L12, L13 and L16 at `0d5c140d`.
+Each mistake was made in a disposable clone and made at least one SQL Server test fail. All ran with row versioning off only. L18 to L21 and half of L13 are the exception: their tests exist with row versioning on only. L01 to L09, L11, L14 and L15 ran at `57dfc37b`, L16 at `0d5c140d`, the others at `ef8e9997`.
 
 | Id | Mistake | Failed of run |
 |---|---|---|
@@ -72,17 +75,34 @@ Each mistake was made in a disposable clone and made at least one SQL Server tes
 | L09 | A shutdown request waits for the step | 2 of 2 |
 | L10 | A refused login is a refusal of the result | 2 of 2 |
 | L11 | A key saved in the meantime fails the run | 2 of 2 |
-| L12 | Trailing spaces make another key | 2 of 2 |
-| L13 | A connection lost during the check is not tried again | 1 of 2 |
+| L12 | Events with a key are not written at once, so equal keys of one step are not found | 2 of 2 |
+| L13 | Only a lost connection, not a refused login, leaves the check without an answer | 3 of 8 |
 | L14 | Item groups of a stopped step stay open | 4 of 4 |
 | L15 | The step runs on the worker's own thread | 2 of 2 |
 | L16 | The worker does not pass on the saved limits | 2 of 2 |
+| L17 | A run is handed over while its step goes on, without an exception | 2 of 2 |
+| L18 | The outcome of a step is given up when the retries end | 4 of 4 |
+| L19 | A commit whose answer never came is forgotten | 1 of 4 |
+| L20 | A step that was left behind can still save items | 2 of 2 |
+| L21 | The worker's maximum is ignored | 2 of 2 |
 
-L12 and L13 escaped at `57dfc37b`. Their tests were changed and then caught them.
+Earlier forms of L12 and L13 escaped at `57dfc37b`. Their tests were changed and then caught them.
 
 ## 5. Independent review
 
-To do.
+A separate agent first read `a4cf4396`, without running anything. The findings are fixed in `ef8e9997`, before its own runs.
+
+| ID | Finding | Handling |
+|---|---|---|
+| R-01 Medium | A login refused while the worker checks whether a result was saved fails a finished step | No error of that check counts as an answer. Tested with and without the commit arriving |
+| R-02 Medium | A database restart that outlasts the retries, about 4 seconds, repeats a finished step | The outcome is tried again for as long as a claim lasts |
+| R-03 Low | Step names that differ only in capital letters break the settings of every module | Both hosts refuse them at startup and name the module |
+| R-04 Low | Dedupe keys that only SQL Server finds equal can fail a finished step | SQL Server compares them |
+| R-05 Low | A step left behind by a stopping worker can still save items | Refused once the worker has gone on |
+| R-06 Low | Missing controls: the worker's maximum, a lost claim with a step that ignores the signal, and L08 without an exception | Two tests and L17 |
+| R-07 Informational | A stopping worker hands over only when the interruption is a cancellation. After another error the run waits for its claim to end | Accepted. Nothing is lost |
+
+The verdict is still to come.
 
 ## 6. Remaining risks
 
@@ -90,6 +110,7 @@ To do.
 - **A value above the worker's maximum is accepted and then cut** to that maximum. The Management Host does not know the settings of the workers. The help text of the setting says so.
 - **A saved limit belongs to the workflow's id and the step's name.** After a module renames either, the author's limit applies again and the saved value stays unused.
 - **No test** covers the fallback when ending a transaction fails.
+- **An outage longer than a claim,** 2 minutes, at the moment a step ends still repeats that step. The same happens when the worker is stopped during a shorter one. Holding such a step for an operator is SDK-8.2c.
 - **Carried over:** a step can still repeat without end while every save of its result times out. A cap belongs to SDK-8.2c.
 
 ## 7. Pull request and closure
