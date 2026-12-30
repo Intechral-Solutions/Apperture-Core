@@ -43,7 +43,7 @@ public sealed class ShellSectionOwnerTests
         var middle = SectionOwnerConstants.GetMiddleDomains(menus.Keys).ToList();
         middle.Should().NotContain(SectionOwnerConstants.ControlCenter);
         middle.Should().NotContain(SectionOwnerConstants.Config);
-        middle.Should().Equal(SectionOwnerConstants.Integrations, SectionOwnerConstants.BusinessData);
+        middle.Should().Equal(SectionOwnerConstants.Integrations, SectionOwnerConstants.Services, SectionOwnerConstants.BusinessData);
     }
 
     [Fact]
@@ -123,21 +123,21 @@ public sealed class ShellSectionOwnerTests
     }
 
     [Fact]
-    public void RouteResolver_RunsPath_ReturnsControlCenter()
+    public void RouteResolver_RunsPath_ReturnsIntegrations()
     {
         var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
         RouteToSectionResolver.Resolve("/runs", menus.GetValueOrDefault, menus.Keys)
-            .Should().Be(SectionOwnerConstants.ControlCenter);
+            .Should().Be(SectionOwnerConstants.Integrations);
     }
 
     [Fact]
-    public void RouteResolver_ControlPaths_ResolveToControlCenter()
+    public void RouteResolver_ControlPaths_ResolveToControlCenter_except_blocked_work()
     {
         var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
         RouteToSectionResolver.Resolve("/control/center", menus.GetValueOrDefault, menus.Keys)
             .Should().Be(SectionOwnerConstants.ControlCenter);
         RouteToSectionResolver.Resolve("/control/blocked-work", menus.GetValueOrDefault, menus.Keys)
-            .Should().Be(SectionOwnerConstants.ControlCenter);
+            .Should().Be(SectionOwnerConstants.Integrations);
         RouteToSectionResolver.Resolve("/control/audit", menus.GetValueOrDefault, menus.Keys)
             .Should().Be(SectionOwnerConstants.ControlCenter);
     }
@@ -174,7 +174,7 @@ public sealed class ShellSectionOwnerTests
         var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
         var reversedKeys = menus.Keys.OrderByDescending(k => k, StringComparer.OrdinalIgnoreCase);
         RouteToSectionResolver.Resolve("/runs", menus.GetValueOrDefault, reversedKeys)
-            .Should().Be(SectionOwnerConstants.ControlCenter);
+            .Should().Be(SectionOwnerConstants.Integrations);
     }
 
     [Fact]

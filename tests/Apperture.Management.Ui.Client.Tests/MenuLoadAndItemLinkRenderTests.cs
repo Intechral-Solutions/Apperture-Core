@@ -24,8 +24,9 @@ public sealed class MenuLoadAndItemLinkRenderTests : BunitContext
 
     /// <summary>Holds the same rail areas as before the first load, so only the entries are new.</summary>
     private const string MenuWithEveryArea = """
-        {"Control Center":{"items":[{"text":"Runs","href":"/runs"}]},
-         "Integrations":{"items":[{"text":"Integrations","href":"/integrations"}]},
+        {"Control Center":{"items":[{"text":"Control Center","href":"/control/center"}]},
+         "Integrations":{"items":[{"text":"All Runs","href":"/runs"}]},
+         "Services":{"items":[{"text":"All Connections","href":"/connections"}]},
          "Business Data":{"items":[{"text":"Collections","href":"/business-data"}]},
          "Config":{"items":[]}}
         """;
@@ -51,7 +52,8 @@ public sealed class MenuLoadAndItemLinkRenderTests : BunitContext
     [Fact]
     public void Before_the_first_load_the_areas_are_known_but_no_entry_is_shown()
     {
-        _menus.GetMiddleDomains().Should().Equal(SectionOwnerConstants.Integrations, SectionOwnerConstants.BusinessData);
+        _menus.GetMiddleDomains().Should().Equal(
+            SectionOwnerConstants.Integrations, SectionOwnerConstants.Services, SectionOwnerConstants.BusinessData);
 
         var panel = RenderPanel();
 

@@ -67,9 +67,9 @@ public sealed class NavigationRegistryTests
     [Fact]
     public void Breadcrumb_parents_agree_with_the_trail_shown()
     {
-        // "Attention" and "Config" are headings that link to a page below them, so on that page the trail's nearest
+        // "Attention", "Services" and "Config" are headings that link to a page below them, so on that page the trail's nearest
         // link is the page itself. The page list names the real container instead.
-        string[] headings = ["config", "attention.teams", "legacy.attention.contact-groups"];
+        string[] headings = ["config", PageKeys.Connections, "attention.teams", "legacy.attention.contact-groups"];
 
         foreach (var page in NavigationRegistry.Pages.Where(p => !headings.Contains(p.Key)))
         {

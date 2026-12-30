@@ -7,12 +7,12 @@ namespace Apperture.Management.Ui.Shared.Tests;
 public sealed class Epic100ShellDomainNavigationTests
 {
     [Fact]
-    public void Control_center_menu_labels_runs_and_does_not_own_schedules()
+    public void Runs_and_schedules_are_under_integrations_not_control_center()
     {
         var menus = ControlPanelMenuDefinitions.GetDefaultMenus();
         var control = menus[SectionOwnerConstants.ControlCenter].Items;
-        control.Should().Contain(i => i.Text == "Runs" && i.Href == "/runs");
-        control.Should().NotContain(i => i.Text == "Schedules");
+        control.Should().NotContain(i => i.Href == "/runs" || i.Href == "/schedules");
+        menus[SectionOwnerConstants.Integrations].Items.Select(i => i.Href).Should().Equal("/integrations", "/runs", "/schedules");
         control.Should().NotContain(i => i.Text == "History");
         control.Should().NotContain(i => i.Text == "Scheduling");
         menus.Should().NotContainKey("Automation");
