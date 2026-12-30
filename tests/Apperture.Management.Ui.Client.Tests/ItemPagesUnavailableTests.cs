@@ -12,7 +12,7 @@ namespace Apperture.Management.Ui.Client.Tests;
 /// Every page about one item, opened through the real client against a server that refuses, has lost, or cannot read the
 /// item. Each shows the one shared message and never the server's own text.
 /// </summary>
-public sealed class ItemPagesUnavailableTests : BunitContext
+public sealed class ItemPagesUnavailableTests : ItemPageTestContext
 {
     private const string ServerText = "raw server text 7f3a";
 

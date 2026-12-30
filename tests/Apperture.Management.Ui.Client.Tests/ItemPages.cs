@@ -8,8 +8,17 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using Xunit;
 
 namespace Apperture.Management.Ui.Client.Tests;
+
+/// <summary>A test that opens item pages. Some of the pages' services can only be released asynchronously.</summary>
+public abstract class ItemPageTestContext : BunitContext, IAsyncLifetime
+{
+    Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
+
+    async Task IAsyncLifetime.DisposeAsync() => await DisposeAsync();
+}
 
 /// <summary>Opens a page about one item by its address, through the real client, for a person with every permission.</summary>
 internal static class ItemPages
