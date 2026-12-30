@@ -121,18 +121,22 @@
 
     @if (_unavailable is { } unavailable)
     {
-        @if (!string.IsNullOrEmpty(_actionMessage))
+        @if (!string.IsNullOrEmpty(_actionMessage) && !KeepsOpenForm)
         {
             <ActionFeedback Message="@_actionMessage" />
         }
 
         <ItemUnavailable Item="schedule" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
     }
-    else if (_detail is null)
+
+    @if (_detail is null)
     {
-        <LoadingState />
+        @if (_unavailable is null)
+        {
+            <LoadingState />
+        }
     }
-    else
+    else if (_unavailable is null || KeepsOpenForm)
     {
         @if (!string.IsNullOrEmpty(_actionMessage))
         {
@@ -479,6 +483,9 @@
     private bool CanDeleteSchedule =>
         _capabilities?.CanManageSchedules == true && _detail is { Enabled: false };
 
+    /// <summary>A refresh that failed must not throw away what the operator is typing.</summary>
+    private bool KeepsOpenForm => _editing && _unavailable == ItemReadStatus.Failed;
+
     private string ScheduleHeaderTitle =>
         string.IsNullOrWhiteSpace(_detail?.Name) ? "Schedule" : _detail!.Name;
 
@@ -565,6 +572,7 @@
             return;
         _dataLoadKey = key;
         _detail = null;
+        _procedure = null;
         CancelEdit();
         await LoadCapabilitiesAsync();
         await LoadAsync();

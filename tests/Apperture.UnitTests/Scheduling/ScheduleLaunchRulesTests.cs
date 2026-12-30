@@ -158,6 +158,21 @@ public sealed class ScheduleLaunchRulesTests
         corrected.Enabled.Should().BeTrue();
     }
 
+    /// <summary>Damaged inputs have no names to compare, so clearing them must not count as changing nothing.</summary>
+    [Fact]
+    public async Task Damaged_inputs_can_be_cleared_when_the_procedure_needs_none()
+    {
+        await using var rig = await Rig.CreateAsync(new UnisaCampusNexusPaymentPlansModule());
+        var schedule = await rig.Schedules.CreateScheduleAsync(rig.New(inputs: null) with { ProcedureId = rig.Procedures[0].Id });
+        (await rig.Harness.Db.ScheduleDefinitions.FindAsync(schedule.Id.Value))!.InputsJson = "[1]";
+        await rig.Harness.Db.SaveChangesAsync();
+
+        var cleared = await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: new Dictionary<string, object?> { ["any"] = null }));
+
+        cleared.InputsJson.Should().BeNull();
+        rig.Harness.AuditUnit.Actions.Should().Contain(AuditActionNames.ScheduleUpdated);
+    }
+
     [Fact]
     public async Task What_the_procedure_itself_asks_for_is_also_needed_to_schedule_it()
     {

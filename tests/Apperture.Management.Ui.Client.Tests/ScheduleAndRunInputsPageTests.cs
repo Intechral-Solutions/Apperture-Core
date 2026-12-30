@@ -116,6 +116,24 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         });
     }
 
+    [Fact]
+    public void A_refresh_that_fails_keeps_what_was_typed_into_the_open_form()
+    {
+        Services.AddItemUnavailable();
+        var sent = CaptureSave();
+        var page = Render<ScheduleDetail>(p => p.Add(c => c.ScheduleId, "s1"));
+        Click(page, "Edit");
+        page.WaitForElement("#schedule-input-name").Input("Bob");
+        _client.Setup(c => c.GetScheduleAsync("s1", It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Failed<ScheduleDetailDto>());
+
+        Click(page, "Refresh");
+        page.WaitForAssertion(() => page.Markup.Should().Contain("This schedule could not be loaded."));
+        Click(page, "Save");
+
+        page.WaitForAssertion(() => sent.Should().ContainSingle());
+        sent.Should().ContainSingle().Which.Inputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Bob" });
+    }
+
     private List<UpdateScheduleRequest> CaptureSave()
     {
         var sent = new List<UpdateScheduleRequest>();

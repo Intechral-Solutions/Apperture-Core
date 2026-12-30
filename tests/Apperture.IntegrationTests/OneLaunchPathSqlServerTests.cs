@@ -59,7 +59,7 @@ public sealed class OneLaunchPathSqlServerTests : IClassFixture<AuditIsolationCa
         .OfType<IIntegrationConfigurationContributor>()
         .Select(m => new ModuleIntegrationConfigurationBinding(((IModule)m).GetManifest().Id, m.GetIntegrationConfiguration())));
 
-    private static readonly CompositeIntegrationSettingDefinitionRegistry Definitions = new(new IntegrationSettingDefinitionRegistry(), Configurations);
+    private static readonly CompositeIntegrationSettingDefinitionRegistry Definitions = new(new IntegrationSettingDefinitionRegistry(), Configurations, Modules);
 
     private readonly AuditIsolationCatalogs _catalogs;
 

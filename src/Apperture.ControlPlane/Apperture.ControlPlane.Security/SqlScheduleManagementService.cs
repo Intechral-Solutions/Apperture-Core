@@ -347,7 +347,9 @@ public sealed class SqlScheduleManagementService : IScheduleManagementService
                 if (!string.Equals(fresh.ProcedureId, proposed.ProcedureId, StringComparison.Ordinal))
                     changed.Add("procedure");
                 var changedInputs = ChangedInputNames(fresh.InputsJson, proposed.InputsJson);
-                if (changedInputs.Count > 0)
+                // Damaged inputs have no names, but replacing them is still a change.
+                if (changedInputs.Count > 0
+                    || (!InputReading.TryReadSaved(fresh.InputsJson, out _) && !string.Equals(fresh.InputsJson, proposed.InputsJson, StringComparison.Ordinal)))
                     changed.Add("inputs");
                 var enabledChanges = fresh.Enabled != proposed.Enabled;
 

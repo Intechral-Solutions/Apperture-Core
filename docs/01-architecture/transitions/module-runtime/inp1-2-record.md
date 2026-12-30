@@ -94,7 +94,13 @@ A reviewer who did not write the code read it twice, each time from an exact com
 | `94205f51` | Ready after fixes. Nothing blocking. One important finding: saving one input of a schedule sent back all of them, and could undo another person's change. Now only the changed inputs are sent, and they are applied to the locked row |
 | `5b7ce692` | Ready. Four minor remarks, each fixed or listed in section 7 |
 
-`7c7e34dd` and `63bde57c` came after the second look and were not reviewed again. They fix those remarks and add tests.
+A second reviewer then read what came after that, and how the branch was combined with SDK-8.2b and NAV-2.7.
+
+| Commit | Outcome |
+|---|---|
+| `2d9ff293` | Ready after fixes. The database test project no longer compiled, because SDK-8.2b had added a constructor argument. Three smaller remarks: a refresh that failed discarded what was typed into the open schedule form, clearing damaged inputs was reported as saved but changed nothing, and the schedule page kept the form of the schedule shown before |
+
+All four are fixed. The second and third have a test each. The fixes were not reviewed again.
 
 What the tests do not show: the database test for A6 corrects the schedule directly in the database and uses a stand-in for readiness, and no page test checks that both launch pages send only what was entered.
 
@@ -104,6 +110,7 @@ What the tests do not show: the database test for A6 corrects the schedule direc
 - A form cannot send an empty text in place of a setting or default. Clearing the field returns it to them, and the form says so. The API can send one for an input that has only a default.
 - A schedule form cannot fix an input to the value its setting has right now: typing that value counts as leaving it alone, so the input keeps following the setting. A yes/no input that was fixed cannot be returned to the setting in the form. The API can do both. INP-1.3 is the place for a control.
 - Two people who change the same input of a schedule at the same time are not warned. The last one saved is kept.
+- When the saved inputs of a schedule are damaged and its procedure needs none, the form has nothing to send. Entering any value replaces them, and the API can clear them.
 - `POST /api/schedules` does not ask for permission to view the integration. The route below an integration does. That is older than this change.
 - The direct start routes for a workflow or operation accept the name of a procedure without asking for the permissions that the procedure lists itself. That is older than this change. Starting through the procedure and scheduling it do ask.
 - A run that a schedule started before this change, without a value that is required, can no longer be retried. The refusal names the input.
