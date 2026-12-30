@@ -1,6 +1,7 @@
 using Apperture.ControlPlane.Dashboard;
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Recovery;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Management.Api.Controllers;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
@@ -79,7 +80,7 @@ public sealed class DashboardFoundationsTests
             .ReturnsAsync(new DashboardDefaultView(
                 DashboardDefaultViewService.SharedPlatformOperatorScope,
                 DashboardDefaultViewService.DefaultTitle,
-                [new DashboardCard("runtime-health", "summary", "Runtime Health", 10, "/control/center", DashboardCardAttention.Warning, "Degraded", [new DashboardCardFact("Anomalies", "3")])],
+                [new DashboardCard("runtime-health", "summary", "Runtime Health", 10, LinkTarget.ToPage(PageKeys.ControlCenter), DashboardCardAttention.Warning, "Degraded", [new DashboardCardFact("Anomalies", "3")])],
                 ProviderFailureCount: 0));
 
         var controller = new DashboardController(service.Object);

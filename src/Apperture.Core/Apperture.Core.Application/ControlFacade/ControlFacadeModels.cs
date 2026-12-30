@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Navigation;
 using System.Text.RegularExpressions;
 
 namespace Apperture.Core.Application.ControlFacade;
@@ -120,7 +121,7 @@ public sealed record ControlTargetSummaryDto(
     string TargetId,
     string DisplayName,
     string? GroupKey,
-    string? DetailLink,
+    LinkTarget? DetailLink,
     IReadOnlyList<ControlActionAvailabilityDto> AvailableActions);
 
 public sealed record ControlActivitySummaryDto(
@@ -134,7 +135,7 @@ public sealed record ControlActivitySummaryDto(
     string Outcome,
     string OutcomeSummary,
     string ActivitySource,
-    string DetailLink,
+    LinkTarget DetailLink,
     IReadOnlyList<ControlActionAvailabilityDto> AvailableActions);
 
 public sealed record ControlAttentionItemDto(

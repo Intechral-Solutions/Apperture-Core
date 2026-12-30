@@ -15,5 +15,8 @@ public sealed class ItemTypeVocabularyTests
         ItemTypes.Schedule.Should().Be(AuditTargetTypes.Schedule);
         ItemTypes.User.Should().Be(AuditTargetTypes.User);
         ItemTypes.Role.Should().Be(AuditTargetTypes.Role);
+        ItemTypes.Module.Should().Be(AuditTargetTypes.Module);
+        ItemTypes.NotificationDefinition.Should().Be(AuditTargetTypes.NotificationDefinition);
+        ItemTypes.RuntimeInstance.Should().Be(AuditTargetTypes.RuntimeInstance);
     }
 }

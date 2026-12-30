@@ -38,6 +38,42 @@ public sealed class StartRequestClaimTests
         new OperationStartRequestLeaseOptions().FindProblem().Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(null, null, 30)] // the worker's default
+    [InlineData(null, 45, 45)] // the module author's
+    [InlineData(10, 45, 10)] // the integration's own, also when it is shorter
+    [InlineData(90, 45, 90)]
+    [InlineData(500, 45, 120)] // never more than the worker's maximum
+    [InlineData(null, 500, 120)]
+    public void The_closest_time_limit_applies_up_to_the_maximum(int? integration, int? module, int expected)
+    {
+        var options = new StepExecutionOptions { MaxTimeLimit = TimeSpan.FromHours(2) };
+        static TimeSpan? Minutes(int? value) => value is { } minutes ? TimeSpan.FromMinutes(minutes) : null;
+
+        StepTimeLimits.Choose(Minutes(integration), Minutes(module), options).Should().Be(TimeSpan.FromMinutes(expected));
+    }
+
+    [Fact]
+    public void Step_settings_that_cannot_work_are_refused()
+    {
+        new StepExecutionOptions().FindProblem().Should().BeNull();
+        new StepExecutionOptions { DefaultTimeLimit = TimeSpan.Zero }.FindProblem().Should().Contain("DefaultTimeLimit");
+        new StepExecutionOptions { MaxTimeLimit = TimeSpan.FromMinutes(1) }.FindProblem().Should().Contain("MaxTimeLimit");
+        new StepExecutionOptions { MaxTimeLimit = TimeSpan.FromDays(8) }.FindProblem().Should().Contain("MaxTimeLimit");
+        new StepExecutionOptions { StopGrace = TimeSpan.Zero }.FindProblem().Should().Contain("StopGrace");
+        new StepExecutionOptions { ShutdownWait = TimeSpan.FromSeconds(-1) }.FindProblem().Should().Contain("ShutdownWait");
+        new StepExecutionOptions { CancelCheckInterval = TimeSpan.Zero }.FindProblem().Should().Contain("CancelCheckInterval");
+    }
+
+    [Theory]
+    [InlineData(1, "1 second")]
+    [InlineData(1800, "30 minutes")]
+    [InlineData(5400, "1 hour 30 minutes")]
+    [InlineData(172800, "48 hours")]
+    public void A_time_limit_is_told_in_words(int seconds, string expected) =>
+        new StepTimeLimitException("Load", TimeSpan.FromSeconds(seconds), stillRunning: false, null).Message
+            .Should().StartWith($"Step 'Load' reached its time limit of {expected} and was told to stop.");
+
     [Fact]
     public void A_failed_step_leaves_only_its_warnings_and_errors()
     {

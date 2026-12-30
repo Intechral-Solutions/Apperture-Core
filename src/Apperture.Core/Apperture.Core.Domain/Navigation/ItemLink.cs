@@ -43,6 +43,21 @@ public sealed record ItemLink(string Type, string Id, string? View = null)
         && !char.IsWhiteSpace(id[^1])
         && !id.Any(char.IsControl);
 
+    /// <summary>
+    /// The id of an item that is only known within another item, the outer id first. The inner id must not contain
+    /// <c>~</c>.
+    /// </summary>
+    public static string NestedId(string outerId, string innerId) => $"{outerId}{Separator}{innerId}";
+
+    /// <summary>Splits what <see cref="NestedId"/> joined. Returns false when either part is missing.</summary>
+    public static bool TrySplitNestedId(string id, out string outerId, out string innerId)
+    {
+        var at = id.LastIndexOf(Separator);
+        outerId = at > 0 ? id[..at] : "";
+        innerId = at > 0 ? id[(at + 1)..] : "";
+        return outerId.Length > 0 && innerId.Length > 0;
+    }
+
     /// <summary>The compact form, <c>type~id</c> or <c>type~id~view</c>. <see cref="TryParse"/> reads it back.</summary>
     public string ToCompact() =>
         View is null

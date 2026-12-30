@@ -25,8 +25,7 @@ public static class NavigationLinks
             return false;
 
         // An id can equal a literal sibling address, such as "new". The router would open that page instead.
-        var address = FillParameter(page.RoutePattern, link.Id);
-        if (NavigationRegistry.Match(address) != page)
+        if (!TryFillParameters(page.RoutePattern, link.Id, out var address) || NavigationRegistry.Match(address) != page)
             return false;
 
         href = address;
@@ -51,11 +50,32 @@ public static class NavigationLinks
         return true;
     }
 
+    /// <summary>The address of the item or the page, whichever the target names.</summary>
+    public static bool TryResolve(LinkTarget? target, [NotNullWhen(true)] out string? href) =>
+        target?.Item is { } item ? TryResolve(item, out href) : TryResolve(target?.Page, out href);
+
     private static NavigationPage? FindItemPage(string type, string? view) =>
         NavigationRegistry.Pages.FirstOrDefault(p =>
             p.ItemType == type && p.ItemView == view && p.AliasOf is null);
 
-    private static string FillParameter(string pattern, string id)
+    private static bool TryFillParameters(string pattern, string id, [NotNullWhen(true)] out string? address)
+    {
+        address = null;
+        if (pattern.Count(c => c == '{') == 1)
+        {
+            address = FillFirstParameter(pattern, id);
+            return true;
+        }
+
+        // The page of an item that lives inside another item takes both ids.
+        if (!ItemLink.TrySplitNestedId(id, out var outerId, out var innerId))
+            return false;
+
+        address = FillFirstParameter(FillFirstParameter(pattern, outerId), innerId);
+        return true;
+    }
+
+    private static string FillFirstParameter(string pattern, string id)
     {
         var start = pattern.IndexOf('{', StringComparison.Ordinal);
         var end = pattern.IndexOf('}', StringComparison.Ordinal);

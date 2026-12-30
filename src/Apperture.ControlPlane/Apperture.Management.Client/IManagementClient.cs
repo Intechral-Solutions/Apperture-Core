@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Navigation;
 using System.Text.Json.Serialization;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.RuntimePlane.Abstractions;
@@ -7,7 +8,7 @@ namespace Apperture.Management.Client;
 public interface IManagementClient
 {
     Task<IReadOnlyList<ModuleDto>> GetModulesAsync(CancellationToken cancellationToken = default);
-    Task<ModuleDto?> GetModuleAsync(string moduleId, CancellationToken cancellationToken = default);
+    Task<ItemRead<ModuleDto>> GetModuleAsync(string moduleId, CancellationToken cancellationToken = default);
     Task<ModuleLifecycleActionResultDto> InstallModuleAsync(string moduleId, CancellationToken cancellationToken = default);
     Task<ModuleLifecycleActionResultDto> EnableModuleAsync(string moduleId, CancellationToken cancellationToken = default);
     Task<ModuleLifecycleActionResultDto> DisableModuleAsync(string moduleId, CancellationToken cancellationToken = default);
@@ -23,7 +24,7 @@ public interface IManagementClient
 
     Task<IReadOnlyList<RunSummaryDto>> GetRunsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RunSummaryDto>> GetRunsAsync(RunQueryFilter? filter, CancellationToken cancellationToken = default);
-    Task<RunDetailDto?> GetRunAsync(string runId, CancellationToken cancellationToken = default);
+    Task<ItemRead<RunDetailDto>> GetRunAsync(string runId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ControlActionAvailabilityDto>> GetRunActionsAsync(string runId, CancellationToken cancellationToken = default);
     Task<RunTimelineDto?> GetRunTimelineAsync(string runId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OperationGroupSummaryDto>?> GetRunOperationGroupsAsync(
@@ -74,17 +75,15 @@ public interface IManagementClient
 
     /// <summary>
     /// Demo/sample customer business-record detail (BDS-3/BDS-4). Requires <c>integration.read</c>.
-    /// Returns null on 401/403/404.
     /// </summary>
-    Task<DemoCustomerRecordDto?> GetDemoCustomerRecordAsync(
+    Task<ItemRead<DemoCustomerRecordDto>> GetDemoCustomerRecordAsync(
         string businessKey,
         CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Cross-run activity for a demo customer (BDS-6). Requires <c>integration.read</c>.
-    /// Returns null on 401/403/404.
     /// </summary>
-    Task<DemoCustomerActivityPageDto?> GetDemoCustomerActivityAsync(
+    Task<ItemRead<DemoCustomerActivityPageDto>> GetDemoCustomerActivityAsync(
         string businessKey,
         DemoCustomerActivityFilter? filter = null,
         CancellationToken cancellationToken = default);
@@ -130,7 +129,7 @@ public interface IManagementClient
 
     Task<HostEffectiveModuleSnapshotDto> GetRuntimeCompositionAsync(CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<RuntimeControlRequestDto>> GetRuntimeShutdownRequestsAsync(
+    Task<ItemRead<IReadOnlyList<RuntimeControlRequestDto>>> GetRuntimeShutdownRequestsAsync(
         string runtimeId,
         CancellationToken cancellationToken = default);
 
@@ -180,7 +179,7 @@ public interface IManagementClient
     /// <summary>
     /// Gets a connection by id with Used In projection. Epic 48.
     /// </summary>
-    Task<ConnectionDto?> GetConnectionAsync(string id, CancellationToken cancellationToken = default);
+    Task<ItemRead<ConnectionDto>> GetConnectionAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Creates a first-class connection resource. Epic 58.
@@ -210,10 +209,10 @@ public interface IManagementClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets one Component by <c>(kind, nativeId)</c>. Returns null for an unknown Component or one in a
-    /// family the caller cannot read (the server answers 404 in both cases).
+    /// Gets one Component by <c>(kind, nativeId)</c>. An unknown Component and one in a family the caller cannot
+    /// read are both <see cref="ItemReadStatus.Missing"/> (the server answers 404 in both cases).
     /// </summary>
-    Task<ComponentDetailDto?> GetComponentAsync(string kind, string nativeId, CancellationToken cancellationToken = default);
+    Task<ItemRead<ComponentDetailDto>> GetComponentAsync(string kind, string nativeId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Executes connector-specific test-connect and returns updated connection projection.
@@ -258,12 +257,12 @@ public interface IManagementClient
     /// <summary>
     /// Gets an integration by id. Epic 49.
     /// </summary>
-    Task<IntegrationDto?> GetIntegrationAsync(string id, CancellationToken cancellationToken = default);
+    Task<ItemRead<IntegrationDto>> GetIntegrationAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Operator schedule diagnostics (expected-fire truth + grace evidence). Epic 67.
     /// </summary>
-    Task<IntegrationScheduleDiagnosticsDto?> GetIntegrationScheduleDiagnosticsAsync(
+    Task<ItemRead<IntegrationScheduleDiagnosticsDto>> GetIntegrationScheduleDiagnosticsAsync(
         string integrationId,
         CancellationToken cancellationToken = default);
 
@@ -331,7 +330,7 @@ public interface IManagementClient
         bool includeDisabled = false,
         CancellationToken cancellationToken = default);
 
-    Task<OperationalTeamDetailDto?> GetOperationalTeamAsync(
+    Task<ItemRead<OperationalTeamDetailDto>> GetOperationalTeamAsync(
         string id,
         CancellationToken cancellationToken = default);
 
@@ -364,7 +363,7 @@ public interface IManagementClient
     /// <summary>
     /// Operator detail: integration, readiness, required slots, bindings, schedules (Epic 54).
     /// </summary>
-    Task<IntegrationOperatorDetailDto?> GetIntegrationOperatorDetailAsync(string id, CancellationToken cancellationToken = default);
+    Task<ItemRead<IntegrationOperatorDetailDto>> GetIntegrationOperatorDetailAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>SDK-6C/6D: module-authored setting and connection requirement declarations.</summary>
     Task<IntegrationConfigurationDeclarationsDto?> GetIntegrationConfigurationDeclarationsAsync(
@@ -476,7 +475,7 @@ public interface IManagementClient
     /// <summary>
     /// Gets schedule detail with execution state.
     /// </summary>
-    Task<ScheduleDetailDto?> GetScheduleAsync(string id, string? runtimePlaneId = "local", CancellationToken cancellationToken = default);
+    Task<ItemRead<ScheduleDetailDto>> GetScheduleAsync(string id, string? runtimePlaneId = "local", CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Enables a schedule.
@@ -538,8 +537,8 @@ public interface IManagementClient
     /// <summary>Lists ResourceContexts. Requires only authentication (no permission).</summary>
     Task<IReadOnlyList<ResourceContextDto>> GetResourceContextsAsync(bool includeArchived = false, CancellationToken cancellationToken = default);
 
-    /// <summary>Gets a ResourceContext by id. Requires only authentication (no permission). Returns null on 404.</summary>
-    Task<ResourceContextDto?> GetResourceContextAsync(string id, CancellationToken cancellationToken = default);
+    /// <summary>Gets a ResourceContext by id. Requires only authentication (no permission).</summary>
+    Task<ItemRead<ResourceContextDto>> GetResourceContextAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>Creates a ResourceContext. Requires <c>resource_context.manage</c>; a 403 surfaces as <see cref="HttpRequestException"/>.</summary>
     Task<ResourceContextDto> CreateResourceContextAsync(CreateResourceContextRequest request, CancellationToken cancellationToken = default);
@@ -756,7 +755,7 @@ public interface IManagementClient
 
     Task<IReadOnlyList<ManagedContactSummaryDto>?> ListManagedContactsAsync(string? query, int take = 50, CancellationToken cancellationToken = default);
 
-    Task<ManagedContactDetailDto?> GetManagedContactAsync(string id, CancellationToken cancellationToken = default);
+    Task<ItemRead<ManagedContactDetailDto>> GetManagedContactAsync(string id, CancellationToken cancellationToken = default);
 
     Task<ManagedContactDetailDto?> CreateManagedContactAsync(CreateManagedContactRequest request, CancellationToken cancellationToken = default);
 
@@ -782,7 +781,7 @@ public interface IManagementClient
         int take = 100,
         CancellationToken cancellationToken = default);
 
-    Task<NotificationDefinitionDetailDto?> GetNotificationDefinitionAsync(string id, CancellationToken cancellationToken = default);
+    Task<ItemRead<NotificationDefinitionDetailDto>> GetNotificationDefinitionAsync(string id, CancellationToken cancellationToken = default);
 
     Task<NotificationDefinitionDetailDto?> SetNotificationDefinitionEnabledAsync(
         string id,
@@ -863,7 +862,7 @@ public interface IManagementClient
         int take = 50,
         CancellationToken cancellationToken = default);
 
-    Task<NotificationInstanceDetailDto?> GetNotificationInstanceAsync(string id, CancellationToken cancellationToken = default);
+    Task<ItemRead<NotificationInstanceDetailDto>> GetNotificationInstanceAsync(string id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<NotificationDeliveryOutboxDto>> ListNotificationInstanceOutboxAsync(
         string instanceId,
@@ -982,7 +981,7 @@ public interface IManagementClient
     Task<IReadOnlyList<RoleDto>> GetRolesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Gets a role by id with its granted permissions. Requires user.read.</summary>
-    Task<RoleDetailDto?> GetRoleAsync(string roleId, CancellationToken cancellationToken = default);
+    Task<ItemRead<RoleDetailDto>> GetRoleAsync(string roleId, CancellationToken cancellationToken = default);
 
     /// <summary>Replaces the role's full permission set. Requires permission.assign. Throws on 400/403/404/409.</summary>
     Task SetRolePermissionsAsync(string roleId, SetRolePermissionsRequest request, CancellationToken cancellationToken = default);
@@ -1058,10 +1057,10 @@ public interface IManagementClient
     Task SignOutAccessRequestAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Gets a user by id. Requires user.read.</summary>
-    Task<UserDetailDto?> GetUserAsync(string userId, CancellationToken cancellationToken = default);
+    Task<ItemRead<UserDetailDto>> GetUserAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>Gets effective access for a user (merged permissions from roles). Requires user.read.</summary>
-    Task<PrincipalEffectiveAccessDto?> GetEffectiveAccessAsync(string userId, CancellationToken cancellationToken = default);
+    Task<ItemRead<PrincipalEffectiveAccessDto>> GetEffectiveAccessAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>Assigns a role to a user. Requires role.assign. Throws on 400/403/404.</summary>
     Task AssignRoleAsync(string userId, string roleId, CancellationToken cancellationToken = default);
@@ -1328,7 +1327,8 @@ public sealed record PlatformSettingResolvedDto(
     bool IsSensitive = false,
     bool IsSecretConfigured = false,
     bool HasPlatformOverride = false,
-    string? Problem = null);
+    string? Problem = null,
+    bool IsAdvanced = false);
 
 public sealed record UpdatePlatformSettingRequest(
     string? Value = null,
@@ -1903,7 +1903,7 @@ public sealed record ControlTargetSummaryDto(
     string TargetId,
     string DisplayName,
     string? GroupKey,
-    string? DetailLink,
+    LinkTarget? DetailLink,
     IReadOnlyList<ControlActionAvailabilityDto> AvailableActions);
 
 public sealed record ControlActivitySummaryDto(
@@ -1917,7 +1917,7 @@ public sealed record ControlActivitySummaryDto(
     string Outcome,
     string OutcomeSummary,
     string ActivitySource,
-    string DetailLink,
+    LinkTarget? DetailLink,
     IReadOnlyList<ControlActionAvailabilityDto> AvailableActions);
 
 public sealed record ControlAttentionItemDto(
@@ -1945,7 +1945,7 @@ public sealed record DashboardCardDto(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("order")] int Order,
-    [property: JsonPropertyName("navigationHref")] string? NavigationHref,
+    [property: JsonPropertyName("navigationLink")] LinkTarget? NavigationLink,
     [property: JsonPropertyName("navigationLabel")] string? NavigationLabel,
     [property: JsonPropertyName("attention")] string Attention,
     [property: JsonPropertyName("summary")] string? Summary,

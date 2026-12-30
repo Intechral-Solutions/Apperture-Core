@@ -62,9 +62,22 @@
     </PageHeader>
     <MismatchNotice OwnerResourceContextId="@_detail?.ResourceContextId" ResourceKindLabel="run" Historical="true" />
 
-    @if (_error is not null)
+    @* Shown whatever the page shows: a reload that fails must not hide that a new run was started. *@
+    @if (!string.IsNullOrEmpty(_actionMessage))
     {
-        <ErrorState Message="@_error" />
+        <ActionFeedback Message="@_actionMessage">
+            @if (!string.IsNullOrEmpty(_newRunId))
+            {
+                <div class="mt-2">
+                    <DrillInLink Href="@PreserveRunHref($"/runs/{_newRunId}")">Open new run: @_newRunId</DrillInLink>
+                </div>
+            }
+        </ActionFeedback>
+    }
+
+    @if (_unavailable is { } unavailable)
+    {
+        <ItemUnavailable Item="run" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
     }
     else if (_detail is null)
     {
@@ -72,18 +85,6 @@
     }
     else
     {
-        @if (!string.IsNullOrEmpty(_actionMessage))
-        {
-            <ActionFeedback Message="@_actionMessage">
-                @if (!string.IsNullOrEmpty(_newRunId))
-                {
-                    <div class="mt-2">
-                        <DrillInLink Href="@PreserveRunHref($"/runs/{_newRunId}")">Open new run: @_newRunId</DrillInLink>
-                    </div>
-                }
-            </ActionFeedback>
-        }
-
         @if (_returnAffordance is not null)
         {
             <div class="flex flex-wrap items-center gap-3 text-sm">
@@ -641,7 +642,7 @@
     private RunDetailDto? _detail;
     private BlockedWorkRemediationEntryDto? _blockedWork;
     private bool _loading;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private string? _newRunId;
     private IReadOnlyList<ControlActionAvailabilityDto> _actions = Array.Empty<ControlActionAvailabilityDto>();
@@ -655,6 +656,7 @@
     private ManagementNavigationReturnContext? _returnContext;
     private ManagementNavigationReturnAffordance? _returnAffordance;
     private string? _anchorNotice;
+    private readonly NavigationLoadGuard _loadGuard = new();
     private bool _listenToLocation;
 
     protected override void OnInitialized()
@@ -673,6 +675,7 @@
             return;
         _dataLoadKey = key;
         _detail = null;
+        _actions = Array.Empty<ControlActionAvailabilityDto>();
         await LoadAsync();
     }
 
@@ -822,8 +825,11 @@
         if (string.IsNullOrWhiteSpace(RunId))
             return;
 
+        // The page can move to another run, or poll again, while an answer is on its way. Only the last read counts.
+        var runId = RunId;
+        var generation = _loadGuard.Begin();
         _loading = true;
-        _error = null;
+        _unavailable = null;
         if (!preserveActionFeedback)
         {
             _actionMessage = null;
@@ -831,33 +837,52 @@
         }
         try
         {
-            _detail = await Client.GetRunAsync(RunId);
-            if (_detail is null)
+            var read = await Client.GetRunAsync(runId);
+            if (!_loadGuard.IsCurrent(generation))
+                return;
+
+            _unavailable = read.IsFound ? null : read.Status;
+            // A failed refresh keeps the run it had. The other outcomes leave nothing of it on the page.
+            if (read.Status != ItemReadStatus.Failed)
+                _detail = read.Item;
+
+            if (!read.IsFound)
             {
-                _error = "Run not found (404).";
                 _actions = Array.Empty<ControlActionAvailabilityDto>();
                 _timeline = null;
                 _blockedWork = null;
             }
             else
             {
-                _actions = await Client.GetRunActionsAsync(RunId);
-                _timeline = await Client.GetRunTimelineAsync(RunId);
-                try { _blockedWork = await Client.GetBlockedWorkItemAsync(RunId); } catch { _blockedWork = null; }
+                var actions = await Client.GetRunActionsAsync(runId);
+                var timeline = await Client.GetRunTimelineAsync(runId);
+                BlockedWorkRemediationEntryDto? blockedWork = null;
+                try { blockedWork = await Client.GetBlockedWorkItemAsync(runId); } catch { /* shown as not blocked */ }
+                if (!_loadGuard.IsCurrent(generation))
+                    return;
+
+                _actions = actions;
+                _timeline = timeline;
+                _blockedWork = blockedWork;
             }
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
-        {
-            _error = "Not authorized to view this run (403).";
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            if (!_loadGuard.IsCurrent(generation))
+                return;
+
+            // The run's actions or timeline could not be read. Without them the page would show a half-true run.
+            _unavailable = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden }
+                ? ItemReadStatus.Forbidden
+                : ItemReadStatus.Failed;
         }
         finally
         {
-            _loading = false;
-            PublishShellTitle();
+            if (_loadGuard.IsCurrent(generation))
+            {
+                _loading = false;
+                PublishShellTitle();
+            }
         }
     }
 
@@ -888,8 +913,13 @@
                 {
                     await InvokeAsync(async () =>
                     {
+                        // Something the person asked for is on its way. It brings fresh data itself.
+                        if (_loading)
+                            return;
+
                         using (BackgroundRequest.Begin())
-                            await LoadAsync();
+                            await LoadAsync(preserveActionFeedback: true);
+                        StateHasChanged();
                     });
                 }
             }
@@ -912,7 +942,7 @@
     {
         await InvokeActionAsync(
             () => Client.CancelRunAsync(RunId),
-            ok: _ => "Cancel requested (cooperative). Refresh to observe applied outcome.");
+            ok: _ => "Cancel requested. A running step is told to stop within a few seconds, and work it has already done is not undone. Refresh to see the outcome.");
     }
 
     private async Task RetryAsync()
@@ -942,13 +972,23 @@
 
     private async Task InvokeActionAsync<T>(Func<Task<T>> action, Func<T, string> ok)
     {
+        var runId = RunId;
+        // Drops a poll that is still reading, so that it cannot enable the buttons while this action is open.
+        _loadGuard.Begin();
         _loading = true;
         _actionMessage = null;
         _newRunId = null;
         try
         {
             var result = await action();
+            if (RunId != runId)
+                return; // The page shows another run now. This result is not about it.
+
             _actionMessage = ok(result);
+        }
+        catch (Exception) when (RunId != runId)
+        {
+            return;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
         {
@@ -968,7 +1008,8 @@
         }
         finally
         {
-            _loading = false;
+            if (RunId == runId)
+                _loading = false;
         }
 
         await LoadAsync(preserveActionFeedback: true);

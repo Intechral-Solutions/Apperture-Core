@@ -201,9 +201,9 @@ public sealed class ConnectionWorkspaceUiSourceTests
         string Body(string method) =>
             Regex.Match(content, @"private async Task " + method + @"\(\)(.*?)\n    \}\n", RegexOptions.Singleline).Groups[1].Value;
 
-        Body("SaveEditAsync").Should().NotContain("_error = ex.Message");
-        Body("TestConnectionAsync").Should().NotContain("_error = ex.Message");
-        Body("LoadAsync").Should().Contain("_error = ex.Message", "only a failed LOAD is an error state");
+        Body("SaveEditAsync").Should().NotContain("_unavailable = ItemReadStatus");
+        Body("TestConnectionAsync").Should().NotContain("_unavailable = ItemReadStatus");
+        Body("LoadAsync").Should().Contain("_unavailable = ItemReadStatus.Failed", "only a failed LOAD is an error state");
     }
 
     [Fact]
@@ -228,6 +228,6 @@ public sealed class ConnectionWorkspaceUiSourceTests
     {
         var content = ReadRepoFile(Detail);
 
-        content.Should().Contain("private bool Loaded => _connection is not null && !_editing && string.IsNullOrEmpty(_error);");
+        content.Should().Contain("private bool Loaded => _connection is not null && !_editing && _unavailable is null;");
     }
 }

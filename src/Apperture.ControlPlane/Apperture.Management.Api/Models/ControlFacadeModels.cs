@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Navigation;
 using System.Text.RegularExpressions;
 
 namespace Apperture.Management.Api.Models;
@@ -134,7 +135,7 @@ public sealed record ControlActivitySummaryDto(
     string Outcome,
     string OutcomeSummary,
     string ActivitySource,
-    string DetailLink,
+    LinkTarget DetailLink,
     IReadOnlyList<ControlActionAvailabilityDto> AvailableActions);
 
 public sealed record ControlAttentionItemDto(

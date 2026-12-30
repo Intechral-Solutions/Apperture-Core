@@ -85,7 +85,7 @@ public sealed class InventoryController : ControllerBase
                 i.Name,
                 i.Status,
                 i.StatusLabel,
-                i.Href,
+                i.Link,
                 i.UpdatedAtUtc,
                 i.Mode,
                 i.ResourceContextId,

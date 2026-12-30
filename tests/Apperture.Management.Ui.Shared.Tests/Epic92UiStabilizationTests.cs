@@ -18,31 +18,31 @@ public sealed class Epic92UiStabilizationTests
     }
 
     [Fact]
-    public void NotificationDefinitionDetail_shows_error_before_empty_when_detail_missing()
+    public void NotificationDefinitionDetail_uses_the_shared_unavailable_message()
     {
         var content = ReadRepoFile(
             "src/Apperture.ControlPlane/Apperture.Management.Ui.Client/Pages/Config/Notifications/NotificationDefinitionDetail.razor");
-        content.Should().Contain("else if (!string.IsNullOrEmpty(_error) && _detail is null)");
+        content.Should().Contain("<ItemUnavailable Item=\"notification definition\"");
         content.Should().Contain("PageMessageKind.Error");
         content.Should().Contain("OnParametersSetAsync");
     }
 
     [Fact]
-    public void NotificationInstanceDetail_shows_error_before_empty()
+    public void NotificationInstanceDetail_uses_the_shared_unavailable_message()
     {
         var content = ReadRepoFile(
             "src/Apperture.ControlPlane/Apperture.Management.Ui.Client/Pages/Config/Notifications/NotificationInstanceDetail.razor");
-        content.Should().Contain("else if (!string.IsNullOrEmpty(_error))");
+        content.Should().Contain("<ItemUnavailable Item=\"notification\"");
         content.Should().Contain("OnParametersSetAsync");
     }
 
     [Fact]
-    public void IntegrationDetail_distinguishes_loading_from_not_found()
+    public void IntegrationDetail_distinguishes_loading_from_unavailable()
     {
         var content = ReadRepoFile(
             "src/Apperture.ControlPlane/Apperture.Management.Ui.Client/Pages/Integrations/IntegrationDetail.razor");
         content.Should().Contain("else if (_loading)");
-        content.Should().Contain("Integration not found");
+        content.Should().Contain("<ItemUnavailable Item=\"integration\"");
     }
 
     [Fact]

@@ -6,9 +6,11 @@ using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
 using Apperture.Core.Domain.Identity;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Scheduling;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Management.Api.Controllers;
+using Apperture.Management.Ui.Shared.Navigation;
 using Apperture.Shared.Kernel;
 using Apperture.RuntimePlane.Abstractions;
 using FluentAssertions;
@@ -87,8 +89,7 @@ public sealed class DashboardExpansionTests
 
         card.Should().NotBeNull();
         card!.Attention.Should().Be(DashboardCardAttention.Warning);
-        card.NavigationHref.Should().Contain("status=failed");
-        card.NavigationHref.Should().Contain("createdFrom=");
+        Address(card).Should().StartWith("/runs?").And.Contain("status=failed").And.Contain("createdFrom=");
         card.NavigationLabel.Should().Be("View failed runs");
         card.Facts.Should().Contain(f => f.Label == "Failed" && f.Value == "1");
     }
@@ -115,8 +116,7 @@ public sealed class DashboardExpansionTests
         var card = await sut.BuildAsync();
 
         card.Should().NotBeNull();
-        card!.NavigationHref.Should().Contain("createdFrom=");
-        card.NavigationHref.Should().NotContain("status=");
+        Address(card!).Should().StartWith("/runs?").And.Contain("createdFrom=").And.NotContain("status=");
         card.NavigationLabel.Should().Be("View runs");
     }
 
@@ -178,7 +178,7 @@ public sealed class DashboardExpansionTests
         var card = await sut.BuildAsync();
 
         card.Should().NotBeNull();
-        card!.NavigationHref.Should().Be("/schedules");
+        Address(card!).Should().Be("/schedules");
         card.Facts.Should().Contain(f => f.Label == "Definitions" && f.Value == "2");
         card.Facts.Should().Contain(f => f.Label == "Enabled" && f.Value == "1");
         card.Facts.Should().Contain(f => f.Label == "Disabled" && f.Value == "1");
@@ -286,7 +286,7 @@ public sealed class DashboardExpansionTests
         var card = await sut.BuildAsync();
 
         card.Should().NotBeNull();
-        card!.NavigationHref.Should().Be("/control/audit?hours=24");
+        Address(card!).Should().Be("/control/audit?hours=24");
         card.Attention.Should().Be(DashboardCardAttention.Info);
         card.Facts.Should().Contain(f => f.Label == "Events in window" && f.Value == "12");
     }
@@ -333,7 +333,7 @@ public sealed class DashboardExpansionTests
         card.Should().NotBeNull();
         card!.Facts.Should().Contain(f => f.Label == "Roles" && f.Value == "2");
         card.Facts.Should().Contain(f => f.Label == "Custom roles" && f.Value == "1");
-        card.NavigationHref.Should().Be("/config/governance/roles");
+        Address(card).Should().Be("/config/governance/roles");
         card.NavigationLabel.Should().Be("View roles");
     }
 
@@ -385,7 +385,7 @@ public sealed class DashboardExpansionTests
         var card = await sut.BuildAsync();
 
         card.Should().NotBeNull();
-        card!.NavigationHref.Should().Be("/runs?status=blocked");
+        Address(card!).Should().Be("/runs?status=blocked");
         card.NavigationLabel.Should().Be("Open blocked runs");
     }
 
@@ -444,7 +444,7 @@ public sealed class DashboardExpansionTests
 
         card.Should().NotBeNull();
         card!.Attention.Should().Be(DashboardCardAttention.Critical);
-        card.NavigationHref.Should().Be("/integrations/int-1");
+        Address(card).Should().Be("/integrations/int-1");
         card.NavigationLabel.Should().Be("Open integration");
     }
 
@@ -476,7 +476,7 @@ public sealed class DashboardExpansionTests
             .ReturnsAsync(new DashboardDefaultView(
                 DashboardDefaultViewService.SharedPlatformOperatorScope,
                 DashboardDefaultViewService.DefaultTitle,
-                [new DashboardCard("x", "summary", "T", 1, "/runs", DashboardCardAttention.None, "ok", [], NavigationLabel: "View runs")],
+                [new DashboardCard("x", "summary", "T", 1, LinkTarget.ToPage(PageKeys.Runs), DashboardCardAttention.None, "ok", [], NavigationLabel: "View runs")],
                 ProviderFailureCount: 0));
 
         var controller = new DashboardController(service.Object);
@@ -485,7 +485,11 @@ public sealed class DashboardExpansionTests
         var ok = action.Result.Should().BeOfType<OkObjectResult>().Subject;
         var json = ok.Value.Should().BeAssignableTo<Apperture.Management.Api.Models.DashboardDefaultResponse>().Subject;
         json.Cards[0].NavigationLabel.Should().Be("View runs");
+        json.Cards[0].NavigationLink.Should().Be(LinkTarget.ToPage(PageKeys.Runs));
     }
+
+    private static string? Address(DashboardCard card) =>
+        NavigationLinks.TryResolve(card.NavigationLink, out var href) ? href : null;
 
     private sealed class StubProvider : IDashboardCardProvider
     {

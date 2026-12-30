@@ -32,7 +32,7 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         Services.AddSingleton(session);
         Services.AddSingleton(new ResourceContextViewState(new FakeJsRuntime(), new TestNavigationManager("https://localhost/", "https://localhost/"), _client.Object, session));
         Services.AddSingleton(Mock.Of<IOperatorDisplayTimeZone>(z => z.TimeZoneId == "UTC"));
-        _client.Setup(c => c.GetScheduleAsync("s1", It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => _schedule);
+        _client.Setup(c => c.GetScheduleAsync("s1", It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => ItemRead.Found(_schedule));
         _client.Setup(c => c.GetIntegrationProceduresAsync("int-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IntegrationProcedureListDto(true, [new("daily", "Daily files", null, null, "workflow", "flow", true, [])]));
         _client.Setup(c => c.GetIntegrationProcedureAsync("int-1", "daily", It.IsAny<CancellationToken>()))
@@ -100,9 +100,9 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
     public void The_run_page_lists_each_value_with_where_it_came_from()
     {
         _client.Setup(c => c.GetRunActionsAsync("r1", It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        _client.Setup(c => c.GetRunAsync("r1", It.IsAny<CancellationToken>())).ReturnsAsync(new RunDetailDto(
+        _client.Setup(c => c.GetRunAsync("r1", It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(new RunDetailDto(
             "r1", "i1", "flow", "completed", DateTimeOffset.UnixEpoch, null, null, null, null, null, null, [], [], [], null, null, null, null, null, null,
-            Inputs: [new("name", "Name", "Ada", "entered"), new("rows", "Most rows", "7", "setting"), new("note", "Note", "", "default"), new("old", "Old", "x", null)]));
+            Inputs: [new("name", "Name", "Ada", "entered"), new("rows", "Most rows", "7", "setting"), new("note", "Note", "", "default"), new("old", "Old", "x", null)])));
 
         var page = Render<RunDetail>(p => p.Add(c => c.RunId, "r1"));
 

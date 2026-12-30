@@ -12,9 +12,9 @@ public sealed class UserEffectiveAccessUiTests : GovernancePageTestBase
 {
     private IRenderedComponent<UserEffectiveAccess> RenderAccess(OperatorCapabilitiesDto? caps = null)
     {
-        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(Alice());
+        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(Alice()));
         Client.Setup(c => c.GetEffectiveAccessAsync(AliceId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PrincipalEffectiveAccessDto(AliceId, ["role-ops"], [new RolePermissionEntryDto("user.read", "User", "instance")]));
+            .ReturnsAsync(ItemRead.Found(new PrincipalEffectiveAccessDto(AliceId, ["role-ops"], [new RolePermissionEntryDto("user.read", "User", "instance")])));
         Grant(caps ?? Caps());
         return Render<UserEffectiveAccess>(p => p.Add(c => c.UserId, AliceId));
     }
@@ -50,7 +50,7 @@ public sealed class UserEffectiveAccessUiTests : GovernancePageTestBase
     {
         var cut = RenderAccess(Caps(view: false));
 
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain("You do not have permission to view effective access."));
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("You do not have permission to view this user."));
         VisibleText(cut.Find("div.p-4")).Should().NotContain(AliceId);
         Client.Verify(c => c.GetEffectiveAccessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }

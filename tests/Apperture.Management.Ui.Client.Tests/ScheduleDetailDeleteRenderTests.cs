@@ -158,7 +158,7 @@ public sealed class ScheduleDetailDeleteRenderTests
 
         await rig.Do(rig.Page.ConfirmDeleteAsync);
 
-        rig.Html.Should().Contain("Schedule not found");
+        rig.Html.Should().Contain("This schedule is no longer available.");
         rig.Html.Should().NotContain("Delete schedule?");
         rig.Html.Should().NotContain("id=\"schedule-delete-trigger\"");
         rig.Html.Should().NotContain(ScheduleName);
@@ -270,7 +270,7 @@ public sealed class ScheduleDetailDeleteRenderTests
             {
                 var showEnabled = refreshAsEnabled && reads > 0 ? true : enabled;
                 reads++;
-                return Task.FromResult<ScheduleDetailDto?>(Detail(showEnabled));
+                return Task.FromResult(ItemRead.Found(Detail(showEnabled)));
             });
         client.Setup(c => c.GetResourceContextsAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<ResourceContextDto>)
@@ -298,6 +298,7 @@ public sealed class ScheduleDetailDeleteRenderTests
             .AddSingleton<Microsoft.JSInterop.IJSRuntime>(js)
             .AddSingleton(session)
             .AddSingleton(new ShellOrientationService())
+            .AddItemUnavailable()
             .AddSingleton<IToastService>(toasts)
             .AddSingleton(viewState)
             .BuildServiceProvider();

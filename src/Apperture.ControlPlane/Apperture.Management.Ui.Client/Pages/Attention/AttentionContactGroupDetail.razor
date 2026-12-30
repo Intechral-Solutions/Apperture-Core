@@ -22,7 +22,11 @@
         </Toolbar>
     </PageHeader>
 
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_unavailable is { } unavailable)
+    {
+        <ItemUnavailable Item="operational team" Status="unavailable" OnRetry="LoadAsync" />
+    }
+    else if (!string.IsNullOrEmpty(_error))
     {
         <ErrorState Message="@_error" />
     }
@@ -117,6 +121,7 @@
     private bool _savingMeta;
     private bool _savingMembers;
     private string? _error;
+    private ItemReadStatus? _unavailable;
 
     private string? _dataLoadKey;
 
@@ -147,14 +152,15 @@
     private async Task LoadAsync()
     {
         _error = null;
+        _unavailable = null;
         try
         {
-            _detail = await Client.GetOperationalTeamAsync(Id);
+            var read = await Client.GetOperationalTeamAsync(Id);
+            _unavailable = read.IsFound ? null : read.Status;
+            _detail = read.Item;
             if (_detail is null)
-            {
-                _error = "Team not found.";
                 return;
-            }
+
             _editName = _detail.Name;
             _editDescription = _detail.Description ?? "";
             _editEnabled = _detail.IsEnabled;
@@ -164,10 +170,6 @@
                     string.IsNullOrEmpty(m.DisplayName)
                         ? $"{MemberKindToken(m.MemberKind)},{MemberValue(m)}"
                         : $"{MemberKindToken(m.MemberKind)},{MemberValue(m)},{m.DisplayName}"));
-        }
-        catch (HttpRequestException ex)
-        {
-            _error = ex.Message;
         }
         finally
         {

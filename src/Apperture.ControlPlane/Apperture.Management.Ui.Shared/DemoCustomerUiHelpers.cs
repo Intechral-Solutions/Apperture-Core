@@ -38,9 +38,6 @@ public static class DemoCustomerUiHelpers
     public const string ForbiddenMessage =
         "You do not have permission to view customer records (requires integration read).";
 
-    public const string NotFoundMessage =
-        "That customer was not found. It may not have been observed yet, or the business key is incorrect.";
-
     public const string LoadErrorMessage =
         "Could not load customer records.";
 

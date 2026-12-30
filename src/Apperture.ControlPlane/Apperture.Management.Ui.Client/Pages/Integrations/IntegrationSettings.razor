@@ -36,16 +36,11 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Message="You do not have permission to view integration settings." />
+        <ItemUnavailable Item="integration" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
-    else if (!string.IsNullOrEmpty(_loadError))
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_loadError" />
-    }
-    else if (_integrationMissing)
-    {
-        <EmptyState Title="Integration not found"
-                    Message="The requested integration could not be loaded." />
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_settingsLoading)
     {
@@ -137,8 +132,7 @@
   private bool _showNotificationsTab;
   private bool _busy;
   private bool _settingsLoading = true;
-  private bool _integrationMissing;
-  private string? _loadError;
+  private ItemReadStatus? _unavailable;
   private string? _integrationName;
   private string? _integrationResourceContextId;
   private string? _savingKey;
@@ -167,16 +161,15 @@
   private async Task LoadAsync()
   {
     _busy = true;
-    _loadError = null;
-    _integrationMissing = false;
+    _unavailable = null;
     _settingsLoading = true;
 
     try
     {
-      var integration = await Client.GetIntegrationAsync(IntegrationId);
-      if (integration is null)
+      var read = await Client.GetIntegrationAsync(IntegrationId);
+      if (read.Item is not { } integration)
       {
-        _integrationMissing = true;
+        _unavailable = read.Status;
         _integrationName = null;
         _integrationResourceContextId = null;
         _rows = [];
@@ -204,7 +197,7 @@
       try
       {
         var detail = await Client.GetIntegrationOperatorDetailAsync(IntegrationId);
-        _readiness = detail?.Readiness;
+        _readiness = detail.Item?.Readiness;
       }
       catch
       {
@@ -214,7 +207,7 @@
       var rows = await Client.ListIntegrationSettingsAsync(IntegrationId);
       if (rows is null)
       {
-        _loadError = "Could not load integration settings.";
+        _unavailable = ItemReadStatus.Failed;
         _rows = [];
         return;
       }
@@ -231,9 +224,9 @@
 
       EnsureActiveCategory();
     }
-    catch (Exception ex)
+    catch (Exception)
     {
-      _loadError = ex.Message;
+      _unavailable = ItemReadStatus.Failed;
     }
     finally
     {
@@ -473,7 +466,7 @@
     try
     {
       var detail = await Client.GetIntegrationOperatorDetailAsync(IntegrationId);
-      _readiness = detail?.Readiness;
+      _readiness = detail.Item?.Readiness;
     }
     catch
     {

@@ -70,17 +70,24 @@
     else if (_capabilities?.CanViewGovernance != true)
     {
         <div class="mt-4">
-            <ForbiddenState Message="You do not have permission to view this user." />
+            <ItemUnavailable Item="user" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
         </div>
     }
-    else if (_forbidden)
+    else if (_unavailable is { } unavailable && _user is null)
     {
         <div class="mt-4">
-            <ForbiddenState Message="You do not have permission to view this user." />
+            <ItemUnavailable Item="user" Status="unavailable" OnRetry="LoadAsync" />
         </div>
     }
     else
     {
+        @if (_unavailable is not null)
+        {
+            @* A reload that failed, for example after a confirmed change. The user as last read stays on the page. *@
+            <div class="mt-4">
+                <ItemUnavailable Item="user" Status="ItemReadStatus.Failed" OnRetry="LoadAsync" />
+            </div>
+        }
         @if (!string.IsNullOrEmpty(_error))
         {
             <div class="mt-4">
@@ -393,7 +400,7 @@
     private List<RoleDto> _assignableRoles = new();
     private string _selectedRoleToAssign = "";
     private bool _loading;
-    private bool _forbidden;
+    private ItemReadStatus? _unavailable;
     private bool _mutating;
     private string? _error;
     private string? _identityLinkError;
@@ -501,16 +508,17 @@
         _loading = true;
         _error = null;
         _identityLinkError = null;
-        _forbidden = false;
+        _unavailable = null;
         try
         {
             var previousUsername = _user?.Username;
-            _user = await Client.GetUserAsync(UserId);
-            if (_user is null)
-            {
-                _error = "User not found.";
+            var read = await Client.GetUserAsync(UserId);
+            _unavailable = read.IsFound ? null : read.Status;
+            // A failed refresh keeps the user it had. The other outcomes leave nothing of them on the page.
+            if (read.Status != ItemReadStatus.Failed)
+                _user = read.Item;
+            if (!read.IsFound || _user is null)
                 return;
-            }
 
             // Keep what the operator is typing; reset the field only when the server's username moved (first load, rename).
             if (_renameValue.Length == 0 || !string.Equals(previousUsername, _user.Username, StringComparison.Ordinal))
@@ -524,13 +532,11 @@
             if (!_assignableRoles.Any(r => r.Id == _selectedRoleToAssign))
                 _selectedRoleToAssign = "";
         }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
-        {
-            _forbidden = true;
-        }
         catch (HttpRequestException ex)
         {
-            _error = ex.Message;
+            _unavailable = ex.StatusCode == HttpStatusCode.Forbidden ? ItemReadStatus.Forbidden : ItemReadStatus.Failed;
+            if (_unavailable == ItemReadStatus.Forbidden)
+                _user = null;
         }
         finally
         {

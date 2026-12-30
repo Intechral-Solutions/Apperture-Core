@@ -155,8 +155,10 @@ public sealed class IntegrationAttentionAcknowledgeUiTests : BunitContext
     {
         _client.Setup(c => c.ListOperationalTeamsAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<OperationalTeamSummaryDto>)[]);
+        _client.Setup(c => c.GetIntegrationAsync(IntegrationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ItemRead.Found(new IntegrationDto(IntegrationId, "Import", "Test.One", null, "Active", null, T0, T0)));
         _client.Setup(c => c.GetIntegrationScheduleDiagnosticsAsync(IntegrationId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Diagnostics());
+            .ReturnsAsync(ItemRead.Found(Diagnostics()));
 
         var nav = new TestNavigationManager("https://localhost/", $"https://localhost/integrations/{IntegrationId}/schedule-diagnostics");
         var session = new SessionStateService(_client.Object);

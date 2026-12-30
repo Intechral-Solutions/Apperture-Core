@@ -69,7 +69,7 @@ The first round caught 40. Nothing had tested these four rules, and each has a t
 | The procedure of a schedule cannot be exchanged | `The_procedure_of_a_schedule_cannot_be_exchanged` |
 | A corrected schedule no longer shows its old reason | `A_schedule_whose_inputs_no_longer_fit_starts_nothing_names_the_input_and_runs_again_once_corrected` |
 
-**Old code.** To be added.
+**Old code.** The test for A1 was run on `98f7f454`, the code before this change. That code has no place for a schedule's inputs, so the name was written into the schedule's target configuration. The run completed with "HelloWorld workflow completed." and never mentioned Ada, in both isolation modes. On this branch the same test passes.
 
 ## 5. Local runs
 
@@ -81,7 +81,9 @@ These are checks made during the work. They are not the final evidence.
 | `7c7e34dd` | 936 unit tests of this area, all 592 management page tests | Passed |
 | `63bde57c` | 723 unit tests for inputs and schedules, 22 database and HTTP tests of this change | Passed |
 
-The full suites on the merged code are still to be added.
+Then SDK-8.2b (PR #59) and NAV-2.7 (PR #60, `621a28e7`) were merged into this branch before they reached `master`. Three files conflicted: the transitions index and the two schedule pages. On the merged code all 6,900 unit tests that can run on Linux and all 721 page tests passed.
+
+The full suites are still to be added.
 
 ## 6. Independent review
 

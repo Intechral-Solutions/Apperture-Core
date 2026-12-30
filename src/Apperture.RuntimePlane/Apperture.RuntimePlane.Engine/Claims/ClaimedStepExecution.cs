@@ -56,8 +56,8 @@ public sealed class StepPlatformEventStore(SqlPlatformEventStore inner, CurrentS
 }
 
 /// <summary>
-/// Saves a step's operation items as they happen, so progress shows, but only while the step's claim holds. Throws
-/// <see cref="StartClaimLostException"/> into the step when it no longer does.
+/// Saves a step's operation items as they happen, so progress shows, but only until the step ends and while its claim holds. Throws
+/// <see cref="StartClaimLostException"/> into the step after that.
 /// </summary>
 public sealed class ClaimedOperationItemStore(SqlOperationItemStore inner, AppertureDbContext db, CurrentStep current) : IOperationItemStore
 {
@@ -99,8 +99,9 @@ public sealed class ClaimedOperationItemStore(SqlOperationItemStore inner, Apper
     private Task<T> WriteAsync<T>(Func<Task<T>> write, Func<T, Task<T?>> readBack, CancellationToken cancellationToken)
         where T : class?
     {
-        if (current.Scope?.Claim is not { } claim || !db.Database.IsRelational())
+        if (current.Scope is not { } scope || !db.Database.IsRelational())
             return write();
+        var claim = scope.Claim;
 
         T? written = null;
         return db.Database.CreateExecutionStrategy().ExecuteAsync(
@@ -111,7 +112,8 @@ public sealed class ClaimedOperationItemStore(SqlOperationItemStore inner, Apper
                 written = null;
                 return SqlContact.InTransactionAsync(db, async commit =>
                 {
-                    if (!await StartClaimSql.HoldAsync(db, claim, token).ConfigureAwait(false))
+                    // A step that was left behind can still run while its claim holds.
+                    if (scope.Events.IsClosed || !await StartClaimSql.HoldAsync(db, claim, token).ConfigureAwait(false))
                         throw new StartClaimLostException(claim.RunId);
                     var result = await write().ConfigureAwait(false);
                     written = result;
@@ -120,7 +122,7 @@ public sealed class ClaimedOperationItemStore(SqlOperationItemStore inner, Apper
                 }, token);
             },
             // The connection can fail after the commit reached the server. Look before writing the same thing twice.
-            (_, _, _) => SqlContact.TalkAsync(async () =>
+            (_, _, _) => SqlContact.CheckAsync(async () =>
             {
                 var saved = written is not null && written.Equals(await readBack(written).ConfigureAwait(false));
                 return new ExecutionResult<T>(saved, saved ? written! : default!);

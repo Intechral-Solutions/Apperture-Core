@@ -136,7 +136,7 @@
                                 </td>
                                 <td class="text-sm">@ContextLabel(item)</td>
                                 <td class="text-xs text-muted">@(item.UpdatedAtUtc?.UtcDateTime.ToString("u") ?? "—")</td>
-                                <td><a class="underline" href="@item.Href">Open</a></td>
+                                <td><LinkTargetAnchor Target="@item.Link">Open</LinkTargetAnchor></td>
                             </tr>
                         }
                     </tbody>

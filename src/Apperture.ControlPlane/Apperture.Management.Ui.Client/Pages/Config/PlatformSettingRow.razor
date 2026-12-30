@@ -414,7 +414,7 @@
     private string? GetTextInputPlaceholder()
     {
         if (string.Equals(Row.InputKind, PlatformSettingUiHelpers.InputKindDuration, StringComparison.OrdinalIgnoreCase))
-            return "00:05:00";
+            return "hh:mm:ss";
         if (string.Equals(Row.ValueType, "Decimal", StringComparison.OrdinalIgnoreCase))
             return "0.00";
         if (Row.Key.Contains("TimeZone", StringComparison.OrdinalIgnoreCase)

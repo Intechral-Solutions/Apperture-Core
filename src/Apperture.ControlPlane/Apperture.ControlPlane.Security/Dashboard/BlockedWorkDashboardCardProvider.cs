@@ -1,5 +1,6 @@
 using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.Recovery;
+using Apperture.Core.Domain.Navigation;
 
 namespace Apperture.ControlPlane.Security;
 
@@ -29,7 +30,7 @@ public sealed class BlockedWorkDashboardCardProvider : IDashboardCardProvider
             Type: "summary",
             Title: "Blocked Work",
             Order: Order,
-            NavigationHref: "/runs?status=blocked",
+            NavigationLink: LinkTarget.ToPage(PageKeys.Runs, new PageLinkFilter("status", "blocked")),
             Attention: attention,
             Summary: list.Count == 0 ? "No blocked work" : $"{list.Count} blocked run(s)",
             Facts:

@@ -12,9 +12,9 @@
         </Toolbar>
     </PageHeader>
 
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="runtime" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_requests is null)
     {
@@ -60,7 +60,7 @@
     [Parameter] public string RuntimeId { get; set; } = "";
 
     private IReadOnlyList<RuntimeControlRequestDto>? _requests;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _dataLoadKey;
 
     protected override async Task OnParametersSetAsync()
@@ -76,15 +76,10 @@
     private async Task LoadAsync()
     {
         _requests = null;
-        _error = null;
-        try
-        {
-            _requests = await Client.GetRuntimeShutdownRequestsAsync(RuntimeId);
-        }
-        catch (HttpRequestException ex)
-        {
-            _error = ex.Message;
-        }
+        _unavailable = null;
+        var read = await Client.GetRuntimeShutdownRequestsAsync(RuntimeId);
+        _requests = read.Item;
+        _unavailable = read.IsFound ? null : read.Status;
     }
 
     private static string FmtWhen(DateTimeOffset dt) => dt.ToLocalTime().ToString("u");

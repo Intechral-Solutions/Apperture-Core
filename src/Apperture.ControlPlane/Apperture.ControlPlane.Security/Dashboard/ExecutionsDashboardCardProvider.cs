@@ -1,5 +1,6 @@
 using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Workflow;
 using Apperture.RuntimePlane.Abstractions;
 
@@ -55,17 +56,17 @@ public sealed class ExecutionsDashboardCardProvider : IDashboardCardProvider
 
         var visibleTotal = windowRuns.Count;
         var attention = DashboardCardAttentionConvention.FromVisibleFailedRunsCount(failed);
-        var fromQuery = Uri.EscapeDataString(from.ToString("o"));
-        var href = failed > 0
-            ? $"/runs?status={Uri.EscapeDataString(WorkflowLifecycleStatusNames.Failed)}&createdFrom={fromQuery}"
-            : $"/runs?createdFrom={fromQuery}";
+        var createdFrom = new PageLinkFilter("createdFrom", from.ToString("o"));
+        var link = failed > 0
+            ? LinkTarget.ToPage(PageKeys.Runs, new PageLinkFilter("status", WorkflowLifecycleStatusNames.Failed), createdFrom)
+            : LinkTarget.ToPage(PageKeys.Runs, createdFrom);
 
         return new DashboardCard(
             Id: "executions-24h",
             Type: "summary",
             Title: "Executions (24h)",
             Order: Order,
-            NavigationHref: href,
+            NavigationLink: link,
             Attention: attention,
             Summary: visibleTotal == 0
                 ? "No executions visible to you in the last 24 hours"

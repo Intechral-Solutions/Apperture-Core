@@ -277,7 +277,7 @@ Adds: the D-24 contract in SDK-8.5; the secrets assembly in the module architect
 |---|---|
 | SDK-8.1 | A step without a handler fails its run, and an incomplete module stops worker startup |
 | SDK-8.2a | Claims that a displaced worker cannot write over, short transactions, a heartbeat during a step, and recovery at the interrupted step |
-| SDK-8.2b | Time limits, cancel and shutdown |
+| SDK-8.2b | Time limits, set by the module author and adjustable for each integration; cancel and shutdown |
 | SDK-8.2c | Progress saved after each step; an interrupted step is held for an operator unless its module declares it safe to repeat; the waiting state; optional step kinds. Park and resume keep working |
 | SDK-8.2d | Several jobs at once on one worker |
 | SDK-8.3 | Metadata checks. The parameter-schema part moves to INP-1.1a |

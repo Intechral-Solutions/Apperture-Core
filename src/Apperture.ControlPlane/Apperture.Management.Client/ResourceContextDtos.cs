@@ -1,3 +1,5 @@
+using Apperture.Core.Domain.Navigation;
+
 namespace Apperture.Management.Client;
 
 /// <summary>
@@ -47,7 +49,7 @@ public sealed record ResourceContextResourceDto(
     string TypeLabel,
     string Name,
     string? State,
-    string Href);
+    ItemLink? Link);
 
 /// <summary>
 /// The owned resources matching a query. <see cref="TotalMatching"/> counts every match before the server's

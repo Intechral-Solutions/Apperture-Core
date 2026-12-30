@@ -18,13 +18,17 @@ internal static class SqlContact
     /// <summary>Severity from which SQL Server closes the connection.</summary>
     private const byte ConnectionClosedClass = 20;
 
-    public static async Task<T> TalkAsync<T>(Func<Task<T>> work)
+    /// <summary>
+    /// Asks whether an earlier attempt was saved. While that has no answer, whatever the error is, the attempt is neither a success nor a
+    /// refusal. A database that is starting refuses the login, for example.
+    /// </summary>
+    public static async Task<T> CheckAsync<T>(Func<Task<T>> read)
     {
         try
         {
-            return await work().ConfigureAwait(false);
+            return await read().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not SqlContactLostException && IsLost(ex))
+        catch (Exception ex) when (ex is not (SqlContactLostException or OperationCanceledException))
         {
             throw new SqlContactLostException(ex);
         }
@@ -37,7 +41,7 @@ internal static class SqlContact
     public static async Task<T> InTransactionAsync<T>(
         AppertureDbContext db, Func<Func<Task>, Task<T>> work, CancellationToken cancellationToken)
     {
-        var transaction = await TalkAsync(() => db.Database.BeginTransactionAsync(cancellationToken)).ConfigureAwait(false);
+        var transaction = await BeginAsync(db, cancellationToken).ConfigureAwait(false);
         db.SavingChanges += RefuseWithoutTransaction;
         try
         {
@@ -91,6 +95,22 @@ internal static class SqlContact
                     await db.Database.UseTransactionAsync(null, CancellationToken.None).ConfigureAwait(false);
                 await db.Database.CloseConnectionAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// Nothing about the change has been sent yet, so no failure here is about it. A database that is starting or recovering refuses the login,
+    /// for example.
+    /// </summary>
+    private static async Task<IDbContextTransaction> BeginAsync(AppertureDbContext db, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new SqlContactLostException(ex);
         }
     }
 

@@ -406,14 +406,7 @@
         if (string.IsNullOrWhiteSpace(_selectedIntegrationId))
             return;
 
-        try
-        {
-            _operatorDetail = await Client.GetIntegrationOperatorDetailAsync(_selectedIntegrationId);
-        }
-        catch
-        {
-            _operatorDetail = null;
-        }
+        _operatorDetail = (await Client.GetIntegrationOperatorDetailAsync(_selectedIntegrationId)).Item;
 
         var integration = SelectedIntegration;
         if (integration is null)

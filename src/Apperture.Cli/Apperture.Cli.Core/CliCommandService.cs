@@ -25,7 +25,12 @@ public sealed class CliCommandService
 
     public async Task<RunDto?> GetRunAsync(string runId, CancellationToken cancellationToken = default)
     {
-        var r = await _client.GetRunAsync(runId, cancellationToken).ConfigureAwait(false);
-        return r is null ? null : new RunDto(r.RunId, r.ExecutionInstanceId, r.Status, r.CreatedAt);
+        var read = await _client.GetRunAsync(runId, cancellationToken).ConfigureAwait(false);
+        if (read.Item is { } r)
+            return new RunDto(r.RunId, r.ExecutionInstanceId, r.Status, r.CreatedAt);
+        if (read.Status == ItemReadStatus.Missing)
+            return null;
+
+        throw read.Error ?? new HttpRequestException($"Run {runId} could not be read.");
     }
 }

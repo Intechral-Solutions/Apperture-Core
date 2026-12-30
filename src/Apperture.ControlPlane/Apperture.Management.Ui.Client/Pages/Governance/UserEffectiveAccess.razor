@@ -46,15 +46,11 @@
     }
     else if (_capabilities?.CanViewGovernance != true)
     {
-        <ForbiddenState Message="You do not have permission to view effective access." />
+        <ItemUnavailable Item="user" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
-    else if (_forbidden)
+    else if (_unavailable is { } unavailable)
     {
-        <ForbiddenState Message="You do not have permission to view effective access." />
-    }
-    else if (!string.IsNullOrEmpty(_error))
-    {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="user" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_access is null)
     {
@@ -114,8 +110,7 @@
     private string? _userDisplayName;
     private string? _username;
     private bool _loading;
-    private bool _forbidden;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private OperatorCapabilitiesDto? _capabilities;
     private bool _capabilitiesLoaded;
     private string? _dataLoadKey;
@@ -146,32 +141,17 @@
         if (_capabilities?.CanViewGovernance != true) return;
 
         _loading = true;
-        _error = null;
-        _forbidden = false;
-        try
-        {
-            var user = await Client.GetUserAsync(UserId);
-            _userDisplayName = user?.DisplayName;
-            _username = user?.Username;
-            _access = await Client.GetEffectiveAccessAsync(UserId);
-            if (_access is null)
-                _error = "User not found.";
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
-        {
-            _forbidden = true;
-        }
-        catch (HttpRequestException ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _loading = false;
-            ShellOrientation.PublishForCurrentUri(
-                Nav,
-                EntityShellTitles.Detail(_userDisplayName, "User"),
-                "Role-derived access");
-        }
+        _unavailable = null;
+        var user = await Client.GetUserAsync(UserId);
+        _userDisplayName = user.Item?.DisplayName;
+        _username = user.Item?.Username;
+        var access = await Client.GetEffectiveAccessAsync(UserId);
+        _access = access.Item;
+        _unavailable = access.IsFound ? null : access.Status;
+        _loading = false;
+        ShellOrientation.PublishForCurrentUri(
+            Nav,
+            EntityShellTitles.Detail(_userDisplayName, "User"),
+            "Role-derived access");
     }
 }

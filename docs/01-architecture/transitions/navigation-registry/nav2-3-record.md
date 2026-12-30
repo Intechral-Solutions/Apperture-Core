@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in review`, not merged |
+| Status | `merged`: checks on the merge commit are recorded in section 6 |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [NAV-2.0 design gate](nav2-design-gate.md), sections 5 and 12; program gate decisions D-14 and D-15 |
 
@@ -47,4 +47,9 @@ Archived with the steward's private project records, in `evidence/2026-12-30-nav
 
 ## 6. Pull request and closure
 
-The pull request, its checks and the merge are recorded here after the merge.
+| | |
+|---|---|
+| PR | #58, head `5c2e4f4d2fdfbf30b1ed638e31ad9beee4f07aee`, base `f0182f39` |
+| Required checks at the PR head (run 52723294132) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `98f7f454527d30ce5a0a48164236038028474958` (2026-12-30) |
+| Post-merge CI on the merge commit (run 52736986585) | `build-and-test`: success. `browser-security`: success |

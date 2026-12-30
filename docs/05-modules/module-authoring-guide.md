@@ -434,11 +434,31 @@ Pass `CancellationToken` through to I/O; there is no separate module cancellatio
 A step can run again after an interruption, for example when its worker stops, crashes or loses the database for longer than its claim lasts. Finished steps are not repeated, but the interrupted one starts from its beginning, possibly on another worker.
 
 - **Make a step safe to repeat.** Check what is already done, or give the other system a key it can recognise, such as the run id with the step name. Apperture does not promise that an effect in another system happens only once.
-- **When the token is cancelled, stop and throw.** It means that the worker is stopping, or that another worker has taken the run or soon could. Call `cancellationToken.ThrowIfCancellationRequested()`, or let the exception of a cancelled call through. The step is then recorded as interrupted and runs again. That is also so when the handler turns the cancellation into a declared failure.
+- **When the token is cancelled, stop and throw.** It means that the worker is stopping, that another worker has taken the run or soon could, that the step reached its [time limit](#time-limits), or that an operator cancelled the run. Call `cancellationToken.ThrowIfCancellationRequested()`, or let the exception of a cancelled call through. After a stop or a lost claim the step is recorded as interrupted and runs again. After a time limit the run fails, and after a cancel it is cancelled. That is also so when the handler turns the cancellation into a declared failure.
 - **Return only when the work is done.** A normal return is always recorded as completed, also after the token was cancelled. A loop such as `while (!cancellationToken.IsCancellationRequested)` that then returns would record unfinished work as completed.
+- **Stop promptly.** A step has 30 seconds. After that the worker goes on without it and the run says that the step may still be working. Never block a thread without looking at the token.
 - **Once another worker has taken the run,** nothing the step still does is recorded, and saving an operation item throws.
 - **Keep nothing in memory between steps.** The next step may run on another worker. Each step also gets its own services and database context.
 - **When a step fails**, its warning and error events are saved. Its other events are not, because they could announce work that did not succeed.
+
+### Time limits
+
+A step may run for 30 minutes unless the module says otherwise. Set another limit on the definition when a step normally needs more, or should fail sooner:
+
+```csharp
+new WorkflowDefinition(DefinitionId, "Nightly import", ModuleId, ["Load", "Save"])
+{
+    StepTimeLimits = new Dictionary<string, TimeSpan> { ["Load"] = TimeSpan.FromHours(2) }
+};
+
+new OperationDefinition(id, "Refresh", ModuleId, OperationCategory.Command, null, []) { TimeLimit = TimeSpan.FromMinutes(5) };
+```
+
+- Choose what the slowest normal run needs, with room to spare. The limit is for a step that is stuck.
+- An operator can change the limit for one integration, on its settings page under **Advanced settings**. Apperture makes that setting for every step and operation, so declare none yourself.
+- A saved change belongs to the workflow's id and the step's name. After you rename either, your own limit applies again.
+- The worker's own maximum, 24 hours by default, caps every limit.
+- The worker does not start when a limit is zero or negative, or names a step that the workflow does not have.
 
 ### Operator-visible outcomes (`OperatorExecutionResult`)
 

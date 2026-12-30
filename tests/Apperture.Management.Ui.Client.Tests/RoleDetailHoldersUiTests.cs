@@ -15,7 +15,7 @@ public sealed class RoleDetailHoldersUiTests : GovernancePageTestBase
     private IRenderedComponent<RoleDetail> RenderRole(OperatorCapabilitiesDto? caps = null)
     {
         Client.Setup(c => c.GetRoleAsync(RoleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new RoleDetailDto(RoleId, "Day shift", "Handles operations", false, [], 1));
+            .ReturnsAsync(ItemRead.Found(new RoleDetailDto(RoleId, "Day shift", "Handles operations", false, [], 1)));
         Client.Setup(c => c.GetRoleAssignmentsAsync(RoleId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoleAssignmentsDto(1, [new RoleAssignmentHolderDto(AliceId, "alice", "Alice Example")]));
         Grant(caps ?? Caps(manageRoles: true));
@@ -62,7 +62,7 @@ public sealed class RoleDetailHoldersUiTests : GovernancePageTestBase
     {
         var gate = new TaskCompletionSource<RoleAssignmentsDto>();
         Client.Setup(c => c.GetRoleAsync(RoleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new RoleDetailDto(RoleId, "Day shift", null, false, [], 0));
+            .ReturnsAsync(ItemRead.Found(new RoleDetailDto(RoleId, "Day shift", null, false, [], 0)));
         Client.Setup(c => c.GetRoleAssignmentsAsync(RoleId, It.IsAny<CancellationToken>())).Returns(gate.Task);
         Grant(Caps(manageRoles: true));
 
