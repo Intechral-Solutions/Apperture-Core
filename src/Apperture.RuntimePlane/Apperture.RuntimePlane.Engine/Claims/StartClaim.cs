@@ -30,6 +30,6 @@ public sealed class StartClaim
     internal void Confirm(long sentAt) => Interlocked.Exchange(ref _confirmedAt, sentAt);
 }
 
-/// <summary>Another worker holds the run now, so nothing this worker does for it may be saved.</summary>
+/// <summary>Another worker holds the run now, or the worker goes on without this step. Nothing the step still does may be saved.</summary>
 public sealed class StartClaimLostException(string runId)
-    : InvalidOperationException($"This worker no longer holds run '{runId}', so the change was not saved.");
+    : InvalidOperationException($"This step no longer belongs to run '{runId}', so the change was not saved.");

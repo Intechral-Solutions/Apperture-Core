@@ -18,13 +18,17 @@ internal static class SqlContact
     /// <summary>Severity from which SQL Server closes the connection.</summary>
     private const byte ConnectionClosedClass = 20;
 
-    public static async Task<T> TalkAsync<T>(Func<Task<T>> work)
+    /// <summary>
+    /// Asks whether an earlier attempt was saved. While that has no answer, whatever the error is, the attempt is neither a success nor a
+    /// refusal. A database that is starting refuses the login, for example.
+    /// </summary>
+    public static async Task<T> CheckAsync<T>(Func<Task<T>> read)
     {
         try
         {
-            return await work().ConfigureAwait(false);
+            return await read().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not SqlContactLostException && IsLost(ex))
+        catch (Exception ex) when (ex is not (SqlContactLostException or OperationCanceledException))
         {
             throw new SqlContactLostException(ex);
         }

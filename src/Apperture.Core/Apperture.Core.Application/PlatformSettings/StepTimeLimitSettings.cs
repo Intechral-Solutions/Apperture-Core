@@ -24,6 +24,7 @@ public static class StepTimeLimitSettings
 
     public static string KeyOfOperation(string operationId) => Key("operation", operationId);
 
+    /// <exception cref="InvalidOperationException">Two names differ only in capital letters, which SQL Server does not tell apart.</exception>
     public static IReadOnlyList<PlatformSettingDefinition> For(IEnumerable<IModule> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -49,6 +50,13 @@ public static class StepTimeLimitSettings
                 if (!string.IsNullOrWhiteSpace(operation.ModuleId))
                     settings.Add(Define(operation.ModuleId, KeyOfOperation(operation.Id.Value), $"Time limit: {operation.Name}", operation.TimeLimit));
             }
+        }
+
+        foreach (var same in settings.GroupBy(s => s.Key, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            var (first, second) = (same.First(), same.Last());
+            throw new InvalidOperationException(
+                $"'{first.DisplayName}' of module '{first.ModuleId}' and '{second.DisplayName}' of module '{second.ModuleId}' have the same name, or differ only in capital letters. Rename the workflow, step or operation.");
         }
 
         return settings;

@@ -337,6 +337,9 @@ public sealed partial class StartRequestClaimSqlServerTests
             // Nobody else saves this one, so only the step's own two events can meet.
             await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "own");
             await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "OWN ");
+            // SQL Server finds these equal, and .NET does not.
+            await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "\uFF11");
+            await step.EmitAsync(PlatformEventSeverities.Info, dedupeKey: "1");
             fault.Armed = true;
         }, fault);
         (await worker.TryClaimAsync()).Should().BeTrue();
@@ -347,7 +350,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         calls.Should().Be(bench.StepNames.Length);
         var state = await bench.ReadAsync();
         state.Statuses.Should().AllBe("completed");
-        state.Events.Should().HaveCount(2);
+        state.Events.Should().HaveCount(3);
     }
 
     /// <summary>EF itself tries again after a broken connection, but not after a time-out.</summary>
@@ -376,6 +379,186 @@ public sealed partial class StartRequestClaimSqlServerTests
         var state = await bench.ReadAsync();
         state.Statuses.Should().AllBe("completed");
         state.Lifecycle.Should().Equal("started", "completed");
+    }
+
+    /// <summary>A database that restarts during a commit refuses the login of the check. The step is done, whether the commit arrived or not.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task A_login_refused_while_checking_what_was_saved_changes_nothing(bool workflow, bool arrived)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi: true);
+        await bench.SeedAsync();
+        var fault = new RefusedLogin(await bench.RefusedLoginAsync());
+        var restart = new Restart(arrived, () => fault.Armed = true);
+        var calls = 0;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            calls++;
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            restart.Armed = true;
+        }, fault, restart);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        fault.Fired.Should().Be(bench.StepNames.Length);
+        calls.Should().Be(bench.StepNames.Length);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Lifecycle.Should().Equal("started", "completed");
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+    }
+
+    /// <summary>The outage outlasts the retries of one save, but not the claim. Without more patience the finished step would run again.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task A_finished_step_outlives_an_outage_shorter_than_its_claim(bool workflow, bool committed)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi: true);
+        await bench.SeedAsync();
+        var outage = new Outage();
+        var restart = new Restart(arrived: true, BeginOutage);
+        var calls = 0;
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            calls++;
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            if (step.Name != bench.FirstStep)
+                return;
+            if (committed)
+                restart.Armed = true;
+            else
+                BeginOutage();
+        }, outage, restart);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        calls.Should().Be(bench.StepNames.Length);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Lifecycle.Should().Equal("started", "completed");
+        state.Events.Should().HaveCount(bench.StepNames.Length);
+
+        void BeginOutage()
+        {
+            outage.Active = true;
+            _ = Task.Delay(TimeSpan.FromSeconds(2.5)).ContinueWith(_ => outage.Active = false, TaskScheduler.Default);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_saved_limit_is_cut_to_the_maximum_of_the_worker(bool workflow)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi: true);
+        bench.Steps = new StepExecutionOptions
+        {
+            DefaultTimeLimit = TimeSpan.FromSeconds(1), MaxTimeLimit = TimeSpan.FromSeconds(1), StopGrace = TimeSpan.FromSeconds(5)
+        };
+        bench.Integration = "int-a";
+        await bench.SaveTimeLimitAsync("int-a", "\"01:00:00\"");
+        await bench.SeedAsync();
+        var worker = bench.Worker("A", (_, stop) => Task.Delay(Timeout.Infinite, stop));
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        (await bench.ReadAsync()).Failure.Should().Contain("time limit of 1 second");
+    }
+
+    /// <summary>The run stays "running" for whoever takes it next, so the run itself does not keep the step out.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_step_left_behind_by_a_stopping_worker_saves_nothing_more(bool workflow)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi: true);
+        bench.Steps = StepSettings(graceSeconds: 1);
+        await bench.SeedAsync();
+        using var stopping = new CancellationTokenSource();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var late = new TaskCompletionSource<Exception?>();
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            var group = await step.BeginGroupAsync();
+            await stopping.CancelAsync();
+            await release.Task;
+            late.SetResult(await Record.ExceptionAsync(() => step.AddItemAsync(group, 1)));
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await worker.ProcessAsync(stopping.Token).WaitAsync(TimeSpan.FromSeconds(30));
+
+        release.SetResult();
+
+        (await late.Task.WaitAsync(TimeSpan.FromSeconds(30))).Should().BeOfType<StartClaimLostException>();
+        var state = await bench.ReadAsync();
+        state.Items.Should().Be(0);
+        state.Statuses.Should().AllBe("running");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_worker_goes_on_when_its_step_ignores_that_the_run_was_taken(bool workflow)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi: true);
+        bench.Steps = StepSettings(graceSeconds: 1);
+        await bench.SeedAsync();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = bench.Worker("B", (_, _) => Task.CompletedTask);
+        var worker = bench.Worker("A", async (_, _) =>
+        {
+            await bench.ExpireClaimAsync();
+            (await other.TryClaimAsync()).Should().BeTrue();
+            await release.Task;
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+
+        await worker.ProcessAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        (await bench.ReadAsync()).ClaimedBy.Should().Be("B");
+        await other.ProcessAsync();
+        release.SetResult();
+        (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
+    }
+
+    /// <summary>When armed, breaks the contact once at a commit, before or after the server got it.</summary>
+    private sealed class Restart(bool arrived, Action then) : DbTransactionInterceptor
+    {
+        public volatile bool Armed;
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!arrived)
+                Break();
+            return ValueTask.FromResult(result);
+        }
+
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (arrived)
+                Break();
+            return Task.CompletedTask;
+        }
+
+        private void Break()
+        {
+            if (!Armed)
+                return;
+            Armed = false;
+            then();
+            throw new TimeoutException("No answer.");
+        }
     }
 
     private sealed class Lifetime : IHostApplicationLifetime

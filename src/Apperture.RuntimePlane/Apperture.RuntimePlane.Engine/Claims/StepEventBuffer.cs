@@ -30,6 +30,16 @@ public sealed class StepEventBuffer
             _closed = true;
     }
 
+    /// <summary>The step has ended, or the worker went on without it.</summary>
+    internal bool IsClosed
+    {
+        get
+        {
+            lock (_gate)
+                return _closed;
+        }
+    }
+
     internal IReadOnlyList<PlatformEventEnvelope> All
     {
         get
@@ -48,18 +58,18 @@ internal static class StepEvents
 {
     /// <summary>
     /// Adds a step's events to the save in progress. An event whose dedupe key is already known is left out, as when it is saved on its own.
-    /// Keys are compared as SQL Server compares them: without looking at capital letters or trailing spaces.
+    /// An event with a key is written at once, inside the same transaction, so that SQL Server itself compares the keys of one step.
     /// </summary>
     public static async Task AddAsync(AppertureDbContext db, IReadOnlyList<PlatformEventEnvelope> events, CancellationToken cancellationToken)
     {
-        var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in events)
         {
             if (e.DedupeKey is { } key
-                && (!added.Add($"{e.Source}\n{e.Type}\n{key.TrimEnd(' ')}")
-                    || await db.PlatformEvents.AnyAsync(x => x.Source == e.Source && x.Type == e.Type && x.DedupeKey == key, cancellationToken).ConfigureAwait(false)))
+                && await db.PlatformEvents.AnyAsync(x => x.Source == e.Source && x.Type == e.Type && x.DedupeKey == key, cancellationToken).ConfigureAwait(false))
                 continue;
             db.PlatformEvents.Add(SqlPlatformEventStore.ToEntity(e));
+            if (e.DedupeKey is not null)
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

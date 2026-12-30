@@ -1,3 +1,4 @@
+using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.PlatformEvents;
 using Apperture.Core.Domain.Operations;
@@ -76,6 +77,9 @@ internal static class WorkerHostStartupValidation
                     throw new InvalidOperationException($"Duplicate workflow definition id '{d.Id.Value}' across loaded modules.");
             }
         }
+
+        // Last, because the checks above say more exactly what is wrong with two equal ids.
+        _ = StepTimeLimitSettings.For(modules);
     }
 
     private static void ThrowIfTimeLimitsInvalid(IReadOnlyList<IModule> modules)

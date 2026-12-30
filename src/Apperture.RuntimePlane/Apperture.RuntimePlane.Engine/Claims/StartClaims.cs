@@ -41,6 +41,7 @@ internal sealed class StartClaims<TRequest>
     where TRequest : class, IClaimableStartRequest
 {
     private const int MaxConcurrencyAttempts = 3;
+    private static readonly TimeSpan LongestPause = TimeSpan.FromSeconds(5);
 
     private readonly AppertureDbContext _db;
     private readonly string _table;
@@ -91,14 +92,18 @@ internal sealed class StartClaims<TRequest>
     /// Makes one short, complete change to a claimed run: checks the claim, loads the request, applies <paramref name="change"/> and commits.
     /// The change may run more than once, each time on freshly loaded rows, so it may only alter tracked rows.
     /// </summary>
-    public async Task<ClaimedSave<T>> SaveAsync<T>(
-        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken cancellationToken)
+    public Task<ClaimedSave<T>> SaveAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken cancellationToken) =>
+        SaveAsync(claim, change, new SentSave<T>(), cancellationToken);
+
+    private async Task<ClaimedSave<T>> SaveAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, SentSave<T> sent, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                var saved = await SaveOnceAsync(claim, change, cancellationToken).ConfigureAwait(false);
+                var saved = await SaveOnceAsync(claim, change, sent, cancellationToken).ConfigureAwait(false);
                 if (!saved.Held)
                 {
                     _logger?.LogWarning(
@@ -119,32 +124,68 @@ internal sealed class StartClaims<TRequest>
         }
     }
 
-    private Task<ClaimedSave<T>> SaveOnceAsync<T>(
-        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken cancellationToken)
+    /// <summary>
+    /// Saves how a step ended. When the database cannot be reached, this goes on trying for as long as a claim lasts: giving up means that the
+    /// step runs again. A claim that ran out in the meantime still counts, unless another worker has taken the run. A stopping worker tries
+    /// once more and then leaves it.
+    /// </summary>
+    public async Task<ClaimedSave<T>> SaveOutcomeAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken stopping)
     {
-        byte[]? savedVersion = null;
-        T value = default!;
+        var pause = _lease.RenewInterval < LongestPause ? _lease.RenewInterval : LongestPause;
+        var began = Stopwatch.GetTimestamp();
+        var sent = new SentSave<T>();
+        while (true)
+        {
+            try
+            {
+                return await SaveAsync(claim, change, sent, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (RetryLimitExceededException ex) when (!stopping.IsCancellationRequested && Stopwatch.GetElapsedTime(began) < _lease.LeaseDuration)
+            {
+                _logger?.LogWarning(ex, "The outcome of a step of run {RunId} could not be saved yet. It is tried again.", claim.RunId);
+                await Task.Delay(pause, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+    }
+
+    /// <summary>The last commit that was sent for a change. While its answer is unknown, the change may not be made again.</summary>
+    private sealed class SentSave<T>
+    {
+        public byte[]? RowVersion { get; set; }
+
+        public T Value { get; set; } = default!;
+    }
+
+    private Task<ClaimedSave<T>> SaveOnceAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, SentSave<T> sent, CancellationToken cancellationToken)
+    {
         return _db.Database.CreateExecutionStrategy().ExecuteAsync(
             claim,
-            (_, _, token) =>
+            async (_, _, token) =>
             {
+                // Left by an earlier call that ran out of retries before it had an answer.
+                if (await CheckAsync(token).ConfigureAwait(false) is { IsSuccessful: true } earlier)
+                    return earlier.Result;
                 _db.ChangeTracker.Clear();
-                savedVersion = null;
+                sent.RowVersion = null;
                 return _db.Database.IsRelational()
-                    ? SqlContact.InTransactionAsync(_db, commit => SaveAsync(commit, token), token)
-                    : SaveAsync(null, token);
+                    ? await SqlContact.InTransactionAsync(_db, commit => SaveAsync(commit, token), token).ConfigureAwait(false)
+                    : await SaveAsync(null, token).ConfigureAwait(false);
             },
             // The connection can fail after the commit reached the server. Look before doing it again.
-            (_, _, token) => SqlContact.TalkAsync(async () =>
-            {
-                if (savedVersion is null)
-                    return new ExecutionResult<ClaimedSave<T>>(false, default);
-                _db.ChangeTracker.Clear();
-                var current = await StartClaimSql.ReadRowVersionAsync(_db, claim, token).ConfigureAwait(false);
-                var committed = current is not null && current.AsSpan().SequenceEqual(savedVersion);
-                return new ExecutionResult<ClaimedSave<T>>(committed, committed ? new ClaimedSave<T>(true, value) : default);
-            }),
+            (_, _, token) => CheckAsync(token),
             cancellationToken);
+
+        async Task<ExecutionResult<ClaimedSave<T>>> CheckAsync(CancellationToken token)
+        {
+            if (sent.RowVersion is not { } version)
+                return new ExecutionResult<ClaimedSave<T>>(false, default);
+            _db.ChangeTracker.Clear();
+            var current = await SqlContact.CheckAsync(() => StartClaimSql.ReadRowVersionAsync(_db, claim, token)).ConfigureAwait(false);
+            var committed = current is not null && current.AsSpan().SequenceEqual(version);
+            return new ExecutionResult<ClaimedSave<T>>(committed, committed ? new ClaimedSave<T>(true, sent.Value) : default);
+        }
 
         async Task<ClaimedSave<T>> SaveAsync(Func<Task>? commit, CancellationToken token)
         {
@@ -158,16 +199,16 @@ internal sealed class StartClaims<TRequest>
                 || !string.Equals(request.Status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal))
                 return default;
 
-            value = await change(request, token).ConfigureAwait(false);
+            sent.Value = await change(request, token).ConfigureAwait(false);
             await _db.SaveChangesAsync(token).ConfigureAwait(false);
             if (commit is not null)
             {
-                savedVersion = (byte[]?)_db.Entry(request).Property("RowVersion").CurrentValue;
+                sent.RowVersion = (byte[]?)_db.Entry(request).Property("RowVersion").CurrentValue;
                 await commit().ConfigureAwait(false);
             }
 
             claim.Confirm(sentAt);
-            return new ClaimedSave<T>(true, value);
+            return new ClaimedSave<T>(true, sent.Value);
         }
     }
 

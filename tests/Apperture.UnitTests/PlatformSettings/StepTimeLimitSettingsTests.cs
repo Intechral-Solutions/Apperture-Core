@@ -65,6 +65,15 @@ public sealed class StepTimeLimitSettingsTests
     public void A_module_cannot_declare_a_setting_with_such_a_name() =>
         InputSpecification.For<Impostor>().Faults.Should().NotBeEmpty();
 
+    /// <summary>SQL Server would keep one value for both, so a host says so when it starts.</summary>
+    [Fact]
+    public void Names_that_differ_only_in_capital_letters_are_refused_with_their_owner()
+    {
+        var settings = () => StepTimeLimitSettings.For([new TestModule("Test.A", ["Load", "load"])]);
+
+        settings.Should().Throw<InvalidOperationException>().WithMessage("*step Load*Test.A*step load*Test.A*Rename*");
+    }
+
     [Fact]
     public void They_stand_beside_the_settings_of_the_modules()
     {
