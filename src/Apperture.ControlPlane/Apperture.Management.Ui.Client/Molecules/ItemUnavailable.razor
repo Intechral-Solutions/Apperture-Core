@@ -2,6 +2,7 @@
 @inject NavigationManager Nav
 @inject DomainMenuService DomainMenus
 @inject PreviousPageService PreviousPage
+@implements IDisposable
 
 @* The one message for an item that cannot be shown. It never names the item and never shows server text. *@
 @switch (Status)
@@ -43,11 +44,19 @@
     /// <summary>Reads the item again.</summary>
     [Parameter, EditorRequired] public EventCallback OnRetry { get; set; }
 
+    private string? _marked;
+
     protected override void OnParametersSet()
     {
         // A failed read may work later, so that page stays worth going back to.
         if (Status is ItemReadStatus.Missing or ItemReadStatus.Forbidden)
-            PreviousPage.MarkCurrentUnavailable();
+            _marked = PreviousPage.MarkCurrentUnavailable();
+    }
+
+    public void Dispose()
+    {
+        if (_marked is not null)
+            PreviousPage.ClearUnavailable(_marked);
     }
 
     private DomainMenuItem? List =>

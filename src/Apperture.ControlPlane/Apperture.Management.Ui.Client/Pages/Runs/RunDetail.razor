@@ -639,6 +639,7 @@
     private ManagementNavigationReturnContext? _returnContext;
     private ManagementNavigationReturnAffordance? _returnAffordance;
     private string? _anchorNotice;
+    private readonly NavigationLoadGuard _loadGuard = new();
     private bool _listenToLocation;
 
     protected override void OnInitialized()
@@ -657,6 +658,7 @@
             return;
         _dataLoadKey = key;
         _detail = null;
+        _actions = Array.Empty<ControlActionAvailabilityDto>();
         await LoadAsync();
     }
 
@@ -806,6 +808,9 @@
         if (string.IsNullOrWhiteSpace(RunId))
             return;
 
+        // The page can move to another run, or poll again, while an answer is on its way. Only the last read counts.
+        var runId = RunId;
+        var generation = _loadGuard.Begin();
         _loading = true;
         _unavailable = null;
         if (!preserveActionFeedback)
@@ -815,7 +820,10 @@
         }
         try
         {
-            var read = await Client.GetRunAsync(RunId);
+            var read = await Client.GetRunAsync(runId);
+            if (!_loadGuard.IsCurrent(generation))
+                return;
+
             _unavailable = read.IsFound ? null : read.Status;
             // A failed refresh keeps the run it had. The other outcomes leave nothing of it on the page.
             if (read.Status != ItemReadStatus.Failed)
@@ -829,13 +837,23 @@
             }
             else
             {
-                _actions = await Client.GetRunActionsAsync(RunId);
-                _timeline = await Client.GetRunTimelineAsync(RunId);
-                try { _blockedWork = await Client.GetBlockedWorkItemAsync(RunId); } catch { _blockedWork = null; }
+                var actions = await Client.GetRunActionsAsync(runId);
+                var timeline = await Client.GetRunTimelineAsync(runId);
+                BlockedWorkRemediationEntryDto? blockedWork = null;
+                try { blockedWork = await Client.GetBlockedWorkItemAsync(runId); } catch { /* shown as not blocked */ }
+                if (!_loadGuard.IsCurrent(generation))
+                    return;
+
+                _actions = actions;
+                _timeline = timeline;
+                _blockedWork = blockedWork;
             }
         }
         catch (Exception ex)
         {
+            if (!_loadGuard.IsCurrent(generation))
+                return;
+
             // The run's actions or timeline could not be read. Without them the page would show a half-true run.
             _unavailable = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden }
                 ? ItemReadStatus.Forbidden
@@ -843,8 +861,11 @@
         }
         finally
         {
-            _loading = false;
-            PublishShellTitle();
+            if (_loadGuard.IsCurrent(generation))
+            {
+                _loading = false;
+                PublishShellTitle();
+            }
         }
     }
 
@@ -876,7 +897,7 @@
                     await InvokeAsync(async () =>
                     {
                         using (BackgroundRequest.Begin())
-                            await LoadAsync();
+                            await LoadAsync(preserveActionFeedback: true);
                     });
                 }
             }
@@ -929,13 +950,21 @@
 
     private async Task InvokeActionAsync<T>(Func<Task<T>> action, Func<T, string> ok)
     {
+        var runId = RunId;
         _loading = true;
         _actionMessage = null;
         _newRunId = null;
         try
         {
             var result = await action();
+            if (RunId != runId)
+                return; // The page shows another run now. This result is not about it.
+
             _actionMessage = ok(result);
+        }
+        catch (Exception) when (RunId != runId)
+        {
+            return;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
         {
@@ -955,7 +984,8 @@
         }
         finally
         {
-            _loading = false;
+            if (RunId == runId)
+                _loading = false;
         }
 
         await LoadAsync(preserveActionFeedback: true);

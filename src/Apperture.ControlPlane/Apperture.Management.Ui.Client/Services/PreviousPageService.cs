@@ -16,7 +16,7 @@ public sealed class PreviousPageService : IDisposable
     private readonly NavigationManager _navigation;
     private string _current;
     private string? _previous;
-    private bool _currentUnavailable;
+    private string? _unavailable;
 
     public PreviousPageService(NavigationManager navigation)
     {
@@ -37,10 +37,20 @@ public sealed class PreviousPageService : IDisposable
     }
 
     /// <summary>The page on screen has nothing to show, so nobody should be sent back to it.</summary>
-    public void MarkCurrentUnavailable()
+    /// <returns>What to pass to <see cref="ClearUnavailable"/> when the page shows its item after all.</returns>
+    public string MarkCurrentUnavailable()
     {
         Observe(_navigation.Uri);
-        _currentUnavailable = true;
+        return _unavailable = PathOf(_current);
+    }
+
+    /// <summary>The page at <paramref name="path"/> no longer shows the message.</summary>
+    public void ClearUnavailable(string path)
+    {
+        // Leaving the page removes the message too, and that must still count as leaving an unavailable page.
+        Observe(_navigation.Uri);
+        if (_unavailable == path)
+            _unavailable = null;
     }
 
     public void Dispose() => _navigation.LocationChanged -= OnLocationChanged;
@@ -53,9 +63,9 @@ public sealed class PreviousPageService : IDisposable
         // A changed filter is the same page.
         if (PathOf(next) != PathOf(_current))
         {
-            if (!_currentUnavailable && CanGoBackTo(_current))
+            if (PathOf(_current) != _unavailable && CanGoBackTo(_current))
                 _previous = _current;
-            _currentUnavailable = false;
+            _unavailable = null;
         }
 
         _current = next;

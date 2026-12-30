@@ -49,6 +49,13 @@
     {
         <p class="mt-4 text-xs text-muted">Notification definitions, subscriptions, instances, and outbox diagnostics for this integration. Nothing on this page sends mail.</p>
 
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="mt-4">
+                <PageMessage Kind="PageMessageKind.Error" Message="@_error" />
+            </div>
+        }
+
         <NotificationDefinitionPostCreatePrompt Visible="@_showPostCreatePrompt"
                                                 CanManageSubscriptions="@_canManageSubscriptions"
                                                 Disabled="@_busy"
@@ -70,7 +77,7 @@
             </div>
             @if (_definitions.Count == 0)
             {
-                <p class="text-xs text-muted">No definitions apply to this integration.</p>
+                <p class="text-xs text-muted">@EmptyText("No definitions apply to this integration.")</p>
             }
             else
             {
@@ -199,7 +206,7 @@
                     <button type="button" class="btn btn-secondary" disabled="@_busy" @onclick="AddSubscriptionAsync">Add</button>
                 </div>
             }
-            @if (!string.IsNullOrWhiteSpace(_addDefinitionId) && !HasExplicitSubscriptions(_addDefinitionId))
+            @if (!_partsMissing && !string.IsNullOrWhiteSpace(_addDefinitionId) && !HasExplicitSubscriptions(_addDefinitionId))
             {
                 <div class="ui-detail-block text-xs">
                     <p class="font-medium text-heading">No explicit subscriptions yet</p>
@@ -208,7 +215,7 @@
             }
             @if (_explicitSubscriptions.Count == 0)
             {
-                <p class="text-xs text-muted">No explicit subscriptions for this integration.</p>
+                <p class="text-xs text-muted">@EmptyText("No explicit subscriptions for this integration.")</p>
             }
             else
             {
@@ -296,7 +303,7 @@
             <h2 class="text-sm font-semibold text-heading mb-2">Recent platform instances</h2>
             @if (_instances.Count == 0)
             {
-                <p class="text-xs text-muted">None in window.</p>
+                <p class="text-xs text-muted">@EmptyText("None in window.")</p>
             }
             else
             {
@@ -334,7 +341,7 @@
             <h2 class="text-sm font-semibold text-heading mb-2">Recent delivery outbox</h2>
             @if (_outboxRows.Count == 0)
             {
-                <p class="text-xs text-muted">None in window.</p>
+                <p class="text-xs text-muted">@EmptyText("None in window.")</p>
             }
             else
             {
@@ -363,13 +370,6 @@
                 </table>
             }
         </section>
-
-        @if (!string.IsNullOrEmpty(_error))
-        {
-            <div class="mt-4">
-                <PageMessage Kind="PageMessageKind.Error" Message="@_error" />
-            </div>
-        }
     }
 </div>
 
@@ -389,6 +389,7 @@
     private bool _busy;
     private string? _error;
     private ItemReadStatus? _unavailable;
+    private bool _partsMissing;
     private string? _integrationName;
     private string? _integrationResourceContextId;
     private List<DefinitionRow> _definitions = [];
@@ -409,6 +410,9 @@
     private IReadOnlyList<UserListDto> _users = [];
     private IReadOnlyList<OperationalTeamSummaryDto> _teams = [];
     private IReadOnlyList<ManagedContactSummaryDto> _contacts = [];
+
+    // An empty list says nothing after a failed read.
+    private string EmptyText(string whenRead) => _partsMissing ? "Could not be loaded." : whenRead;
 
     private string ConfigDiagnosticsHref => NotificationUiRoutes.DiagnosticsForIntegration(IntegrationId);
 
@@ -464,6 +468,7 @@
     {
         _busy = true;
         _error = null;
+        _partsMissing = false;
         try
         {
             var integration = await Client.GetIntegrationAsync(IntegrationId);
@@ -540,6 +545,7 @@
         {
             // The integration itself was read, so the page stays.
             _error = "Some of this page could not be loaded.";
+            _partsMissing = true;
         }
         finally
         {

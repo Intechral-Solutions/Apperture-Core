@@ -21,14 +21,14 @@
 - The id of a `shutdown_request` link is the runtime's id and the request's id joined with `~`, because the page needs both.
 - The page of a shutdown request says that the request is no longer available when the runtime's list does not hold it. Before, it showed the list with nothing highlighted.
 - Only the item's own read decides that a page has nothing to show. When another part of the page cannot be read, the item stays and the page says what is missing. A run is the exception: without its actions and timeline the page would show a half-true run.
-- The result of an action stays on screen when the reload after it fails, and when the person presses Retry.
+- The result of an action stays on screen when the reload after it fails, when the person presses Retry, and while the page polls.
 - "Go back" never leads to a page that showed the missing or not permitted message.
 - The user page keeps the user on screen below the message when only a reload fails, so a confirmed change stays visible.
 
 ### Left out
 
 - Two pages keep their own message when the person may not open them: an integration's notifications, and creating a notification definition for an integration. They need a combination of permissions that is not about the integration itself, and the message names it. Both use `ItemUnavailable` for the integration.
-- Older behaviour when an address changes to another item of the same type while the page stays open. An integration's runs, schedules, connections and settings pages read their integration only when they open, and the run, connection, schedule, module, role and user pages can show a slow earlier answer. A search found no link from one of the first four pages to the same page of another integration. This package does not change it.
+- Older behaviour when an address changes to another item of the same type while the page stays open. An integration's runs, schedules, connections and settings pages read their integration only when they open, and the connection, schedule, module, role and user pages can show a slow earlier answer. The run page had the same fault, and there it was easy to reach: opening the new run after a retry could end with the old run's details above the new run's buttons. It is fixed. The other pages need the same guard in a later package. A search found no link from one of the first four pages to the same page of another integration. This package does not change it.
 - An id that `ItemLink` does not accept, such as one with a colon, gives plain text instead of a link. Runtime ids are chosen by whoever enrols the runtime and are not checked for this.
 - The Entra directory pages have an id in their address, but they search an outside directory and are not about one item.
 - The stored action address of the built-in notification stays until notifications carry item links.
@@ -75,6 +75,17 @@ A first review read the code at `57574ed0` before it was compiled and asked for 
 | 8 The record overstated coverage | Corrected under "Left out" |
 | 9 Some runtime ids give no link | Listed under "Left out" |
 | 10 Where the test email's button leads | Corrected in section 1 |
+
+A second review read `51c1ca65` and accepted it, on condition that the browser suite and the repository's checks pass. It named six smaller points.
+
+| Finding | Outcome |
+|---|---|
+| A With polling on, an action's result disappeared after two seconds | Fixed |
+| B An integration's notifications page showed failed reads as empty lists | Fixed, tested |
+| C A slow answer about one run could replace the next run | Fixed on the run page, tested. The other pages are listed under "Left out" |
+| D Test gaps | Tests added for B, C, E and F. The kept message on the integration, module and schedule pages is not tested |
+| E A page that recovered could not be gone back to | Fixed, tested |
+| F The notification definition page read everything twice when it opened | Fixed, tested |
 
 ## 5. Evidence
 

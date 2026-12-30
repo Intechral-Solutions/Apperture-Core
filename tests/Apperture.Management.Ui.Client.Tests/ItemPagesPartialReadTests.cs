@@ -59,7 +59,7 @@ public sealed class ItemPagesPartialReadTests : ItemPageTestContext
         cut.WaitForAssertion(() => cut.Markup.Should()
             .Contain("Some of the people, teams or contacts to choose from could not be loaded."));
         cut.Markup.Should().NotContain("This notification definition could not be loaded.");
-        server.Count("managed-contacts").Should().BePositive("one refused list does not stop the others");
+        server.Count("managed-contacts").Should().Be(1, "the page reads once, and one refused list does not stop the others");
     }
 
     [Fact]
@@ -100,5 +100,37 @@ public sealed class ItemPagesPartialReadTests : ItemPageTestContext
         cut.Markup.Should().Contain("New run created: x2", "reading the run again does not take the news away");
 
         AngleSharp.Dom.IElement RetryRun() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Retry (new run)");
+    }
+
+    [Fact]
+    public void A_failed_read_is_not_shown_as_an_empty_list_of_notifications()
+    {
+        var server = new StubHttpMessageHandler().Respond("integrations/x1", HttpStatusCode.OK, Integration);
+
+        var cut = ItemPages.Open(this, server, "IntegrationNotifications", "/integrations/x1/notifications");
+
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("Some of this page could not be loaded."));
+        cut.Markup.Should().NotContain("No definitions apply").And.NotContain("No explicit subscriptions")
+            .And.NotContain("None in window");
+    }
+
+    [Fact]
+    public async Task A_slow_answer_about_one_run_does_not_replace_the_next_run()
+    {
+        var slow = new TaskCompletionSource();
+        var server = new StubHttpMessageHandler()
+            .RespondWhen("runs/x1", slow, HttpStatusCode.OK, Run)
+            .Respond("runs/x2", HttpStatusCode.NotFound);
+        var cut = ItemPages.Open(this, server, "RunDetail", "/runs/x1");
+        var page = cut.FindComponent<Apperture.Management.Ui.Client.Pages.Runs.RunDetail>();
+        cut.WaitForAssertion(() => server.Count("runs/x1").Should().Be(1));
+
+        page.Render(p => p.Add(c => c.RunId, "x2"));
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("This run is no longer available."));
+        slow.SetResult();
+        await cut.InvokeAsync(() => Task.CompletedTask);
+
+        cut.Markup.Should().Contain("This run is no longer available.");
+        server.Count("runs/x1/actions").Should().Be(0);
     }
 }

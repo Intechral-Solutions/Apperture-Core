@@ -565,12 +565,11 @@
     {
         await base.OnParametersSetAsync();
         var key = DefinitionId ?? "";
-        if (key == _dataLoadKey)
+        // The first load waits for the capabilities, which OnInitializedAsync reads just before this runs.
+        if (key == _dataLoadKey || !_capabilitiesLoaded)
             return;
         _dataLoadKey = key;
         _detail = null;
-        if (!_capabilitiesLoaded)
-            return;
         if (!_canView)
             return;
         await LoadAsync();
@@ -587,9 +586,7 @@
         if (!_canView)
         {
             _loading = false;
-            return;
         }
-        await LoadAsync();
     }
 
     private async Task LoadAsync()

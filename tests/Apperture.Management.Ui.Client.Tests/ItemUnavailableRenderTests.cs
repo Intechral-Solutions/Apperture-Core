@@ -98,6 +98,19 @@ public sealed class ItemUnavailableRenderTests : BunitContext
     }
 
     [Fact]
+    public void A_page_that_shows_its_item_after_all_can_be_gone_back_to()
+    {
+        Nav.NavigateTo("/runs");
+        var previous = Services.GetRequiredService<PreviousPageService>();
+        Nav.NavigateTo("/runs/r1");
+        RenderMessage(ItemReadStatus.Forbidden).Instance.Dispose();
+
+        Nav.NavigateTo("/schedules/s1");
+
+        previous.Href.Should().Be("/runs/r1");
+    }
+
+    [Fact]
     public void A_refused_item_opened_directly_leads_to_the_first_area()
     {
         Nav.NavigateTo("/runs/r1");
