@@ -7,14 +7,14 @@
         @foreach (var f in Fields)
         {
             <div>
-                <label class="text-xs text-muted">@(string.IsNullOrEmpty(f.Label) ? f.Key : f.Label)@(f.Required ? " *" : "")</label>
+                <label class="text-xs text-muted" for="@FieldId(f)">@(string.IsNullOrEmpty(f.Label) ? f.Key : f.Label)@(f.Required ? " *" : "")</label>
                 @if (!string.IsNullOrEmpty(f.Help))
                 {
-                    <div class="text-xs text-muted mb-1">@f.Help</div>
+                    <div id="@(FieldId(f) + "-help")" class="text-xs text-muted mb-1">@f.Help</div>
                 }
                 @if (f.AllowedValues is { Count: > 0 })
                 {
-                    <select class="ui-input mt-1"
+                    <select id="@FieldId(f)" aria-describedby="@DescribedBy(f)" class="ui-input mt-1"
                             value="@GetStringValue(f.Key)"
                             @onchange="e => SetValue(f.Key, string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value?.ToString())">
                         <option value="">@(f.Required ? "(select)" : "(optional)")</option>
@@ -26,30 +26,27 @@
                 }
                 else if (string.Equals(f.Type, "bool", StringComparison.OrdinalIgnoreCase))
                 {
-                    <input type="checkbox" class="mt-1 h-4 w-4 rounded border border-strong"
+                    <input type="checkbox" id="@FieldId(f)" aria-describedby="@DescribedBy(f)" class="mt-1 h-4 w-4 rounded border border-strong"
                            checked="@GetBool(f.Key)"
                            @onchange="e => OnBoolChanged(f.Key, e)" />
                 }
                 else if (string.Equals(f.Type, "int", StringComparison.OrdinalIgnoreCase) || string.Equals(f.Type, "decimal", StringComparison.OrdinalIgnoreCase))
                 {
                     <input type="number" step="@(string.Equals(f.Type, "int", StringComparison.OrdinalIgnoreCase) ? "1" : "any")"
+                           id="@FieldId(f)" aria-describedby="@DescribedBy(f)"
                            class="ui-input ui-input--inline mt-1 font-mono"
                            value="@GetNumericString(f)"
                            @onchange="e => OnNumericChange(f, e.Value?.ToString())" />
                 }
                 else
                 {
-                    <input type="text" class="ui-input mt-1 font-mono"
+                    <input type="text" id="@FieldId(f)" aria-describedby="@DescribedBy(f)" class="ui-input mt-1 font-mono"
                            value="@GetStringValue(f.Key)"
                            @oninput="e => SetValue(f.Key, e.Value?.ToString())" />
                 }
-                @if (f.Problem is not null && !Values.ContainsKey(f.Key))
+                @if (Note(f) is { } note)
                 {
-                    <div class="mt-1 text-xs text-warning">@f.Problem</div>
-                }
-                else if (SettingNote(f) is { } note)
-                {
-                    <div class="mt-1 text-xs text-muted">@note</div>
+                    <div id="@(FieldId(f) + "-note")" class="mt-1 text-xs @(HasProblem(f) ? "text-warning" : "text-muted")">@note</div>
                 }
             </div>
         }
@@ -74,9 +71,27 @@
     [Parameter]
     public EventCallback OnChanged { get; set; }
 
-    private string? SettingNote(IntegrationProcedureParameterFieldDto f)
+    private string FieldId(IntegrationProcedureParameterFieldDto f) => $"{Purpose}-input-{f.Key}";
+
+    private string? DescribedBy(IntegrationProcedureParameterFieldDto f)
     {
-        if (f.DefaultSource != "setting" || FormValue(f.Type, f.DefaultJson) is not { } saved)
+        var ids = new[] { string.IsNullOrEmpty(f.Help) ? null : FieldId(f) + "-help", Note(f) is null ? null : FieldId(f) + "-note" };
+        return ids.Any(id => id is not null) ? string.Join(' ', ids.Where(id => id is not null)) : null;
+    }
+
+    private bool HasProblem(IntegrationProcedureParameterFieldDto f) => f.Problem is not null && IsBlank(Values.GetValueOrDefault(f.Key));
+
+    private string? Note(IntegrationProcedureParameterFieldDto f)
+    {
+        if (HasProblem(f))
+            return f.Problem;
+        if (FormValue(f.Type, f.DefaultJson) is not { } saved)
+            return null;
+        if (IsBlank(Values.GetValueOrDefault(f.Key)))
+            return f.DefaultSource == "setting"
+                ? $"Left empty, so the integration's saved setting is used: {ToText(saved)}."
+                : $"Left empty, so the default is used: {ToText(saved)}.";
+        if (f.DefaultSource != "setting")
             return null;
         return IsEntered(f, Values, Entered)
             ? $"Used for this {Purpose} instead of the integration's saved setting, {ToText(saved)}."
@@ -171,13 +186,40 @@
 
     /// <summary>
     /// Only what the operator entered. A value that came from a setting or a default and was left alone is not sent, so the server
-    /// can say where it came from, and a schedule keeps following the setting.
+    /// can say where it came from, and a schedule keeps following the setting. An emptied field counts as left alone.
     /// </summary>
     public static Dictionary<string, object?> EnteredValues(
         IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
         IReadOnlyDictionary<string, object?> values,
         IReadOnlyDictionary<string, JsonElement>? entered = null) =>
         fields.Where(f => IsEntered(f, values, entered)).ToDictionary(f => f.Key, f => values[f.Key], StringComparer.Ordinal);
+
+    /// <summary>
+    /// Only the inputs of a schedule that were changed in this form, with null for one that was emptied. What the operator did not
+    /// touch is not named, so another person's change to it stays.
+    /// </summary>
+    public static Dictionary<string, object?> ChangedValues(
+        IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
+        IReadOnlyDictionary<string, object?> values,
+        IReadOnlyDictionary<string, JsonElement> entered)
+    {
+        var changes = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var f in fields)
+        {
+            var before = entered.TryGetValue(f.Key, out var saved) ? FormValue(f.Type, saved) : null;
+            var now = IsEntered(f, values, entered) ? values[f.Key] : null;
+            if (ToText(now) != ToText(before))
+                changes[f.Key] = now;
+        }
+
+        return changes;
+    }
+
+    /// <summary>Saved inputs that this form cannot show: the procedure no longer has them, or their values no longer fit their type.</summary>
+    public static IReadOnlyList<string> UnusableNames(
+        IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
+        IReadOnlyDictionary<string, JsonElement> entered) =>
+        entered.Where(e => fields.FirstOrDefault(f => f.Key == e.Key) is not { } f || FormValue(f.Type, e.Value) is null).Select(e => e.Key).ToList();
 
     /// <summary>True when the value differs from what a run would use anyway, or was entered before and still stands.</summary>
     private static bool IsEntered(
@@ -188,9 +230,11 @@
         if (!values.TryGetValue(f.Key, out var value) || value is null)
             return false;
         var text = ToText(value);
-        return text != ToText(FormValue(f.Type, f.DefaultJson))
+        return (!IsBlank(value) && text != ToText(FormValue(f.Type, f.DefaultJson)))
             || (entered is not null && entered.TryGetValue(f.Key, out var before) && text == ToText(FormValue(f.Type, before)));
     }
+
+    private static bool IsBlank(object? value) => value is null || (value is string text && string.IsNullOrWhiteSpace(text));
 
     private static string? ToText(object? value) =>
         value is bool yes ? (yes ? "yes" : "no") : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);

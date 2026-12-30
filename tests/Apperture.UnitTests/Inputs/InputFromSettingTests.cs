@@ -42,6 +42,9 @@ public sealed class InputFromSettingTests
         { typeof(OtherType), "'test.max', which has another type" },
         { typeof(Secret), "'test.password', which is a secret" },
         { typeof(Narrower), "'test.max', which allows values that the input refuses" },
+        { typeof(LowerLimit), "'test.max', which allows values that the input refuses" },
+        { typeof(ShorterText), "'test.code', which allows values that the input refuses" },
+        { typeof(LongerText), "'test.code', which allows values that the input refuses" },
         { typeof(OtherDefault), "'test.max', but their defaults differ" },
         { typeof(ExtraChoice), "whose choice 'Fast' the input does not have" },
         { typeof(PlatformSupplied), "but Apperture supplies it" },
@@ -66,6 +69,14 @@ public sealed class InputFromSettingTests
         (await startWorker.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("Test.Linked").And.Contain(message);
         startManagement.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("Test.Linked").And.Contain(message);
         testHost.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(message);
+    }
+
+    [Fact]
+    public void A_link_without_a_name_is_a_fault()
+    {
+        var spec = InputSpecification.FromJson(InputSpecification.For<Sound>().ToJson().Replace("test.max", " ", StringComparison.Ordinal));
+
+        spec.Faults.Should().Contain(f => f.Message.Contains("a setting without a name"));
     }
 
     [Fact]
@@ -95,6 +106,10 @@ public sealed class InputFromSettingTests
 
         [Input(Name = "test.password")]
         public SecretInput? Password { get; init; }
+
+        [Input(Name = "test.code")]
+        [InputLength(20, Min = 2)]
+        public string Code { get; init; } = "abcde";
 
         [Input(Name = "test.speed")]
         public Speed Speed { get; init; } = Speed.Slow;
@@ -142,6 +157,27 @@ public sealed class InputFromSettingTests
         [FromSetting(typeof(Settings), nameof(Settings.Max))]
         [InputRange(Min = "1", Max = "50")]
         public int Max { get; init; } = 10;
+    }
+
+    private sealed class LowerLimit
+    {
+        [FromSetting(typeof(Settings), nameof(Settings.Max))]
+        [InputRange(Min = "5", Max = "100")]
+        public int Max { get; init; } = 10;
+    }
+
+    private sealed class ShorterText
+    {
+        [FromSetting(typeof(Settings), nameof(Settings.Code))]
+        [InputLength(10)]
+        public string Code { get; init; } = "abcde";
+    }
+
+    private sealed class LongerText
+    {
+        [FromSetting(typeof(Settings), nameof(Settings.Code))]
+        [InputLength(20, Min = 5)]
+        public string Code { get; init; } = "abcde";
     }
 
     private sealed class OtherDefault

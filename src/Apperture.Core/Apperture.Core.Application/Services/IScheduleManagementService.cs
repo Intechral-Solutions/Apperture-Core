@@ -163,7 +163,7 @@ public interface IScheduleManagementService
 /// <param name="TimeZone">The time zone the times are read in.</param>
 /// <param name="Enabled">Turns the schedule on or off.</param>
 /// <param name="ProcedureId">Only for a schedule that has no procedure yet. It must start the schedule's target.</param>
-/// <param name="Inputs">Replaces everything that was entered. Empty removes it, so that settings and defaults apply again.</param>
+/// <param name="Inputs">The inputs to change, by name. A value replaces the one that was entered, null removes it, and an input that is not named stays as it is.</param>
 public sealed record SchedulePatch(
     string? Name = null,
     string? RecurrenceExpression = null,
@@ -180,7 +180,7 @@ public sealed record SchedulePatch(
         TimeZone = TimeZone ?? current.TimeZone,
         Enabled = Enabled ?? current.Enabled,
         ProcedureId = ProcedureId ?? current.ProcedureId,
-        InputsJson = Inputs is null ? current.InputsJson : ScheduleProcedures.ToInputsJson(Inputs),
+        InputsJson = Inputs is not { Count: > 0 } ? current.InputsJson : ScheduleProcedures.Change(current.InputsJson, Inputs),
     };
 }
 

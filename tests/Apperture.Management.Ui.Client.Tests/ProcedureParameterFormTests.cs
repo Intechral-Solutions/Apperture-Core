@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Apperture.Management.Client;
 using Apperture.Management.Ui.Client.Molecules;
+using Apperture.Management.Ui.Shared;
 using Bunit;
 using FluentAssertions;
 using Xunit;
@@ -125,6 +126,39 @@ public sealed class ProcedureParameterFormTests : BunitContext
         form.Find("input[type=number]").Change("9");
 
         form.Markup.Should().Contain("Used for this run instead of the integration's saved setting, 7.");
+    }
+
+    /// <summary>Text, like a number, returns to what a run would use when it is emptied, and the form says so.</summary>
+    [Theory]
+    [InlineData("setting", "Left empty, so the integration's saved setting is used: Ada.")]
+    [InlineData("default", "Left empty, so the default is used: Ada.")]
+    public void An_emptied_field_uses_the_setting_or_default_again(string source, string note)
+    {
+        IntegrationProcedureParameterFieldDto[] fields = [Field("name", "string", "\"Ada\"") with { DefaultSource = source, Required = true }];
+        var values = new Dictionary<string, object?>();
+        ProcedureParameterForm.SeedValues(fields, values);
+        var form = Render<ProcedureParameterForm>(p => p.Add(c => c.Fields, fields).Add(c => c.Values, values));
+
+        form.Find("input").Input("");
+
+        form.Find("#run-input-name-note").TextContent.Should().Be(note);
+        ProcedureParameterForm.EnteredValues(fields, values).Should().BeEmpty();
+        ProcedureLaunchOperatorUiHelpers.ValidateProcedureParameters(fields, values).Should().BeEmpty("the server uses the value in its place");
+    }
+
+    [Fact]
+    public void Each_field_is_tied_to_its_label_help_and_note()
+    {
+        IntegrationProcedureParameterFieldDto[] fields = [Field("rows", "int", "7") with { DefaultSource = "setting", Help = "The most rows." }];
+        var values = new Dictionary<string, object?>();
+        ProcedureParameterForm.SeedValues(fields, values);
+
+        var form = Render<ProcedureParameterForm>(p => p.Add(c => c.Fields, fields).Add(c => c.Values, values));
+
+        var input = form.Find("input");
+        form.Find("label").GetAttribute("for").Should().Be(input.Id);
+        input.GetAttribute("aria-describedby")!.Split(' ').Select(id => form.Find("#" + id).TextContent)
+            .Should().Equal("The most rows.", "From the integration's saved setting. A change here is for this run only.");
     }
 
     [Fact]

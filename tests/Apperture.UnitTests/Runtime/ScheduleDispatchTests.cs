@@ -205,6 +205,61 @@ public sealed class ScheduleDispatchTests
         });
     }
 
+    /// <summary>The scheduled half of the table in LaunchInputServiceTests, through the scheduler itself.</summary>
+    [Theory]
+    [InlineData(5, 7, "5", InputSources.Schedule)]
+    [InlineData(null, 7, "7", InputSources.Setting)]
+    [InlineData(null, null, "1000", InputSources.Default)]
+    public async Task A_scheduled_run_takes_the_entered_value_else_the_setting_else_the_default(int? given, int? saved, string expected, string source)
+    {
+        var db = NewDb();
+        var rows = given is null ? "" : $",\"maxRowsPerImport\":{given}";
+        await SeedAsync(db, "Sample.FileImport", "Sample.FileImport.Import", "Sample.FileImport.procedures.import",
+            $"{{\"fixtureId\":\"{FileImportFixtureIds.CustomersValid}\"{rows}}}");
+        var settings = new SavedTestSettings();
+        if (saved is not null)
+            settings.With(FileImportSettingKeys.MaxRowsPerImport, saved);
+
+        await RunAsync(db, [new FileImportModule()], settings);
+
+        var request = await db.WorkflowStartRequests.AsNoTracking().SingleAsync();
+        Json(request.ParametersJson)["maxRowsPerImport"].Should().Be(expected);
+        Json(request.InputSourcesJson)["maxRowsPerImport"].Should().Be(source);
+    }
+
+    [Fact]
+    public async Task A_scheduled_operation_gets_its_inputs_and_their_sources_too()
+    {
+        var db = NewDb();
+        SeedIntegration(db, "int1", "Sample.HelloWorld", IntegrationState.Active);
+        SeedScheduleWithOperationTarget(
+            db, "s1", "a1", "Sample.HelloWorld.DoWork", "* * * * *", "UTC", lastAttemptedUtc: DeterministicLastAttemptedUtc, integrationId: "int1");
+        db.ScheduleDefinitions.Local.Single().InputsJson = """{"message":"hi"}""";
+        await db.SaveChangesAsync();
+
+        await RunAsync(db, [new HelloWorldModule()]);
+
+        var request = await db.OperationStartRequests.AsNoTracking().SingleAsync();
+        Json(request.ParametersJson)["message"].Should().Be("hi");
+        Json(request.InputSourcesJson)["message"].Should().Be(InputSources.Schedule);
+    }
+
+    /// <summary>Only a change made directly in the database can cause this. It must not stop the schedules after it.</summary>
+    [Theory]
+    [InlineData("[1]")]
+    [InlineData("{")]
+    public async Task Saved_inputs_that_cannot_be_read_end_the_firing_with_a_reason(string inputsJson)
+    {
+        var db = NewDb();
+        await SeedAsync(db, "Sample.HelloWorld", "Sample.HelloWorld.HelloWorld", "Sample.HelloWorld.procedures.greet", inputsJson);
+
+        await RunAsync(db, [new HelloWorldModule()]);
+
+        var held = await db.ScheduleRuns.AsNoTracking().SingleAsync();
+        held.Outcome.Should().Be("BlockedByInputs");
+        held.OutcomeReason.Should().Contain("cannot be read");
+    }
+
     [Fact]
     public async Task A_schedule_whose_inputs_no_longer_fit_starts_nothing_names_the_input_and_runs_again_once_corrected()
     {

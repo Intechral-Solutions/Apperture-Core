@@ -158,6 +158,7 @@ public sealed class OneLaunchPathSqlServerTests : IClassFixture<AuditIsolationCa
         var integrationId = await NewIntegrationAsync(scratch, "Sample.HelloWorld");
         var scheduleId = await NewScheduleAsync(scratch, integrationId, Greeting, Greet, """{"name":"Ada"}""");
         await CycleAsync(scratch, scheduleId, AsOfUtc);
+        var started = await RunIdAsync(scratch, scheduleId);
         // The first worker stopped after it had started the run and before it had recorded that.
         await using (var db = scratch.NewDb())
         {
@@ -166,9 +167,12 @@ public sealed class OneLaunchPathSqlServerTests : IClassFixture<AuditIsolationCa
                 .SetProperty(r => r.StartedAtUtc, DateTimeOffset.UtcNow.AddHours(-1)));
         }
 
-        await CycleAsync(scratch, scheduleId, DateTimeOffset.UtcNow);
+        (await CycleAsync(scratch, scheduleId, DateTimeOffset.UtcNow)).RecoveredStaleCount.Should().Be(1, "the second worker takes the firing over");
 
         await using var read = scratch.NewDb();
+        var firing = await read.ScheduleRuns.AsNoTracking().Where(r => r.ScheduleId == scheduleId).OrderBy(r => r.FireTimeUtc).FirstAsync();
+        firing.Outcome.Should().Be("Dispatched");
+        firing.RunId.Should().Be(started, "the firing ends with the run that the first worker had started");
         (await read.WorkflowStartRequests.AsNoTracking().CountAsync(r => r.IntegrationId == integrationId
             && r.IdempotencyKey == $"schedule:{scheduleId}:{new DateTimeOffset(2025, 6, 15, 12, 1, 0, TimeSpan.Zero):O}")).Should().Be(1);
     }
@@ -187,16 +191,18 @@ public sealed class OneLaunchPathSqlServerTests : IClassFixture<AuditIsolationCa
         await OldScheduleAsync("needsop", hello, "operationDefinitionId", ScheduledJobType.ModuleOperationExecution, "Sample.HelloWorld.DoWork");
         await OldScheduleAsync("several", unisa, "workflowDefinitionId", ScheduledJobType.WorkflowExecution, Modules[2].GetManifest().Procedures![0].TargetDefinitionId);
 
+        await OldScheduleAsync("loose", null, "workflowDefinitionId", ScheduledJobType.WorkflowExecution, Greeting);
+
         await scratch.MigrateToCurrentAsync();
 
         await using (var db = scratch.NewDb())
         {
             (await db.Database.GetAppliedMigrationsAsync()).Should().Contain(Inp12_OneLaunchPath.MigrationId);
             var schedules = await db.ScheduleDefinitions.AsNoTracking().ToListAsync();
-            schedules.Should().HaveCount(4).And.OnlyContain(s => s.Enabled && s.ProcedureId == null && s.InputsJson == null);
+            schedules.Should().HaveCount(5).And.OnlyContain(s => s.Enabled && s.ProcedureId == null && s.InputsJson == null);
         }
 
-        foreach (var id in new[] { "runs", "needs", "needsop", "several" })
+        foreach (var id in new[] { "runs", "needs", "needsop", "several", "loose" })
             await CycleAsync(scratch, id, AsOfUtc);
 
         await using var read = scratch.NewDb();
@@ -208,18 +214,22 @@ public sealed class OneLaunchPathSqlServerTests : IClassFixture<AuditIsolationCa
         outcomes["needsop"].OutcomeReason.Should().Contain("message is required");
         outcomes["several"].Outcome.Should().Be("BlockedByInputs");
         outcomes["several"].OutcomeReason.Should().Contain("Choose the procedure");
-        var started = await read.WorkflowStartRequests.AsNoTracking().SingleAsync();
+        outcomes["loose"].Outcome.Should().Be("Dispatched", outcomes["loose"].OutcomeReason ?? "");
+        var loose = await read.WorkflowStartRequests.AsNoTracking().SingleAsync(r => r.RunId == outcomes["loose"].RunId);
+        loose.ProcedureId.Should().BeNull("a schedule without an integration starts as before, without values");
+        loose.ParametersJson.Should().BeNull();
+        var started = await read.WorkflowStartRequests.AsNoTracking().SingleAsync(r => r.RunId != loose.RunId);
         started.ProcedureId.Should().Be(Modules[3].GetManifest().Procedures![0].Id, "the only procedure that starts the target is used");
         (await read.OperationStartRequests.AsNoTracking().CountAsync()).Should().Be(0);
 
         await scratch.MigrateToAsync("20261229120000_Sdk82a_StartRequestClaims");
-        (await scratch.ScalarAsync<int>("SELECT COUNT(*) FROM ScheduleDefinitions;")).Should().Be(4, "going back drops the new columns only");
+        (await scratch.ScalarAsync<int>("SELECT COUNT(*) FROM ScheduleDefinitions;")).Should().Be(5, "going back drops the new columns only");
 
-        async Task OldScheduleAsync(string id, string integrationId, string key, ScheduledJobType type, string definitionId) =>
+        async Task OldScheduleAsync(string id, string? integrationId, string key, ScheduledJobType type, string definitionId) =>
             await scratch.ExecuteAsync(
                 $$"""
                 INSERT INTO ScheduleDefinitions (Id, IntegrationId, ResourceContextId, Name, RecurrenceExpression, TimeZone, Enabled, TargetJobType, TargetJobConfigurationJson, Version)
-                VALUES (N'{{id}}', N'{{integrationId}}', N'shared', N'{{id}}', N'* * * * *', N'UTC', 1, {{(int)type}}, N'{"{{key}}":"{{definitionId}}"}', 1);
+                VALUES (N'{{id}}', {{(integrationId is null ? "NULL" : $"N'{integrationId}'")}}, N'shared', N'{{id}}', N'* * * * *', N'UTC', 1, {{(int)type}}, N'{"{{key}}":"{{definitionId}}"}', 1);
                 INSERT INTO ScheduleAssignments (Id, ScheduleId, RuntimePlaneId, DesiredVersion, AppliedVersion) VALUES (N'a{{id}}', N'{{id}}', N'p{{id}}', 1, 1);
                 INSERT INTO ScheduleStates (AssignmentId, LastAttemptedUtc) VALUES (N'a{{id}}', '2025-06-15T12:00:00+00:00');
                 """);

@@ -538,7 +538,7 @@ public sealed record CreateScheduleRequestBody(
 /// <summary>
 /// Epic 38: Target kind and configuration are immutable after creation.
 /// If TargetJobType or TargetJobConfiguration is provided, the API returns 400.
-/// INP-1.2: ProcedureId is accepted only while the schedule has none. Inputs replaces everything that was entered.
+/// INP-1.2: ProcedureId is accepted only while the schedule has none. Inputs changes only the inputs it names, and null removes one.
 /// </summary>
 public sealed record UpdateScheduleRequestBody(
     string? Name = null,

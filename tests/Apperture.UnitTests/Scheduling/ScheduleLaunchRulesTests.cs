@@ -108,19 +108,45 @@ public sealed class ScheduleLaunchRulesTests
     }
 
     [Fact]
-    public async Task Changed_inputs_replace_the_old_ones_and_only_their_names_are_recorded()
+    public async Task A_changed_and_a_removed_input_are_saved_and_only_their_names_are_recorded()
     {
         await using var rig = await Rig.CreateAsync();
         var schedule = await rig.Schedules.CreateScheduleAsync(rig.New("""{"name":"Ada","simulateFailure":true}"""));
         rig.Harness.AuditUnit.Operations.Clear();
 
-        var updated = await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: Named("Bob")));
+        var updated = await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: new Dictionary<string, object?> { ["name"] = "Bob", ["simulateFailure"] = null }));
 
         updated.InputsJson.Should().Be("""{"name":"Bob"}""");
         var row = rig.Harness.AuditUnit.Single(AuditActionNames.ScheduleUpdated);
         ((IEnumerable<string>)row.Fields["changed"]!).Should().Equal("inputs");
         ((IEnumerable<string>)row.Fields["inputNames"]!).Should().Equal("name", "simulateFailure");
         System.Text.Json.JsonSerializer.Serialize(row.Fields).Should().NotContain("Bob").And.NotContain("Ada");
+    }
+
+    /// <summary>Two people open the same schedule and each change another input. Neither undoes the other.</summary>
+    [Fact]
+    public async Task An_input_that_is_not_named_stays_as_someone_else_left_it()
+    {
+        await using var rig = await Rig.CreateAsync();
+        var schedule = await rig.Schedules.CreateScheduleAsync(rig.New("""{"name":"Ada","simulateFailure":false}"""));
+
+        await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: new Dictionary<string, object?> { ["simulateFailure"] = true }));
+        var updated = await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: Named("Bob")));
+
+        updated.InputsJson.Should().Be("""{"name":"Bob","simulateFailure":true}""");
+        (await rig.Schedules.PatchScheduleAsync(schedule.Id, new SchedulePatch(Inputs: new Dictionary<string, object?>()))).InputsJson.Should().Be(updated.InputsJson);
+    }
+
+    [Fact]
+    public async Task What_the_procedure_itself_asks_for_is_also_needed_to_schedule_it()
+    {
+        await using var rig = await Rig.CreateAsync();
+        rig.MayStartProcedure = false;
+
+        var create = () => rig.Schedules.CreateScheduleAsync(rig.New()).AsTask();
+
+        await create.Should().ThrowAsync<ScheduleStartForbiddenException>();
+        rig.Harness.Db.ScheduleDefinitions.Should().BeEmpty();
     }
 
     [Fact]
@@ -184,6 +210,9 @@ public sealed class ScheduleLaunchRulesTests
 
         public bool MayStart { get; set; } = true;
 
+        /// <summary>Holds what the procedure asks for itself, besides permission to start its workflow or operation.</summary>
+        public bool MayStartProcedure { get; set; } = true;
+
         private IntegrationId _integration = null!;
         private int _count;
 
@@ -200,6 +229,8 @@ public sealed class ScheduleLaunchRulesTests
             var auth = new Mock<IProcedureStartAuthorizationService>();
             auth.Setup(a => a.EnsureCanStartTargetAsync(It.IsAny<ProcedureLaunchKind>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .Returns(() => rig.MayStart ? ValueTask.CompletedTask : throw new UnauthorizedAccessException("No."));
+            auth.Setup(a => a.EnsureProcedurePermissionsAsync(It.IsAny<ProcedureDefinition>(), It.IsAny<CancellationToken>()))
+                .Returns(() => rig.MayStartProcedure ? ValueTask.CompletedTask : throw new UnauthorizedAccessException("No."));
             var principal = new Mock<IPrincipalContext>();
             principal.Setup(p => p.GetCurrentActorAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Mock.Of<IActor>());
             rig.Schedules = new SqlScheduleManagementService(

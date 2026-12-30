@@ -131,7 +131,7 @@ On **Schedule detail**, last dispatch outcome may show `BlockedByReadiness` with
 
 `BlockedByInputs` means that the schedule's inputs no longer fit, or that it does not say which of several procedures to run. No run is started. The page names what to correct. The schedule stays on and runs at its next time after that.
 
-**Inputs of a schedule.** A schedule starts one procedure and keeps what was entered for it. A value that is left alone follows the integration's settings and the defaults each time the schedule runs. The procedure cannot be exchanged later: make a new schedule for another one.
+**Inputs of a schedule.** A schedule starts one procedure and keeps what was entered for it. A value that is left alone or emptied follows the integration's settings and the defaults each time the schedule runs. Two people can change different inputs of one schedule at the same time without undoing each other. The procedure cannot be exchanged later: make a new schedule for another one.
 
 **Who may do what.** Creating a schedule, changing its inputs and turning it on need permission to manage schedules and permission to start the procedure. Renaming it, changing its times, turning it off and deleting it need only permission to manage schedules.
 

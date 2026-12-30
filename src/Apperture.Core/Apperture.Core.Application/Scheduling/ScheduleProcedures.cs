@@ -2,6 +2,7 @@ using System.Text.Json;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Procedures;
 using Apperture.Core.Domain.Scheduling;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Core.Application.Scheduling;
 
@@ -53,4 +54,23 @@ public static class ScheduleProcedures
     /// <summary>Entered values as they are saved with a schedule. Null when there are none.</summary>
     public static string? ToInputsJson(IReadOnlyDictionary<string, object?>? inputs) =>
         inputs is { Count: > 0 } ? JsonSerializer.Serialize(inputs) : null;
+
+    /// <summary>
+    /// The saved inputs with only the named ones changed, and removed where the new value is null. Two people who change different
+    /// inputs at the same time therefore keep each other's work.
+    /// </summary>
+    public static string? Change(string? inputsJson, IReadOnlyDictionary<string, object?> changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        var inputs = (InputReading.ReadSaved(inputsJson) ?? new Dictionary<string, object?>()).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
+        foreach (var (name, value) in changes)
+        {
+            if (value is null or JsonElement { ValueKind: JsonValueKind.Null })
+                inputs.Remove(name);
+            else
+                inputs[name] = value;
+        }
+
+        return ToInputsJson(inputs);
+    }
 }

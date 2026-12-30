@@ -64,13 +64,29 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
     }
 
     [Fact]
-    public void A_change_sends_everything_that_is_entered()
+    public void A_change_names_only_the_input_that_was_changed()
     {
         var fields = RenderSaved("""{"name":"Ada","rows":5}""");
 
         fields.Find("input[type=number]").Change("");
 
-        fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Ada" }, "clearing a value returns it to the setting");
+        fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["rows"] = null }, "clearing a value returns it to the setting, and the name is not touched");
+    }
+
+    /// <summary>Someone who may only manage schedules must still be able to rename this one, so nothing is sent until they ask.</summary>
+    [Theory]
+    [InlineData("""{"name":"Ada","nickname":"A"}""", "nickname")]
+    [InlineData("""{"name":"Ada","rows":"many"}""", "rows")]
+    public void A_saved_value_that_the_procedure_can_no_longer_use_is_named_and_removed_only_on_request(string saved, string name)
+    {
+        var fields = RenderSaved(saved);
+
+        fields.Instance.ChangedInputs.Should().BeNull();
+        fields.Markup.Should().Contain("can no longer use these saved values: " + name);
+        fields.Find("button").Click();
+
+        fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { [name] = null });
+        fields.Markup.Should().Contain("are removed when you save");
     }
 
     [Fact]

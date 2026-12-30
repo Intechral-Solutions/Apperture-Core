@@ -116,12 +116,13 @@ public static class ProcedureLaunchOperatorUiHelpers
             _ => "Source not recorded",
         };
 
+    /// <summary>What must be entered before anything is sent. A field left empty is fine when a saved setting or a default takes its place.</summary>
     public static IReadOnlyList<string> ValidateProcedureParameters(
         IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
         IReadOnlyDictionary<string, object?> values)
     {
         var errors = new List<string>();
-        foreach (var field in fields.Where(f => f.Required))
+        foreach (var field in fields.Where(f => f.Required && string.IsNullOrEmpty(f.DefaultJson)))
         {
             if (!values.TryGetValue(field.Key, out var value) || IsEmptyValue(value))
                 errors.Add($"{field.Label ?? field.Key} is required.");

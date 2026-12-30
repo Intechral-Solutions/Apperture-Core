@@ -71,7 +71,9 @@ Not yet done.
 ## 7. Known limits
 
 - A setting that changes while a form is open is used with its new value, if the operator left that input alone.
-- An operator cannot replace a linked text setting with an empty text for one run. Clearing the field returns it to the setting or default.
+- A form cannot send an empty text in place of a setting or default. Clearing the field returns it to them, and the form says so. The API can send one for an input that has only a default.
+- A schedule form cannot fix an input to the value its setting has right now: typing that value counts as leaving it alone, so the input keeps following the setting. A yes/no input that was fixed cannot be returned to the setting in the form. The API can do both. INP-1.3 is the place for a control.
+- The direct start routes for a workflow or operation accept the name of a procedure without asking for the permissions that the procedure lists itself. That is older than this change. Starting through the procedure and scheduling it do ask.
 - A run that a schedule started before this change, without a value that is required, can no longer be retried. The refusal names the input.
 - When a worker stops after it started a scheduled run and before it recorded that, and the inputs stop fitting before another worker takes over, the firing is recorded as blocked although its run exists. No second run starts. Blocking by readiness behaves in the same way.
 

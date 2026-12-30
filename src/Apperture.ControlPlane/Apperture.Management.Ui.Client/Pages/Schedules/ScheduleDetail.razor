@@ -357,9 +357,9 @@
                         <div class="md:col-span-2">
                             <ScheduleProcedureFields @ref="_procedure"
                                                      IntegrationId="@_detail.IntegrationId"
-                                                     ProcedureId="@_detail.ProcedureId"
+                                                     ProcedureId="@_editBase!.ProcedureId"
                                                      TargetDefinitionId="@TargetDefinitionId"
-                                                     SavedInputs="@_detail.Inputs" />
+                                                     SavedInputs="@_editBase.Inputs" />
                         </div>
                     }
                     <div class="md:col-span-2">
@@ -471,6 +471,9 @@
     private IReadOnlyList<string>? _validationErrors;
 
     private bool _editing;
+
+    /// <summary>The schedule as it was when editing began. A refresh or an Enable meanwhile must not change what counts as edited.</summary>
+    private ScheduleDetailDto? _editBase;
     private string _editName = "";
     private string _editRecurrence = "";
     private string _editTimeZone = "";
@@ -501,6 +504,7 @@
     {
         if (_detail is null) return;
         _editing = true;
+        _editBase = _detail;
         _editName = _detail.Name;
         _editRecurrence = _detail.RecurrenceExpression;
         _editTimeZone = _detail.TimeZone;
@@ -518,7 +522,7 @@
 
     private async Task SaveEditAsync()
     {
-        if (_detail is null) return;
+        if (_editBase is not { } before) return;
 
         _loading = true;
         _saveError = null;
@@ -531,10 +535,10 @@
             var recurrence = _editRecurrence.Trim();
             var timeZone = string.IsNullOrWhiteSpace(_editTimeZone) ? "UTC" : _editTimeZone.Trim();
             var request = new UpdateScheduleRequest(
-                name == _detail.Name ? null : name,
-                recurrence == _detail.RecurrenceExpression ? null : recurrence,
-                timeZone == _detail.TimeZone ? null : timeZone,
-                _editEnabled == _detail.Enabled ? null : _editEnabled,
+                name == before.Name ? null : name,
+                recurrence == before.RecurrenceExpression ? null : recurrence,
+                timeZone == before.TimeZone ? null : timeZone,
+                _editEnabled == before.Enabled ? null : _editEnabled,
                 _procedure?.ChosenProcedureId,
                 _procedure?.ChangedInputs);
             await Client.UpdateScheduleAsync(ScheduleId, request);
@@ -568,6 +572,7 @@
             return;
         _dataLoadKey = key;
         _detail = null;
+        CancelEdit();
         await LoadCapabilitiesAsync();
         await LoadAsync();
     }

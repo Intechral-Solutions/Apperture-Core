@@ -5,13 +5,14 @@
 
 <div class="space-y-3">
     <div>
-        <label class="block text-xs text-muted" for="schedule-procedure">Procedure</label>
         @if (!string.IsNullOrWhiteSpace(ProcedureId))
         {
+            <div class="text-xs text-muted">Procedure</div>
             <div class="text-sm text-body">@(_detail?.DisplayName ?? ProcedureId)</div>
         }
         else
         {
+            <label class="block text-xs text-muted" for="schedule-procedure">Procedure</label>
             <select id="schedule-procedure"
                     class="ui-input mt-1 w-full text-sm"
                     disabled="@(_procedures.Count == 0)"
@@ -37,11 +38,25 @@
     {
         <PageMessage Kind="PageMessageKind.Warning" Message="@_error" />
     }
+    @if (UnusableNames is { Count: > 0 } unusable)
+    {
+        <div class="ui-detail-block text-sm text-body">
+            @if (_removeUnusable)
+            {
+                <div>These saved values are removed when you save: @string.Join(", ", unusable).</div>
+            }
+            else
+            {
+                <div>This procedure can no longer use these saved values: @string.Join(", ", unusable). The schedule starts nothing until they are removed or replaced.</div>
+                <button type="button" class="ui-toolbar-btn mt-2" @onclick="() => _removeUnusable = true">Remove them</button>
+            }
+        </div>
+    }
     @if (_detail is { ParameterFields.Count: > 0 })
     {
         <div>
             <div class="text-sm font-semibold text-heading">Inputs</div>
-            <div class="text-xs text-muted">A value you leave alone follows the integration's settings and the defaults each time the schedule runs.</div>
+            <div class="text-xs text-muted">A value you leave alone or empty follows the integration's settings and the defaults each time the schedule runs.</div>
             <ProcedureParameterForm Fields="@_detail.ParameterFields"
                                     Values="@_values"
                                     Entered="@SavedInputs"
@@ -59,6 +74,7 @@
     private string? _error;
     private string? _loadKey;
     private bool _loaded;
+    private bool _removeUnusable;
 
     [Parameter, EditorRequired] public string IntegrationId { get; set; } = "";
 
@@ -79,11 +95,24 @@
     public IReadOnlyDictionary<string, object?>? EnteredInputs =>
         _detail is null ? null : ProcedureParameterForm.EnteredValues(_detail.ParameterFields, _values, SavedInputs);
 
-    /// <summary>What is entered now, when it differs from what was saved. Null when there is nothing to save.</summary>
-    public IReadOnlyDictionary<string, object?>? ChangedInputs =>
-        EnteredInputs is { } entered && JsonSerializer.Serialize(Sorted(entered)) != JsonSerializer.Serialize(Sorted(SavedInputs))
-            ? entered
-            : null;
+    /// <summary>The inputs that were changed here, with null for one that is removed. Null when there is nothing to save.</summary>
+    public IReadOnlyDictionary<string, object?>? ChangedInputs
+    {
+        get
+        {
+            if (_detail is null)
+                return null;
+            var changes = ProcedureParameterForm.ChangedValues(_detail.ParameterFields, _values, SavedInputs ?? NothingSaved);
+            foreach (var name in _removeUnusable ? UnusableNames : [])
+                changes.TryAdd(name, null);
+            return changes.Count > 0 ? changes : null;
+        }
+    }
+
+    private static readonly Dictionary<string, JsonElement> NothingSaved = new(StringComparer.Ordinal);
+
+    private IReadOnlyList<string> UnusableNames =>
+        _detail is null ? [] : ProcedureParameterForm.UnusableNames(_detail.ParameterFields, SavedInputs ?? NothingSaved);
 
     /// <summary>What is still missing before the schedule can be saved.</summary>
     public IReadOnlyList<string> Problems =>
@@ -102,6 +131,7 @@
         _detail = null;
         _selectedId = null;
         _error = null;
+        _removeUnusable = false;
         if (string.IsNullOrWhiteSpace(IntegrationId))
             return;
 
@@ -163,7 +193,4 @@
                 _error = ex.Message;
         }
     }
-
-    private static SortedDictionary<string, object?> Sorted<T>(IReadOnlyDictionary<string, T>? values) =>
-        new((values ?? new Dictionary<string, T>()).ToDictionary(v => v.Key, v => (object?)v.Value), StringComparer.Ordinal);
 }

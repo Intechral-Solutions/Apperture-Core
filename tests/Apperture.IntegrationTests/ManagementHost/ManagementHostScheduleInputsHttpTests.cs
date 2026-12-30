@@ -60,7 +60,9 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         {
             integrationId, name = "Nightly", recurrenceExpression = "0 0 * * *", timeZone = "UTC", procedureId = Greet, inputs = body,
         });
-        var change = await client.PatchAsJsonAsync($"/api/schedules/{id}", new { inputs = body });
+        // A change names only what it changes, so a required value is left out by removing it.
+        var changed = inputs == "{}" ? JsonSerializer.Deserialize<JsonElement>("""{"name":null}""") : body;
+        var change = await client.PatchAsJsonAsync($"/api/schedules/{id}", new { inputs = changed });
 
         foreach (var response in new[] { create, createElsewhere, change })
         {
@@ -78,12 +80,18 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         var integrationId = await NewIntegrationAsync();
         using var scheduler = await SchedulerAsync();
         var id = await CreateAsync(scheduler, integrationId, new { name = "Ada" }, enabled: false);
+        var old = await OldScheduleAsync(integrationId);
         var before = await SnapshotAsync(integrationId);
         using var manager = fixture.CreateAuthenticatedClient(ManagerOnly);
 
         var refused = new[]
         {
             await manager.PostAsJsonAsync($"/api/integrations/{integrationId}/schedules", Body(new { name = "Ada" })),
+            await manager.PostAsJsonAsync("/api/schedules", new
+            {
+                integrationId, name = "Nightly", recurrenceExpression = "0 0 * * *", timeZone = "UTC", procedureId = Greet, inputs = new { name = "Ada" },
+            }),
+            await manager.PatchAsJsonAsync($"/api/schedules/{old}", new { procedureId = Greet, inputs = new { name = "Ada" } }),
             await manager.PatchAsJsonAsync($"/api/schedules/{id}", new { inputs = new { name = "Bob" } }),
             await manager.PatchAsJsonAsync($"/api/schedules/{id}", new { enabled = true }),
             await manager.PostAsync($"/api/schedules/{id}/enable", null),
@@ -222,6 +230,21 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         });
         await db.SaveChangesAsync();
         db.Bindings.Add(ManagementHostGovernanceFixture.DatabaseBinding("bnd" + id[3..], id));
+        await db.SaveChangesAsync();
+        return id;
+    }
+
+    /// <summary>A schedule from before schedules kept their procedure, turned off.</summary>
+    private async Task<string> OldScheduleAsync(string integrationId)
+    {
+        var id = Guid.NewGuid().ToString("N")[..24];
+        await using var scope = fixture.Factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
+        db.ScheduleDefinitions.Add(new ScheduleDefinitionEntity
+        {
+            Id = id, IntegrationId = integrationId, ResourceContextId = ResourceContextIds.SharedValue, Name = "Old", RecurrenceExpression = "0 0 * * *",
+            TimeZone = "UTC", Enabled = false, TargetJobType = 0, TargetJobConfigurationJson = """{"workflowDefinitionId":"Sample.HelloWorld.HelloWorld"}""", Version = 1,
+        });
         await db.SaveChangesAsync();
         return id;
     }
