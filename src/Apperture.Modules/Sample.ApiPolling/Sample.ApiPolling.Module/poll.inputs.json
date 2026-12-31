@@ -1,0 +1,7 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Intechral-Solutions/Apperture-Core/master/schemas/apperture-input-file.schema.json",
+  "id": "Sample.ApiPolling.poll",
+  "fields": {
+    "pageSize": { "max": 500 }
+  }
+}

@@ -29,6 +29,11 @@ public sealed class InputFormTests : BunitContext
     [InlineData(InputType.WebAddress, "input[type=url]")]
     [InlineData(InputType.TimeZone, "input[list]")]
     [InlineData(InputType.Secret, "input[type=password]")]
+    [InlineData(InputType.EmailAddress, "input[type=email]")]
+    [InlineData(InputType.Money, "#run-input-value-currency")]
+    [InlineData(InputType.SeveralChoices, "[role=group] input[type=checkbox]")]
+    [InlineData(InputType.List, "textarea")]
+    [InlineData(InputType.Rows, "[role=group].ui-input-rows button")]
     public void Every_type_has_its_own_control(InputType type, string selector)
     {
         var form = Show(Model(Field(type)));
@@ -38,7 +43,7 @@ public sealed class InputFormTests : BunitContext
 
     [Fact]
     public void No_type_is_left_out_of_the_list_above() =>
-        Enum.GetValues<InputType>().Should().HaveCount(13, "a new type needs a control and a line in Every_type_has_its_own_control");
+        Enum.GetValues<InputType>().Should().HaveCount(18, "a new type needs a control and a line in Every_type_has_its_own_control");
 
     [Fact]
     public void Each_field_is_tied_to_its_label_help_limits_and_note()
@@ -106,6 +111,11 @@ public sealed class InputFormTests : BunitContext
     [InlineData(InputType.Choice, "a", "b")]
     [InlineData(InputType.WebAddress, "https://a.example", "https://b.example")]
     [InlineData(InputType.TimeZone, "Europe/London", "Europe/Paris")]
+    [InlineData(InputType.EmailAddress, "a@example.com", "b@example.com")]
+    [InlineData(InputType.Money, "1.50", "2.50")]
+    [InlineData(InputType.SeveralChoices, "[\"a\"]", "[\"b\"]")]
+    [InlineData(InputType.List, "[\"a\"]", "[\"b\"]")]
+    [InlineData(InputType.Rows, "[{\"name\":\"a\"}]", "[{\"name\":\"b\"}]")]
     public void Every_type_can_go_back_to_the_setting(InputType type, string setting, string saved)
     {
         var model = new InputFormModel(
@@ -120,7 +130,7 @@ public sealed class InputFormTests : BunitContext
         model.Text("value").Should().Be(setting);
         model.EnteredValues().Should().BeEmpty();
         model.ChangedValues().Should().BeEquivalentTo(new Dictionary<string, object?> { ["value"] = null });
-        form.FindAll("button").Should().BeEmpty("the setting is used already");
+        form.FindAll("button").Select(b => b.TextContent).Should().NotContain("Use the setting", "the setting is used already");
     }
 
     /// <summary>A browser reports nothing when the button that is chosen already is chosen again, so there is a button for it.</summary>
@@ -439,6 +449,11 @@ public sealed class InputFormTests : BunitContext
         { InputType.WebAddress, "https://example.com" }, { InputType.WebAddress, "example.com" }, { InputType.WebAddress, "https://me:pw@example.com" },
         { InputType.TimeZone, "Europe/London" }, { InputType.TimeZone, "Mars/Olympus" },
         { InputType.YesNo, "true" }, { InputType.YesNo, "perhaps" },
+        { InputType.EmailAddress, "ada@example.com" }, { InputType.EmailAddress, "ada" }, { InputType.EmailAddress, "a@example.com;b@example.com" },
+        { InputType.Money, "1.50" }, { InputType.Money, "1.505" }, { InputType.Money, "$1" },
+        { InputType.SeveralChoices, "[\"b\",\"A\"]" }, { InputType.SeveralChoices, "[\"z\"]" },
+        { InputType.List, "[\"one\",\"\"]" }, { InputType.List, "one" },
+        { InputType.Rows, "[{\"name\":\"a\"},{}]" }, { InputType.Rows, "[{\"other\":\"a\"}]" }, { InputType.Rows, "[1]" },
     };
 
     private IRenderedComponent<InputForm> Show(InputFormModel model) => Render<InputForm>(p => p.Add(f => f.Model, model));
@@ -449,7 +464,16 @@ public sealed class InputFormTests : BunitContext
     private static InputSpecification Spec(params InputField[] fields) => new("test", 1, fields);
 
     private static InputField Field(InputType type, string name = "value") =>
-        new() { Name = name, Type = type, Choices = type == InputType.Choice ? [new("a", "First"), new("b", "Second")] : [] };
+        new()
+        {
+            Name = name,
+            Type = type,
+            Choices = type is InputType.Choice or InputType.SeveralChoices ? [new("a", "First"), new("b", "Second")] : [],
+            Currency = type == InputType.Money ? "USD" : null,
+            Decimals = type == InputType.Money ? 2 : null,
+            ItemType = type == InputType.List ? InputType.Text : null,
+            Columns = type == InputType.Rows ? [new() { Name = "name", Type = InputType.Text }] : [],
+        };
 
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 }

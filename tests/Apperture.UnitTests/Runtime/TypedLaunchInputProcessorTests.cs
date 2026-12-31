@@ -35,6 +35,9 @@ public sealed class TypedLaunchInputProcessorTests
         new InputField { Name = "moment", Type = InputType.DateTime },
         new InputField { Name = "wait", Type = InputType.Duration },
         new InputField { Name = "region", Type = InputType.Choice, Choices = [new InputChoice("North"), new InputChoice("South")] },
+        new InputField { Name = "budget", Type = InputType.Money, Currency = "USD", Decimals = 2 },
+        new InputField { Name = "days", Type = InputType.List, ItemType = InputType.Date },
+        new InputField { Name = "lines", Type = InputType.Rows, Columns = [new InputField { Name = "account", Type = InputType.Text }, new InputField { Name = "wait", Type = InputType.Duration }] },
         new InputField { Name = "batch", Type = InputType.WholeNumber, Default = 50L },
     ]);
 
@@ -49,6 +52,9 @@ public sealed class TypedLaunchInputProcessorTests
         ["moment"] = new DateTimeOffset(2026, 1, 31, 14, 30, 0, TimeSpan.FromHours(2)),
         ["wait"] = TimeSpan.FromMinutes(90),
         ["region"] = "South",
+        ["budget"] = 12.50m,
+        ["days"] = new InputList([new DateOnly(2026, 1, 31), new DateOnly(2026, 2, 1)]),
+        ["lines"] = new InputList([new InputRow(new Dictionary<string, object?> { ["account"] = "A-1", ["wait"] = TimeSpan.FromMinutes(5) })]),
     };
 
     [Theory]

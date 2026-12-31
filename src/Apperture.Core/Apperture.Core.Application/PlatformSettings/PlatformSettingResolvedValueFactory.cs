@@ -48,6 +48,7 @@ public static class PlatformSettingResolvedValueFactory
             IsSecretConfigured = isSecretConfigured,
             HasPlatformOverride = source == PlatformSettingValueSource.Database,
             Input = def.Input,
+            Placement = def.Placement,
             Problem = problem
         };
     }

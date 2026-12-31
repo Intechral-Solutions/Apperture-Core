@@ -33,6 +33,19 @@ public sealed class InputFormBrowserTests(BrowserHarness harness)
         new InputField { Name = "choice", Type = InputType.Choice, Label = "Mode", Choices = [new("a", "First"), new("b", "Second")] },
         new InputField { Name = "address", Type = InputType.WebAddress, Label = "Address" },
         new InputField { Name = "zone", Type = InputType.TimeZone, Label = "Clock" },
+        new InputField { Name = "contact", Type = InputType.EmailAddress, Label = "Contact" },
+        new InputField { Name = "budget", Type = InputType.Money, Label = "Budget", Currency = "USD", Decimals = 2 },
+        new InputField { Name = "regions", Type = InputType.SeveralChoices, Label = "Regions", Choices = [new("n", "North"), new("s", "South"), new("w", "West")] },
+        new InputField { Name = "tags", Type = InputType.List, Label = "Tags", ItemType = InputType.Text },
+        new InputField
+        {
+            Name = "lines", Type = InputType.Rows, Label = "Lines",
+            Columns = [new() { Name = "account", Type = InputType.Text, Label = "Account", Required = true }, new() { Name = "amount", Type = InputType.Money, Label = "Amount", Currency = "USD", Decimals = 2 }],
+        },
+    ],
+    [
+        new InputGroup("One value each", ["text", "longText", "whole", "exact", "yesNo", "date", "time", "moment", "duration", "choice", "address", "zone", "contact", "budget"]),
+        new InputGroup("Several values", ["regions", "tags", "lines"], "Leave these empty when there are none."),
     ]);
 
     /// <summary>Everything a pointer could do is done with the keyboard: move with Tab, type, choose with the arrow keys, and start with Enter.</summary>
@@ -67,6 +80,25 @@ public sealed class InputFormBrowserTests(BrowserHarness harness)
         await page.GetByLabel("Changed since").FillAsync("2026-07-01T10:00:05");
         await page.GetByLabel("Wait").FillAsync("01:30:00");
         await page.GetByLabel("Address").FillAsync("https://example.com");
+        await page.GetByLabel("Contact").FillAsync("ada@example.com");
+        await page.GetByLabel("Budget").FocusAsync();
+        await page.Keyboard.TypeAsync("12.50");
+        await page.Keyboard.PressAsync("Tab");
+        await FocusIsInAsync(page, "regions");
+        await page.Keyboard.PressAsync("Space");
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Space");
+        await NextAsync(page, "tags");
+        await page.Keyboard.TypeAsync("red");
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.TypeAsync("blue");
+        await NextAsync(page, "lines");
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForFunctionAsync("() => document.activeElement?.getAttribute('aria-label') === 'Account, row 1'");
+        await page.Keyboard.TypeAsync("A-1");
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.TypeAsync("3");
         await page.Locator("#run-input-choice").WaitForAsync();
         var launch = page.GetByRole(AriaRole.Button, new() { Name = "Launch", Exact = true });
         await launch.WaitForEnabledAsync();
@@ -83,6 +115,10 @@ public sealed class InputFormBrowserTests(BrowserHarness harness)
         body.GetProperty("yesNo").GetBoolean().Should().BeFalse();
         body.GetProperty("choice").GetString().Should().Be("b");
         body.GetProperty("date").GetString().Should().Be("2026-01-31");
+        body.GetProperty("budget").GetRawText().Should().Be("12.50");
+        body.GetProperty("regions").GetRawText().Should().Be("""["n","w"]""");
+        body.GetProperty("tags").GetRawText().Should().Be("""["red","blue"]""");
+        body.GetProperty("lines").GetRawText().Should().Be("""[{"account":"A-1","amount":3}]""");
         Everything.Check(body.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value), InputCheckOptions.Launch).IsValid.Should().BeTrue();
 
         // It was sent, so the page can be left without a question.
@@ -102,6 +138,8 @@ public sealed class InputFormBrowserTests(BrowserHarness harness)
             var name = field.Label + (field.Required ? " *" : "");
             (await page.GetByLabel(name, new() { Exact = true }).First.IsVisibleAsync()).Should().BeTrue(name);
         }
+
+        (await page.GetByRole(AriaRole.Group, new() { Name = "Several values" }).GetByLabel("Tags").IsVisibleAsync()).Should().BeTrue("a part of the form is named by its title");
 
         await page.GetByLabel("Name *").FillAsync("Ada");
         await page.GetByLabel("Most rows").FillAsync("501");

@@ -68,6 +68,12 @@ public sealed class InputFormModel
 
     public string Text(string name) => _states[name].Text;
 
+    /// <summary>The field shows no value.</summary>
+    public bool IsBlank(string name) => InputDraft.IsBlank(_states[name].Field, _states[name].Text);
+
+    /// <summary>True when both texts mean the same value of an input, for a page that compares with what is saved.</summary>
+    public static bool IsSame(InputField field, string? left, string? right) => InputDraft.IsSame(field, left, right);
+
     public bool IsEntered(string name) => _states[name].IsEntered;
 
     public InputStartingValue Starting(string name) => _states[name].Starting;
@@ -80,7 +86,7 @@ public sealed class InputFormModel
     {
         var state = _states[name];
         state.Text = text ?? "";
-        state.IsEntered = !string.IsNullOrWhiteSpace(state.Text);
+        state.IsEntered = !InputDraft.IsBlank(state.Field, state.Text);
         state.IsTouched = true;
         Changed?.Invoke();
     }
@@ -195,7 +201,7 @@ public sealed class InputFormModel
     /// </summary>
     private static object? Sendable(FieldState state) =>
         state.Field.TryRead(state.Text, out var value, out _) && value is not null
-            ? value is bool or long or decimal or string ? value : InputField.ToText(value)
+            ? value is bool or long or decimal or string or InputList ? value : InputField.ToText(value)
             : state.Text;
 
     private static string? Readable(InputField field, object? value) =>
@@ -222,7 +228,7 @@ public sealed class InputFormModel
             Starting = starting;
             StartingText = startingText;
             Text = _firstText = savedText ?? startingText ?? "";
-            IsEntered = _firstEntered = !string.IsNullOrWhiteSpace(savedText);
+            IsEntered = _firstEntered = !InputDraft.IsBlank(field, savedText);
         }
 
         public InputField Field { get; }
@@ -238,7 +244,7 @@ public sealed class InputFormModel
         public bool IsTouched { get; set; }
 
         /// <summary>Compared with what was there before, so that typing something and taking it back is no change.</summary>
-        public bool IsChanged => IsEntered != _firstEntered || (IsEntered && !string.Equals(Text, _firstText, StringComparison.Ordinal));
+        public bool IsChanged => IsEntered != _firstEntered || (IsEntered && !InputDraft.IsSame(Field, Text, _firstText));
 
         public void MarkSaved()
         {

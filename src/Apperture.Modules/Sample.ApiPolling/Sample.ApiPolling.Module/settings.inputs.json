@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Intechral-Solutions/Apperture-Core/master/schemas/apperture-input-file.schema.json",
+  "id": "Sample.ApiPolling.settings",
+  "groups": [
+    {
+      "title": "What to poll",
+      "fields": [
+        "modules.sample.apipolling.pageSize",
+        "modules.sample.apipolling.maxRecordsPerSync",
+        "modules.sample.apipolling.includeDeleted"
+      ]
+    },
+    {
+      "title": "When a record fails",
+      "fields": ["modules.sample.apipolling.failOnRecordError", "modules.sample.apipolling.strictModeDefault"]
+    }
+  ],
+  "fields": {
+    "modules.sample.apipolling.pageSize": { "max": 500 }
+  }
+}

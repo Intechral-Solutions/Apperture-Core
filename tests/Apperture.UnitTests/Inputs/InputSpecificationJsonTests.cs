@@ -27,8 +27,21 @@ public sealed class InputSpecificationJsonTests
             new InputField { Name = "moment", Type = InputType.DateTime, Default = new DateTimeOffset(2026, 1, 31, 14, 30, 0, TimeSpan.FromHours(-5)) },
             new InputField { Name = "wait", Type = InputType.Duration, Default = TimeSpan.FromMinutes(90), Max = TimeSpan.FromDays(2) },
             new InputField { Name = "region", Type = InputType.Choice, Default = "n", Choices = [new InputChoice("n", "North"), new InputChoice("s")] },
+            new InputField { Name = "contact", Type = InputType.EmailAddress, Default = "ada@example.com" },
+            new InputField { Name = "budget", Type = InputType.Money, Currency = "USD", Decimals = 3, Default = 1.250m, Max = 9m },
+            new InputField { Name = "regions", Type = InputType.SeveralChoices, MinItems = 1, Default = new InputList(["n"]), Choices = [new InputChoice("n", "North"), new InputChoice("s")] },
+            new InputField { Name = "days", Type = InputType.List, ItemType = InputType.Date, MaxItems = 5, Min = new DateOnly(2026, 1, 1), Default = new InputList([new DateOnly(2026, 1, 31)]) },
+            new InputField { Name = "amounts", Type = InputType.List, ItemType = InputType.Money, Currency = "EUR", Decimals = 2 },
+            new InputField
+            {
+                Name = "lines", Type = InputType.Rows, MinItems = 1, MaxItems = 9,
+                Columns = [new InputField { Name = "account", Type = InputType.Text, Required = true, MaxLength = 5 }, new InputField { Name = "copies", Type = InputType.WholeNumber, Default = 1L }],
+                Default = new InputList([new InputRow(new Dictionary<string, object?> { ["account"] = "A-1", ["copies"] = 2L })]),
+            },
             new InputField { Name = "retryOf", Type = InputType.Text, PlatformSupplied = true },
-        ]);
+        ],
+        [new InputGroup("Lists", ["regions", "days"], "Several of each."), new InputGroup("Rest", ["text"])]);
+        spec.Fields.Select(f => f.Type).Should().Contain(Enum.GetValues<InputType>().Except([InputType.WebAddress, InputType.TimeZone, InputType.Secret]), "every type with a form of its own in JSON is covered");
         spec.Faults.Should().BeEmpty();
 
         var read = InputSpecification.FromJson(spec.ToJson());
@@ -36,7 +49,9 @@ public sealed class InputSpecificationJsonTests
         read.ToJson().Should().Be(spec.ToJson());
         read.Should().Be(spec);
         read.Fields.Should().BeEquivalentTo(spec.Fields, o => o.WithStrictOrdering());
-        read.Fields[2].Default.Should().Be(9007199254740993L);
+        read.Find("whole")!.Default.Should().Be(9007199254740993L);
+        read.Find("lines")!.Default.Should().Be(spec.Find("lines")!.Default);
+        read.Groups.Should().BeEquivalentTo(spec.Groups, o => o.WithStrictOrdering());
     }
 
     /// <summary>The way a form receives them: inside the answer of the Management API, written and read with the web defaults.</summary>
@@ -79,6 +94,7 @@ public sealed class InputSpecificationJsonTests
             new ConnectionFieldDescriptor("Client ID", "Client", false),
             new ConnectionFieldDescriptor("Mode", "Mode", false) { Type = InputType.Choice },
             new ConnectionFieldDescriptor("Port", "Port", false) { Type = InputType.WholeNumber, Min = 1 },
+            new ConnectionFieldDescriptor("Hosts", "Hosts", false) { Type = InputType.SeveralChoices, Choices = [new InputChoice("a")] },
         })
             FluentActions.Invoking(() => registry.Register(With(faulty))).Should().Throw<InputSpecificationException>().WithMessage($"*{faulty.Key}*");
 
@@ -115,6 +131,11 @@ public sealed class InputSpecificationJsonTests
     [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"colour"}]}""")]
     [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"wholeNumber","max":"many"}]}""")]
     [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"choice"}]}""")]
+    [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"list","itemType":"colour"}]}""")]
+    [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"list","itemType":"wholeNumber","default":["many"]}]}""")]
+    [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"rows","columns":[{"name":"y","type":"text","surprise":1}]}]}""")]
+    [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"text"}],"groups":[{"title":"One","fields":["y"]}]}""")]
+    [InlineData("""{"id":"a","version":1,"fields":[{"name":"x","type":"text"}],"groups":[{"title":"One","fields":["x"],"surprise":1}]}""")]
     public void Unusable_json_is_refused(string json)
     {
         var read = () => InputSpecification.FromJson(json);

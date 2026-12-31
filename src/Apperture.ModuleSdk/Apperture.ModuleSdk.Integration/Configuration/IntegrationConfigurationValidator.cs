@@ -1,9 +1,10 @@
+using System.Reflection;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ModuleSdk.Integration.Configuration;
 
-/// <summary>Refuses modules whose settings or connections are faulty, or whose inputs name a setting they cannot use. Hosts call it while they start.</summary>
+/// <summary>Refuses modules whose settings or connections are faulty, or whose inputs name a setting they cannot use, or that carry an input file for nothing. Hosts call it while they start.</summary>
 public static class IntegrationConfigurationValidator
 {
     /// <exception cref="InvalidOperationException">Names the module and the setting, connection or procedure of every fault.</exception>
@@ -11,10 +12,15 @@ public static class IntegrationConfigurationValidator
     {
         var faults = new List<string>();
         var ownerBySetting = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var checkedAssemblies = new HashSet<Assembly>();
         foreach (var module in modules)
         {
             var manifest = module.GetManifest();
             var configuration = (module as IIntegrationConfigurationContributor)?.GetIntegrationConfiguration() ?? IntegrationConfiguration.Empty;
+            // Several modules may share one assembly, whose files are then named once.
+            if (checkedAssemblies.Add(module.GetType().Assembly))
+                faults.AddRange(InputFiles.FindFaults(module.GetType().Assembly).Select(f => $"module '{manifest.Id}': {f}"));
+
             foreach (var (owner, inputs) in DeclaredInputs(module, manifest))
             {
                 foreach (var input in inputs.Fields.Where(i => i.FromSetting is not null))

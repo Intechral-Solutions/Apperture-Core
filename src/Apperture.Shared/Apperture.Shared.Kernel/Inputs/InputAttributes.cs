@@ -39,7 +39,7 @@ public sealed class InputAttribute : Attribute
 
 /// <summary>
 /// The smallest and largest value allowed, both included. Give decimals, dates and times as text, because C# attributes cannot
-/// hold them. Leave out one side when it has no limit.
+/// hold them. Leave out one side when it has no limit. For a list it applies to each value.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputRangeAttribute : Attribute
@@ -64,7 +64,27 @@ public sealed class InputRangeAttribute : Attribute
     public string? Max { get; init; }
 }
 
-/// <summary>The longest text allowed and, when set, the shortest.</summary>
+/// <summary>Makes a <see cref="decimal"/> an amount of money. The currency is shown beside the input and cannot be chosen.</summary>
+/// <param name="currency">The three letters of the currency, such as "USD".</param>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class InputMoneyAttribute(string currency) : Attribute
+{
+    public string Currency { get; } = currency;
+
+    /// <summary>The most decimals an amount may have.</summary>
+    public int Decimals { get; init; } = 2;
+}
+
+/// <summary>How many values a list, or how many rows a table, may have. Without it a form accepts up to 1000.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class InputItemsAttribute(int max) : Attribute
+{
+    public int Max { get; } = max;
+
+    public int Min { get; init; }
+}
+
+/// <summary>The longest text allowed and, when set, the shortest. For a list it applies to each value.</summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputLengthAttribute(int max) : Attribute
 {
@@ -73,7 +93,10 @@ public sealed class InputLengthAttribute(int max) : Attribute
     public int Min { get; init; }
 }
 
-/// <summary>The values an operator may choose from. An enum property needs no list: its members are the choices.</summary>
+/// <summary>
+/// The values an operator may choose from. An enum property needs no list: its members are the choices. On a list of text it
+/// lets the operator choose several.
+/// </summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputChoicesAttribute(params string[] values) : Attribute
 {

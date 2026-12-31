@@ -10,7 +10,25 @@ public static class InputWording
     public static string? Limits(InputField field, TimeZoneInfo zone)
     {
         var parts = new List<string>();
-        if (field.Type is InputType.Duration or InputType.WebAddress or InputType.TimeZone)
+        if (field.Type == InputType.List)
+        {
+            var item = field.Item!;
+            parts.Add("Write one value on each line.");
+            // These have a picker of their own elsewhere, but not in a list.
+            if (item.Type is InputType.Date or InputType.Time or InputType.DateTime)
+                parts.Add($"Write each as {item.Type.ExpectedFormat()}.");
+            if (item.Type == InputType.Money)
+                parts.Add($"Amounts in {item.Currency}.");
+            if (Limits(item, zone) is { } each)
+                parts.Add(each);
+        }
+
+        if (field.Type.IsStructured() && Count(field) is { } count)
+            parts.Add(count);
+        if (field.Type.IsStructured())
+            return parts.Count == 0 ? null : string.Join(' ', parts);
+
+        if (field.Type is InputType.Duration or InputType.WebAddress or InputType.TimeZone or InputType.EmailAddress)
             parts.Add($"Write {field.Type.ExpectedFormat()}.");
 
         var min = field.Min is null ? null : Show(field, InputField.ToText(field.Min), zone);
@@ -31,12 +49,32 @@ public static class InputWording
         return parts.Count == 0 ? null : string.Join(' ', parts);
     }
 
+    /// <summary>How many values there may be. Null when the module sets no limit.</summary>
+    private static string? Count(InputField field)
+    {
+        var (one, several) = field.Type switch
+        {
+            InputType.Rows => ("row", "rows"),
+            InputType.SeveralChoices => ("choice", "choices"),
+            _ => ("value", "values"),
+        };
+        return (field.MinItems, field.MaxItems) switch
+        {
+            ({ } min, { } max) => min == max ? $"Exactly {min} {(min == 1 ? one : several)}." : $"{min} to {max} {several}.",
+            ({ } min, null) => $"At least {min} {(min == 1 ? one : several)}.",
+            (null, { } max) => $"Up to {max} {(max == 1 ? one : several)}.",
+            _ => null,
+        };
+    }
+
     /// <summary>A value as the operator knows it: the label of a choice, Yes or No, and a moment in the operator's time zone.</summary>
     public static string Show(InputField field, string text, TimeZoneInfo zone) =>
         field.Type switch
         {
             InputType.YesNo when bool.TryParse(text, out var yes) => yes ? "Yes" : "No",
             InputType.Choice => field.Choices.FirstOrDefault(c => string.Equals(c.Value, text, StringComparison.OrdinalIgnoreCase))?.Label ?? text,
+            InputType.Money => $"{text} {field.Currency}",
+            InputType.SeveralChoices or InputType.List or InputType.Rows => field.Describe(text, (f, t) => Show(f, t, zone)),
             InputType.DateTime when ToLocal(text, zone) is { } local => $"{local.Replace('T', ' ')} ({zone.Id})",
             _ => text,
         };

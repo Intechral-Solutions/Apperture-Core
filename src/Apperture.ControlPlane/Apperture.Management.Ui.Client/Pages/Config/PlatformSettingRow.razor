@@ -54,26 +54,9 @@
                     <PageMessage Kind="@(_loadingProviderOptions ? PageMessageKind.Loading : PageMessageKind.Warning)"
                                  Message="@GetSelectUnavailableMessage()" />
                 }
-                else
+                else if (!IsStructured)
                 {
-                    var limits = InputWording.Limits(Field, TimeZone ?? TimeZoneInfo.Utc);
-                    <div class="ui-setting-control">
-                        <InputControl @ref="_control"
-                                      Field="Field"
-                                      Id="@($"setting-{Row.Key}")"
-                                      Text="@EditValue"
-                                      TextChanged="EditValueChanged"
-                                      Disabled="IsSaving"
-                                      HasProblem="@(Row.Problem is not null || Problem is not null)"
-                                      AriaLabel="@Row.DisplayName"
-                                      DescribedBy="@DescribedBy(limits)"
-                                      TimeZone="TimeZone"
-                                      SecretStored="Row.IsSecretConfigured" />
-                        @if (limits is not null)
-                        {
-                            <div id="@($"setting-{Row.Key}-limits")" class="text-xs text-muted">@limits</div>
-                        }
-                    </div>
+                    @EditorControl()
                 }
             </div>
             <div class="flex shrink-0 items-center gap-1">
@@ -115,6 +98,11 @@
             }
         }
     </div>
+
+    @if (CanEdit && IsStructured)
+    {
+        <div class="mt-2">@EditorControl()</div>
+    }
 
     @if (CanEdit && PlatformSettingUiHelpers.IsMultiSelect(Row.InputKind))
     {
@@ -172,6 +160,32 @@
 </div>
 
 @code {
+    /// <summary>The control with its limits: beside the name, or below it when it holds several values.</summary>
+    private RenderFragment EditorControl() => __builder =>
+    {
+        var limits = InputWording.Limits(Field, TimeZone ?? TimeZoneInfo.Utc);
+        <div class="ui-setting-control">
+            <InputControl @ref="_control"
+                          Field="Field"
+                          Id="@($"setting-{Row.Key}")"
+                          Text="@EditValue"
+                          TextChanged="EditValueChanged"
+                          Disabled="IsSaving"
+                          HasProblem="@(Row.Problem is not null || Problem is not null)"
+                          AriaLabel="@Row.DisplayName"
+                          DescribedBy="@DescribedBy(limits)"
+                          TimeZone="TimeZone"
+                          SecretStored="Row.IsSecretConfigured" />
+            @if (limits is not null)
+            {
+                <div id="@($"setting-{Row.Key}-limits")" class="text-xs text-muted">@limits</div>
+            }
+        </div>
+    };
+
+    /// <summary>The module asks for a list, several choices or rows, which need the width of the page.</summary>
+    private bool IsStructured => Row.Input?.Type.IsStructured() == true;
+
     [Parameter, EditorRequired] public PlatformSettingResolvedDto Row { get; set; } = default!;
 
     [Parameter] public bool CanManage { get; set; }
@@ -321,7 +335,7 @@
 
     private bool CanSave => IsSecretRow
         ? !string.IsNullOrWhiteSpace(EditValue)
-        : IsDirty && Problem is null;
+        : IsDirty && Problem is null && !(IsStructured && Field.TryRead(EditValue, out var value, out _) && value is null);
 
     private string SaveTitle => IsSecretRow
         ? (string.IsNullOrWhiteSpace(EditValue)
@@ -342,7 +356,7 @@
 
         return PlatformSettingUiHelpers.IsMultiSelect(Row.InputKind)
             ? PlatformSettingUiHelpers.FormatArrayDisplay(Row.CurrentValues)
-            : Row.CurrentValue;
+            : IsStructured ? InputWording.Show(Field, Row.CurrentValue, TimeZone ?? TimeZoneInfo.Utc) : Row.CurrentValue;
     }
 
     private bool IsArrayOptionChecked(string optionValue) =>

@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Globalization;
+using System.Net.Mail;
 using System.Text.Json;
 
 namespace Apperture.Shared.Kernel.Inputs;
@@ -18,8 +20,15 @@ public static class InputReading
         var plan = InputSpecification.PlanFor(typeof(T));
         plan.Specification.ThrowIfFaulty();
 
-        var inputs = Activator.CreateInstance<T>();
         var problems = new List<InputProblem>();
+        var inputs = (T)Fill(plan, typeof(T), parameters, problems);
+        return problems.Count == 0 ? inputs : throw new InputReadException(problems);
+    }
+
+    /// <summary>An instance of the class of a plan, with a value for every property whose input is named.</summary>
+    private static object Fill(InputClassPlan plan, Type type, IReadOnlyDictionary<string, object?> parameters, List<InputProblem> problems)
+    {
+        var inputs = Activator.CreateInstance(type)!;
         foreach (var (field, property) in plan.Bindings)
         {
             if (!parameters.TryGetValue(field.Name, out var raw))
@@ -30,7 +39,13 @@ public static class InputReading
                 continue;
             }
 
-            if (!InputValueConverter.TryConvert(field.Type, raw, out var value, out var problem))
+            object? value;
+            string? problem;
+            if (field.Type.IsStructured())
+                field.TryReadValue(raw, InputCheckOptions.AcceptedRun, out value, out problem);
+            else
+                InputValueConverter.TryConvert(field.Type, raw, out value, out problem);
+            if (problem is not null)
             {
                 problems.Add(new InputProblem(field.Name, $"{field.DisplayName} {problem}"));
                 continue;
@@ -40,41 +55,81 @@ public static class InputReading
                 continue;
 
             var target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
-            if (target.IsEnum)
-            {
-                if (InputSpecificationRules.MatchChoice(field, (string)value) is not { } choice)
-                {
-                    problems.Add(new InputProblem(field.Name, $"{field.DisplayName} {InputSpecificationRules.LimitProblem(field, value)}"));
-                    continue;
-                }
-
-                value = Enum.Parse(target, choice);
-            }
-            else if (target == typeof(Uri))
-            {
-                value = new Uri((string)value, UriKind.Absolute);
-            }
-            else if (target == typeof(TimeZoneInfo))
-            {
-                value = TimeZoneInfo.FindSystemTimeZoneById((string)value);
-            }
-            else if (value is long whole && target != typeof(long))
-            {
-                try
-                {
-                    value = Convert.ChangeType(whole, target, CultureInfo.InvariantCulture);
-                }
-                catch (OverflowException)
-                {
-                    problems.Add(new InputProblem(field.Name, $"{field.DisplayName} is larger or smaller than this step can hold."));
-                    continue;
-                }
-            }
-
-            property.SetValue(inputs, value);
+            if (value is InputList list)
+                property.SetValue(inputs, ToCollection(field, target, list, problems));
+            else if (TryFit(field, target, ref value, out var reason))
+                property.SetValue(inputs, value);
+            else
+                problems.Add(new InputProblem(field.Name, $"{field.DisplayName} {reason}"));
         }
 
-        return problems.Count == 0 ? inputs : throw new InputReadException(problems);
+        return inputs;
+    }
+
+    /// <summary>The values as the collection that a property asks for. What does not fit is added to the problems and left out.</summary>
+    private static object ToCollection(InputField field, Type target, InputList list, List<InputProblem> problems)
+    {
+        var element = InputCollectionTypes.ElementOf(target)!;
+        var fitted = new ArrayList();
+        for (var i = 0; i < list.Count; i++)
+        {
+            object item = list[i];
+            if (item is InputRow row)
+            {
+                var rowProblems = new List<InputProblem>();
+                fitted.Add(Fill(InputSpecification.RowPlanFor(element), element, row, rowProblems));
+                problems.AddRange(rowProblems.Select(p => new InputProblem(field.Name, $"{field.DisplayName} row {i + 1}: {p.Message}")));
+            }
+            else if (TryFit(field.Item!, element, ref item, out var reason))
+                fitted.Add(item);
+            else
+                problems.Add(new InputProblem(field.Name, $"{field.DisplayName} value {i + 1} {reason}"));
+        }
+
+        var array = fitted.ToArray(element);
+        return target.IsAssignableFrom(array.GetType()) ? array : Activator.CreateInstance(target, array)!;
+    }
+
+    /// <summary>One simple value as the type of its property. False with a reason when that type cannot hold it.</summary>
+    private static bool TryFit(InputField field, Type target, ref object value, out string? reason)
+    {
+        reason = null;
+        if (target.IsEnum)
+        {
+            if (InputSpecificationRules.MatchChoice(field, (string)value) is not { } choice)
+            {
+                reason = InputSpecificationRules.LimitProblem(field, value);
+                return false;
+            }
+
+            value = Enum.Parse(target, choice);
+        }
+        else if (target == typeof(Uri))
+        {
+            value = new Uri((string)value, UriKind.Absolute);
+        }
+        else if (target == typeof(MailAddress))
+        {
+            value = new MailAddress((string)value);
+        }
+        else if (target == typeof(TimeZoneInfo))
+        {
+            value = TimeZoneInfo.FindSystemTimeZoneById((string)value);
+        }
+        else if (value is long whole && target != typeof(long))
+        {
+            try
+            {
+                value = Convert.ChangeType(whole, target, CultureInfo.InvariantCulture);
+            }
+            catch (OverflowException)
+            {
+                reason = "is larger or smaller than this step can hold.";
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

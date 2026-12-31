@@ -59,6 +59,9 @@ public sealed record PlatformSettingResolvedValue
     /// <summary>How a module describes this setting. Null for a setting of Apperture itself.</summary>
     public InputField? Input { get; init; }
 
+    /// <summary>The group of the setting. Null when its module has no groups.</summary>
+    public InputPlacement? Placement { get; init; }
+
     /// <summary>Why the saved value cannot be used, or null. The value is kept, so that it can be corrected.</summary>
     public string? Problem { get; init; }
 

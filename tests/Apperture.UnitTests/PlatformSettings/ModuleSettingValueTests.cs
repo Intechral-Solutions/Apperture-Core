@@ -102,6 +102,59 @@ public sealed class ModuleSettingValueTests
         (await rig.Steps.ReadAsync<EveryType>()).Should().BeEquivalentTo(read);
     }
 
+    private sealed class SeveralValues
+    {
+        [Input(Name = "a.names")] public IReadOnlyList<string>? Names { get; init; }
+
+        [Input(Name = "a.levels")] public Level[]? Levels { get; init; }
+
+        [Input(Name = "a.contacts")] public IReadOnlyList<System.Net.Mail.MailAddress>? Contacts { get; init; }
+
+        [Input(Name = "a.lines")] [InputItems(2)] public IReadOnlyList<SettingLine>? Lines { get; init; }
+    }
+
+    private sealed class SettingLine
+    {
+        public required string Account { get; init; }
+
+        [InputMoney("USD")] public decimal? Limit { get; init; }
+    }
+
+    /// <summary>The page sends a list as text that holds JSON. It is saved as JSON, so that nothing reads it as one text.</summary>
+    [Fact]
+    public async Task A_setting_with_several_values_is_saved_as_a_list_and_reaches_the_step()
+    {
+        var rig = new Rig(IntegrationConfiguration.Empty.WithSettings<SeveralValues>());
+
+        await rig.SetAsync("a.names", """["North", "", "South"]""");
+        await rig.SetAsync("a.levels", """["high"]""");
+        await rig.SetAsync("a.contacts", """["ada@example.com"]""");
+        await rig.SetAsync("a.lines", """[{"account":"A-1","limit":"10.50"},{}]""");
+
+        var read = await rig.Steps.ReadAsync<SeveralValues>();
+        read.Names.Should().Equal("North", "South");
+        read.Levels.Should().Equal(Level.High);
+        read.Contacts!.Single().Address.Should().Be("ada@example.com");
+        read.Lines.Should().ContainSingle().Which.Should().Match<SettingLine>(l => l.Account == "A-1" && l.Limit == 10.50m);
+        (await rig.Repository.GetScopedAsync("a.lines", PlatformSettingScopeConstants.IntegrationKind, IntegrationA))!.ValueJson
+            .Should().Be("""[{"account":"A-1","limit":10.50}]""");
+
+        foreach (var (key, value, reason) in new[] { ("a.lines", """[{"limit":1}]""", "Row 1: account is required"), ("a.names", """["", null]""", "Value is required"), ("a.names", "North", "must be a list of values") })
+            (await new Rig(IntegrationConfiguration.Empty.WithSettings<SeveralValues>()).Invoking(r => r.SetAsync(key, value)).Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain(reason);
+    }
+
+    [Fact]
+    public void The_groups_of_an_input_file_say_where_each_setting_stands_on_the_page()
+    {
+        var spec = InputSpecification.For<SeveralValues>();
+        InputSpecification Grouped() => new(spec.Id, 1, spec.Fields, [new InputGroup("People", ["a.contacts", "a.names"], "Who is told.")]);
+
+        ModuleSettingDefinitions.For(ModuleA, Grouped()).Select(d => (d.Key, d.Placement)).Should().Equal(
+            ("a.contacts", new InputPlacement("People", "Who is told.", 0)), ("a.names", new InputPlacement("People", "Who is told.", 1)),
+            ("a.levels", new InputPlacement("Other", null, 2)), ("a.lines", new InputPlacement("Other", null, 3)));
+        ModuleSettingDefinitions.For(ModuleA, spec).Should().OnlyContain(d => d.Placement == null);
+    }
+
     [Theory]
     [InlineData("a.whole", "0", "must be 1 or more")]
     [InlineData("a.whole", "101", "must be 100 or less")]

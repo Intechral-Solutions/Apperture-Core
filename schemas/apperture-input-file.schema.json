@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Intechral-Solutions/Apperture-Core/master/schemas/apperture-input-file.schema.json",
+  "title": "Apperture input file",
+  "description": "Groups, wording and stricter limits for the inputs that a class of a module describes. The class keeps the names, types and defaults.",
+  "type": "object",
+  "required": ["id"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "description": "The id that the class states with [InputSpec(\"...\")].",
+      "$ref": "#/$defs/text"
+    },
+    "groups": {
+      "description": "The parts of the form, from top to bottom. An input that no group names comes last, under Other.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/group" }
+    },
+    "fields": {
+      "description": "Changes to single inputs, by the name that an input has in a request.",
+      "$ref": "#/$defs/fields"
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "limit": {
+      "description": "A number, or text for a date, time, duration or exact decimal, such as \"2026-01-31\".",
+      "type": ["number", "string"],
+      "pattern": "\\S"
+    },
+    "group": {
+      "type": "object",
+      "required": ["title", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "help": { "description": "Shown under the title.", "type": "string" },
+        "fields": {
+          "description": "The inputs of this part, in order. An input can be in one group only.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/field" }
+    },
+    "field": {
+      "description": "Wording and stricter rules for one input. A rule can never become looser than in the class.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "description": "What the operator sees.", "$ref": "#/$defs/text" },
+        "help": { "description": "Shown under the label.", "$ref": "#/$defs/text" },
+        "required": { "description": "Makes an optional input without a default required.", "const": true },
+        "min": { "description": "The smallest value allowed.", "$ref": "#/$defs/limit" },
+        "max": { "description": "The largest value allowed.", "$ref": "#/$defs/limit" },
+        "minLength": { "description": "The shortest text allowed.", "type": "integer", "minimum": 0 },
+        "maxLength": { "description": "The longest text allowed.", "type": "integer", "minimum": 1 },
+        "minItems": { "description": "The fewest values or rows, once there are any.", "type": "integer", "minimum": 1, "maximum": 1000 },
+        "maxItems": { "description": "The most values or rows.", "type": "integer", "minimum": 1, "maximum": 1000 },
+        "choices": {
+          "description": "The choices to offer, in this order and with these labels. Only choices of the class.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["value"],
+            "additionalProperties": false,
+            "properties": {
+              "value": { "$ref": "#/$defs/text" },
+              "label": { "type": "string" }
+            }
+          }
+        },
+        "columns": { "description": "Changes to the columns of a table, by name.", "$ref": "#/$defs/fields" }
+      }
+    }
+  }
+}

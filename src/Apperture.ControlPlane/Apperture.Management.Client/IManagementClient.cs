@@ -1330,7 +1330,8 @@ public sealed record PlatformSettingResolvedDto(
     bool HasPlatformOverride = false,
     string? Problem = null,
     bool IsAdvanced = false,
-    InputField? Input = null);
+    InputField? Input = null,
+    InputPlacement? Placement = null);
 
 public sealed record UpdatePlatformSettingRequest(
     string? Value = null,

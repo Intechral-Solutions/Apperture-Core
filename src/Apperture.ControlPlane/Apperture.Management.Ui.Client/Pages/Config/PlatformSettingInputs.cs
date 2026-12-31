@@ -37,6 +37,8 @@ public static class PlatformSettingInputs
     {
         if (PlatformSettingUiHelpers.IsSecret(row.InputKind, row.IsSensitive))
             return !string.IsNullOrWhiteSpace(editValue);
+        if (row.Input is { } declared && declared.Type.IsStructured())
+            return !InputFormModel.IsSame(declared, editValue, row.CurrentValue);
         return PlatformSettingUiHelpers.IsMultiSelect(row.InputKind)
             ? PlatformSettingUiHelpers.IsDirtyArray(editValues, row.CurrentValues)
             : PlatformSettingUiHelpers.IsDirty(editValue, row.CurrentValue);

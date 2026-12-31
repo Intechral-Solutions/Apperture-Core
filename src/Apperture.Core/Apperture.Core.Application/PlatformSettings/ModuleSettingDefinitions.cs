@@ -9,7 +9,13 @@ public static class ModuleSettingDefinitions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleId);
         ArgumentNullException.ThrowIfNull(settings);
-        return settings.Fields.Select(f => For(moduleId, f)).ToList();
+        var placements = settings.Groups.Count == 0
+            ? new Dictionary<string, InputPlacement>()
+            : settings.Sections
+                .SelectMany(s => s.Fields.Select(f => (f.Name, s.Title, s.Help)))
+                .Select((f, i) => (f.Name, Placement: new InputPlacement(f.Title!, f.Help, i)))
+                .ToDictionary(f => f.Name, f => f.Placement, StringComparer.Ordinal);
+        return settings.Fields.Select(f => For(moduleId, f) with { Placement = placements.GetValueOrDefault(f.Name) }).ToList();
     }
 
     internal static PlatformSettingDefinition For(string moduleId, InputField field)

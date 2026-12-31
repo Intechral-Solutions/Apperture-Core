@@ -1,14 +1,46 @@
 @* Every input of a specification with its label, help, limits, origin and problem. The page owns the model, the buttons and what happens next. *@
 
-<div class="mt-2 space-y-4">
-    @foreach (var field in Model.Specification.Fields)
+@foreach (var section in Model.Specification.Sections)
+{
+    if (section.Title is null)
+    {
+        <div class="mt-2 space-y-4">
+            @foreach (var field in section.Fields)
+            {
+                @FieldOf(field)
+            }
+        </div>
+    }
+    else
+    {
+        <fieldset class="ui-form-section" @key="section.Title">
+            <legend class="ui-form-section__title">@section.Title</legend>
+            @if (!string.IsNullOrEmpty(section.Help))
+            {
+                <p class="text-xs text-muted">@section.Help</p>
+            }
+            <div class="mt-2 space-y-4">
+                @foreach (var field in section.Fields)
+                {
+                    @FieldOf(field)
+                }
+            </div>
+        </fieldset>
+    }
+}
+
+@code {
+    private readonly Dictionary<string, InputControl> _controls = new(StringComparer.Ordinal);
+
+    /// <summary>One input with everything around its control.</summary>
+    private RenderFragment FieldOf(InputField field) => __builder =>
     {
         var id = FieldId(field.Name);
         var problem = Model.VisibleProblemOf(field.Name);
         var limits = InputWording.Limits(field, TimeZone ?? TimeZoneInfo.Utc);
         var note = Note(field);
-        <div class="ui-form-field" @key="field.Name">
-            @if (field.Type == InputType.YesNo)
+        <div class="ui-form-field @(field.Type == InputType.Rows ? "ui-form-field--wide" : null)" @key="field.Name">
+            @if (IsGroup(field))
             {
                 <span id="@(id + "-label")" class="ui-form-field__label">@LabelOf(field)</span>
             }
@@ -31,7 +63,7 @@
                           TextChanged="text => Enter(field.Name, text)"
                           HasProblem="problem is not null"
                           DescribedBy="@DescribedBy(id, field, limits, note, problem)"
-                          LabelledBy="@(field.Type == InputType.YesNo ? id + "-label" : null)"
+                          LabelledBy="@(IsGroup(field) ? id + "-label" : null)"
                           Disabled="Disabled"
                           TimeZone="TimeZone"
                           SecretStored="@Model.IsSecretStored(field.Name)" />
@@ -53,11 +85,7 @@
                 <button type="button" class="ui-link text-xs" aria-label="@($"{label}: {field.Label ?? field.Name}")" @onclick="() => ReturnAsync(field.Name)">@label</button>
             }
         </div>
-    }
-</div>
-
-@code {
-    private readonly Dictionary<string, InputControl> _controls = new(StringComparer.Ordinal);
+    };
 
     [Parameter, EditorRequired] public InputFormModel Model { get; set; } = default!;
 
@@ -95,6 +123,9 @@
 
     private string FieldId(string name) => FieldId(Purpose, name);
 
+    /// <summary>Several controls under one name, which a label cannot point at.</summary>
+    private static bool IsGroup(InputField field) => field.Type is InputType.YesNo or InputType.SeveralChoices or InputType.Rows;
+
     private static string LabelOf(InputField field) => (string.IsNullOrEmpty(field.Label) ? field.Name : field.Label) + (field.Required ? " *" : "");
 
     private static string? DescribedBy(string id, InputField field, string? limits, string? note, string? problem)
@@ -123,20 +154,20 @@
         var fromSetting = Model.Starting(field.Name).Source == InputSources.Setting;
         if (Model.IsEntered(field.Name))
             return fromSetting ? $"Used for this {Purpose} instead of the integration's saved setting, {shown}." : null;
-        if (string.IsNullOrWhiteSpace(Model.Text(field.Name)))
+        if (Model.IsBlank(field.Name))
             return fromSetting ? $"Left empty, so the integration's saved setting is used: {shown}." : $"Left empty, so the default is used: {shown}.";
         return fromSetting ? $"From the integration's saved setting. A change here is for this {Purpose} only." : null;
     }
 
     private bool CanKeep(InputField field) =>
         OffersKeep && !Disabled && !Model.IsEntered(field.Name) && Model.Starting(field.Name).Source == InputSources.Setting
-        && Model.StartingText(field.Name) is not null && !string.IsNullOrWhiteSpace(Model.Text(field.Name));
+        && Model.StartingText(field.Name) is not null && !Model.IsBlank(field.Name);
 
     private string? ReturnLabel(InputField field)
     {
         if (Model.StartingText(field.Name) is not null)
         {
-            return Model.IsEntered(field.Name) || string.IsNullOrWhiteSpace(Model.Text(field.Name))
+            return Model.IsEntered(field.Name) || Model.IsBlank(field.Name)
                 ? Model.Starting(field.Name).Source == InputSources.Setting ? "Use the setting" : "Use the default"
                 : null;
         }

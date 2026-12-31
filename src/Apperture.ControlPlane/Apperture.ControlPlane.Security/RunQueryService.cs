@@ -568,7 +568,7 @@ public sealed class RunQueryService : IRunQueryService
         var sources = InputSources.FromJson(sourcesJson);
         var fields = (inputs?.Fields ?? []).Where(f => saved.ContainsKey(f.Name)).ToList();
         return fields
-            .Select(f => new RunInputDto(f.Name, string.IsNullOrWhiteSpace(f.Label) ? f.Name : f.Label, ToText(saved[f.Name]), sources.GetValueOrDefault(f.Name)))
+            .Select(f => new RunInputDto(f.Name, string.IsNullOrWhiteSpace(f.Label) ? f.Name : f.Label, f.Type.IsStructured() ? f.Describe(saved[f.Name]) : ToText(saved[f.Name]), sources.GetValueOrDefault(f.Name)))
             .Concat(saved.Keys.Except(fields.Select(f => f.Name), StringComparer.Ordinal)
                 .Select(name => new RunInputDto(name, name, ToText(saved[name]), sources.GetValueOrDefault(name))))
             .ToList();

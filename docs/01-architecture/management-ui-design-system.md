@@ -266,7 +266,7 @@ Use **`PageMessage`** directly or the wrappers:
 
 ## Form and control conventions (high level)
 
-- **Inputs that a module, connector or setting describes** are drawn by `Apperture.Management.Ui.Forms`: `ModuleInputForm` for a whole form, `InputControl` for one value in a row of settings. A page never chooses a control by input type itself; an architecture test checks this.
+- **Inputs that a module, connector or setting describes** are drawn by `Apperture.Management.Ui.Forms`: `ModuleInputForm` for a whole form, `InputControl` for one value in a row of settings. A page never chooses a control by input type itself; an architecture test checks this. The groups of an [input file](../05-modules/module-authoring-guide.md#the-input-file) become titled sections (`ui-form-section`), on a form as well as on the settings page. A list, several choices and a grid of rows take the full width.
 - A page with such a form adds `UnsavedChangesGuard`, so that leaving with typed values asks first. Mark the values as saved before moving on.
 - **Text inputs:** `ui-input` or `TextInput`; **select/textarea:** add class `ui-input` to native elements.
 - Primary actions: `btn btn-primary` / `btn-secondary` or `ActionButton` for single-shot cooperative feedback.

@@ -72,6 +72,9 @@ public sealed record PlatformSettingResolvedDto
 
     /// <summary>How a module describes this setting, for the form. Null for a setting of Apperture itself.</summary>
     public InputField? Input { get; init; }
+
+    /// <summary>The group of the setting on the page. Null when its module has no groups.</summary>
+    public InputPlacement? Placement { get; init; }
 }
 
 public sealed record UpdatePlatformSettingRequestBody
@@ -141,7 +144,8 @@ public static class PlatformSettingsDtoMapper
             IsSensitive = isSensitive,
             IsSecretConfigured = value.IsSecretConfigured,
             HasPlatformOverride = value.HasPlatformOverride,
-            Input = value.Input
+            Input = value.Input,
+            Placement = value.Placement
         };
     }
 
