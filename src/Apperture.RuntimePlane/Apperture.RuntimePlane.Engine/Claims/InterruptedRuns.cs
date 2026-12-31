@@ -1,18 +1,46 @@
 using Apperture.Core.Application.OperationItems;
+using Apperture.Core.Domain.Workflow;
 using Apperture.Persistence.SqlServer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Apperture.RuntimePlane.Engine.Claims;
 
+/// <summary>What happens at a step that is about to begin.</summary>
+internal enum StepStart
+{
+    Run,
+
+    /// <summary>An operator confirmed that the step did its work.</summary>
+    Skip,
+
+    /// <summary>An operator must decide about the step first.</summary>
+    Hold
+}
+
 internal static class InterruptedRuns
 {
+    public const string ParkRejectedMessage = "The run was held for an operator before it could be parked.";
+
     public const string StepMessage =
         "The worker stopped or lost this run before the step's result was saved. The step may have done some or all of its work.";
 
     public static string CancelledStepMessage(bool stillRunning) => stillRunning
         ? "The run was cancelled, but the step did not stop when it was told to. It may still be working."
         : "The step was stopped because the run was cancelled. What it had already done was not undone.";
+
+    /// <summary>
+    /// What to do with a step, given the attempts there were. Decided when a step begins, because every way in which a run continues passes there.
+    /// </summary>
+    /// <param name="repeats">How often the step may run again since an operator last decided about it. 0 when it is not safe to repeat.</param>
+    public static StepStart Decide(IReadOnlyCollection<IStepAttempt> attempts, int repeats)
+    {
+        if (attempts.MaxBy(x => x.Attempt)?.Decision == StepDecisionNames.Done)
+            return StepStart.Skip;
+
+        var undecided = attempts.Count(x => x is { Status: WorkflowLifecycleStatusNames.Interrupted, Decision: null });
+        return undecided <= repeats ? StepStart.Run : StepStart.Hold;
+    }
 
     /// <summary>
     /// Ends the item groups an interrupted step left open: the next attempt opens its own, so nothing would ever complete them. Their items and

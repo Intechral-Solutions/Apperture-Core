@@ -53,19 +53,7 @@ public sealed class ControlAttentionQueryService : IControlAttentionQueryService
 
         foreach (var run in failedRuns)
         {
-            var targetKind = ControlFacade.TargetKindWorkflow;
-            var targetId = run.ExecutionDefinitionId;
-
-            if (ControlFacade.TryParseScheduleId(run.CorrelationKey, out var scheduleId))
-            {
-                targetKind = ControlFacade.TargetKindSchedule;
-                targetId = scheduleId;
-            }
-            else if (string.Equals(run.ExecutionKind, "operation", StringComparison.OrdinalIgnoreCase))
-            {
-                targetKind = ControlFacade.TargetKindOperation;
-            }
-
+            var (targetKind, targetId) = TargetOf(run);
             attention.Add((run.CreatedAt, new ControlAttentionItemDto(
                 AttentionKind: "executionFailed",
                 Severity: "high",
@@ -76,7 +64,26 @@ public sealed class ControlAttentionQueryService : IControlAttentionQueryService
                 RelatedActivityId: run.RunId)));
         }
 
-        // 2) Stuck runtime shutdown requests (queued too long).
+        // 2) Runs that wait for a decision. Of any age, because nothing else ends the wait.
+        var heldRuns = await _runs.ListRunsAsync(
+            new RunQueryFilter(Status: WorkflowLifecycleStatusNames.Held, ResourceContextId: resourceContextId),
+            cancellationToken).ConfigureAwait(false);
+        var held = heldRuns
+            .OrderBy(run => run.CreatedAt)
+            .Select(run =>
+            {
+                var (targetKind, targetId) = TargetOf(run);
+                return new ControlAttentionItemDto(
+                    AttentionKind: "runHeld",
+                    Severity: "high",
+                    TargetKind: targetKind,
+                    TargetId: targetId,
+                    Summary: $"A step was interrupted and the run waits for a decision (runId={run.RunId}).",
+                    CreatedAtIso: run.CreatedAt.ToString("o"),
+                    RelatedActivityId: run.RunId);
+            });
+
+        // 3) Stuck runtime shutdown requests (queued too long).
         // Intentionally NOT filtered by resourceContextId: RuntimeControlRequestEntity has no
         // ResourceContextId column (runtime instances are platform/instance-wide, not Context-scoped),
         // and design gate §5.1 requires this attention item to always show regardless of scope.
@@ -125,7 +132,7 @@ public sealed class ControlAttentionQueryService : IControlAttentionQueryService
                 RelatedActivityId: item.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         }
 
-        // 3) Rejected external control requests for workflow runs.
+        // 4) Rejected external control requests for workflow runs.
         var rejectedControlsQuery = _db.WorkflowExternalControlRequests.AsNoTracking()
             .Where(x =>
                 x.Status == WorkflowExternalControlStatusNames.Rejected &&
@@ -190,12 +197,23 @@ public sealed class ControlAttentionQueryService : IControlAttentionQueryService
                 RelatedActivityId: rc.RunId)));
         }
 
-        // Unified ordering: newest first.
-        return attention
-            .OrderByDescending(a => a.CreatedAt)
-            .Take(Math.Max(1, take))
-            .Select(a => a.Dto)
+        // Runs that wait come first, the oldest of them on top. Everything else is ordered newest first. Up to half of the places are kept for
+        // it, so that many held runs cannot hide a new failure.
+        var places = Math.Max(1, take);
+        var others = attention.OrderByDescending(a => a.CreatedAt).Select(a => a.Dto).ToList();
+        return held
+            .Take(places - Math.Min(others.Count, places / 2))
+            .Concat(others)
+            .Take(places)
             .ToList();
     }
+
+    /// <summary>The schedule that started the run, or else what the run executes.</summary>
+    private static (string Kind, string Id) TargetOf(RunSummaryDto run) =>
+        ControlFacade.TryParseScheduleId(run.CorrelationKey, out var scheduleId)
+            ? (ControlFacade.TargetKindSchedule, scheduleId)
+            : string.Equals(run.ExecutionKind, "operation", StringComparison.OrdinalIgnoreCase)
+                ? (ControlFacade.TargetKindOperation, run.ExecutionDefinitionId)
+                : (ControlFacade.TargetKindWorkflow, run.ExecutionDefinitionId);
 }
 

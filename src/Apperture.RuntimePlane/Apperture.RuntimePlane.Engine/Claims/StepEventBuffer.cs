@@ -6,12 +6,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Apperture.RuntimePlane.Engine.Claims;
 
 /// <summary>
-/// The platform events a step raised. They are saved with the step's outcome, so a step cannot announce a result that is never recorded.
+/// The platform events a step raised and the data it leaves for later steps. Both are saved with the step's outcome, so a step cannot announce
+/// or pass on a result that is never recorded.
 /// </summary>
 public sealed class StepEventBuffer
 {
     private readonly Lock _gate = new();
     private readonly List<PlatformEventEnvelope> _events = [];
+    private string? _data;
     private bool _closed;
 
     internal void Add(PlatformEventEnvelope envelope)
@@ -21,6 +23,26 @@ public sealed class StepEventBuffer
             if (_closed)
                 throw new InvalidOperationException("The step has ended, so it can raise no more platform events.");
             _events.Add(envelope);
+        }
+    }
+
+    internal void SaveData(string json)
+    {
+        lock (_gate)
+        {
+            if (_closed)
+                throw new InvalidOperationException("The step has ended, so it can save no more data.");
+            _data = json;
+        }
+    }
+
+    /// <summary>The data for later steps, as JSON. Null when the step saved none.</summary>
+    internal string? Data
+    {
+        get
+        {
+            lock (_gate)
+                return _data;
         }
     }
 

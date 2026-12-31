@@ -12,6 +12,8 @@ public sealed class HarnessStepExecutionContext : IStepExecutionContext
     private readonly Func<string, object?>? _slotResolver;
     private readonly InputSpecification _declaredSettings;
     private readonly IReadOnlyDictionary<string, object?> _settings;
+    private readonly Dictionary<string, string> _earlierData = new(StringComparer.Ordinal);
+    private string? _savedData;
 
     public HarnessStepExecutionContext(
         string moduleId,
@@ -83,4 +85,28 @@ public sealed class HarnessStepExecutionContext : IStepExecutionContext
     public ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default)
         where T : class =>
         ValueTask.FromResult(IntegrationSettingsReader.Read<T>(_declaredSettings, _settings));
+
+    /// <summary>Set this to test a step that runs again after an interruption.</summary>
+    public int Attempt { get; set; } = 1;
+
+    /// <summary>Makes <paramref name="data"/> what the earlier step <paramref name="stepName"/> saved.</summary>
+    public HarnessStepExecutionContext WithStepData<T>(string stepName, T data)
+        where T : class
+    {
+        _earlierData[stepName] = StepData.ToJson(data);
+        return this;
+    }
+
+    public void SaveStepData<T>(T data)
+        where T : class =>
+        _savedData = StepData.ToJson(data);
+
+    /// <summary>What the step under test saved for later steps, or null.</summary>
+    public T? GetSavedStepData<T>()
+        where T : class =>
+        _savedData is null ? null : StepData.FromJson<T>("this step", _savedData);
+
+    public ValueTask<T> ReadStepDataAsync<T>(string stepName, CancellationToken cancellationToken = default)
+        where T : class =>
+        ValueTask.FromResult(StepData.FromJson<T>(stepName, _earlierData.GetValueOrDefault(stepName)));
 }

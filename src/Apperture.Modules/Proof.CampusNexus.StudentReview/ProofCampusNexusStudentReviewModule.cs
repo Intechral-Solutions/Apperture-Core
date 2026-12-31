@@ -72,7 +72,10 @@ public sealed class ProofCampusNexusStudentReviewModule : IModule, IModuleStepHa
                 new PermissionDescriptor(
                     "workflow.execute",
                     new ResourceDescriptor("WorkflowInstance", $"module:{ProofCampusNexusStudentReviewConstants.ModuleId}"))
-            ]);
+            ])
+        {
+            StepsSafeToRepeat = ["Validate", "Complete"]
+        };
         await Task.CompletedTask.ConfigureAwait(false);
     }
 

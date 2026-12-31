@@ -87,7 +87,11 @@ public sealed class FileImportModule : IModule, IModuleStepHandlerRegistrar, IIn
             DefinitionId,
             "Import",
             ModuleIdValue,
-            new[] { "Validate", "Parse", "ProcessRows", "Complete" });
+            new[] { "Validate", "Parse", "ProcessRows", "Complete" })
+        {
+            // The later steps work on a batch in this worker's memory, which is gone when the worker is.
+            StepsSafeToRepeat = ["Validate"]
+        };
 
         await Task.CompletedTask.ConfigureAwait(false);
     }

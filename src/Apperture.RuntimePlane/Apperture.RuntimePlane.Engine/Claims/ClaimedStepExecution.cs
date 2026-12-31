@@ -9,7 +9,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Apperture.RuntimePlane.Engine.Claims;
 
 /// <summary>The execution scope of a step that runs under a claim.</summary>
-public sealed record ClaimedStepExecutionScope(StartClaim Claim, StepEventBuffer Events) : WorkflowStepExecutionScope;
+public sealed record ClaimedStepExecutionScope(StartClaim Claim, StepEventBuffer Events) : WorkflowStepExecutionScope
+{
+    /// <summary>1 for the first attempt at the step.</summary>
+    public int Attempt { get; init; } = 1;
+
+    /// <summary>Reads what another step of the run saved. Null when it saved nothing.</summary>
+    public Func<string, CancellationToken, Task<string?>> ReadData { get; init; } = (_, _) => Task.FromResult<string?>(null);
+}
 
 /// <summary>The claimed step that a service scope belongs to. Empty in every other scope.</summary>
 public sealed class CurrentStep

@@ -395,6 +395,12 @@ public sealed class ManagementClient : IManagementClient
         return result ?? new ExternalControlResult(runId, "unknown", "unknown", WorkflowExternalControlKindNames.Park, "queued", "running", null);
     }
 
+    public async Task DecideHeldStepAsync(string runId, HeldStepDecisionRequest decision, CancellationToken cancellationToken = default)
+    {
+        var response = await _http.PostAsJsonAsync($"runs/{runId}/held-step", decision, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<ExternalControlResult> ResumeRunAsync(string runId, CancellationToken cancellationToken = default)
     {
         var response = await _http.PostAsync($"runs/{runId}/resume", content: null, cancellationToken).ConfigureAwait(false);

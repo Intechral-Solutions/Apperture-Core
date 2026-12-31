@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in review`, not merged. Reviewed, and the complete suites pass locally |
+| Status | `merged`: checks on the merge commit are recorded in section 8 |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the [operator input conventions](../../../05-modules/operator-input-conventions.md) |
 | How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
@@ -129,4 +129,9 @@ What the tests do not show: the database test for A6 corrects the schedule direc
 
 ## 8. Pull request and closure
 
-The pull request, its checks and the merge are recorded here after the merge.
+| | |
+|---|---|
+| PR | #61, head `683f6d757b4ee487d9e1f3cde588eaa6e58b47b9`, base `47c41861` |
+| Required checks at the PR head (run 52941395766) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `54c3ff5ae5dafa169e510c073dfc186756a1e96c` (2026-12-31) |
+| Post-merge CI on the merge commit (run 52951637676) | `build-and-test`: success. `browser-security`: success |

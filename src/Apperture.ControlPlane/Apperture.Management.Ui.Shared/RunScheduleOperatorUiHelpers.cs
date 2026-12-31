@@ -15,7 +15,7 @@ public static class RunScheduleOperatorUiHelpers
         return status switch
         {
             "failed" or "faulted" or "error" or "rejected" => 0,
-            "parked" => 1,
+            "parked" or "held" => 1,
             "cancelled" or "canceled" => 2,
             "running" or "in_progress" or "inprogress" or "claimed" or "pending" or "queued" or "starting" => 3,
             "completed" or "succeeded" or "success" => 4,
@@ -31,7 +31,7 @@ public static class RunScheduleOperatorUiHelpers
             return false;
 
         var s = status.Trim().ToLowerInvariant();
-        return s is "failed" or "faulted" or "error" or "rejected" or "parked" or "cancelled" or "canceled";
+        return s is "failed" or "faulted" or "error" or "rejected" or "parked" or "held" or "cancelled" or "canceled";
     }
 
     public static string FormatExecutionKindLabel(string? kind) =>
@@ -118,8 +118,21 @@ public static class RunScheduleOperatorUiHelpers
         return string.Join(" · ", parts);
     }
 
+    /// <summary>What an operator decided about an interrupted step attempt, or null.</summary>
+    public static string? DescribeStepDecision(RunStepInstanceDto step) =>
+        step.Decision switch
+        {
+            "repeat" => $"Run again, decided by {step.DecidedBy}",
+            "done" => $"Confirmed as done by {step.DecidedBy}",
+            _ => null
+        };
+
     public static string? BuildRunAttentionReason(RunDetailDto detail)
     {
+        // The page asks for the decision itself, with the reason next to it.
+        if (detail.Hold is not null)
+            return null;
+
         if (detail.Error?.Message is { Length: > 0 } errorMessage)
             return errorMessage;
 

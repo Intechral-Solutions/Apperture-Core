@@ -1,3 +1,4 @@
+using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.OperationItems;
 using Apperture.Core.Application.RuntimeComposition;
 using Apperture.Core.Application.Services;
@@ -399,7 +400,10 @@ public sealed class RunQueryService : IRunQueryService
                     x.Status,
                     x.StartedAt,
                     x.EndedAt,
-                    x.Error))
+                    x.Error,
+                    x.Decision,
+                    x.DecidedBy,
+                    x.ResultSummary))
                 .ToListAsync(cancellationToken);
 
             var controlRequests = await _db.WorkflowExternalControlRequests.AsNoTracking()
@@ -467,7 +471,8 @@ public sealed class RunQueryService : IRunQueryService
                 DescribeInputs(
                     request?.ParametersJson,
                     request?.InputSourcesJson,
-                    await LaunchInputs.ForWorkflowAsync(_procedures, r.DefinitionId, r.ProcedureId, cancellationToken).ConfigureAwait(false)));
+                    await LaunchInputs.ForWorkflowAsync(_procedures, r.DefinitionId, r.ProcedureId, cancellationToken).ConfigureAwait(false)),
+                DescribeHold(r, instance?.CurrentStepName, stepInstances));
         }
 
         var operationInstance = await _db.OperationInstances.AsNoTracking()
@@ -500,7 +505,10 @@ public sealed class RunQueryService : IRunQueryService
                 x.Status,
                 x.StartedAt,
                 x.EndedAt,
-                x.Error))
+                x.Error,
+                x.Decision,
+                x.DecidedBy,
+                null))
             .ToListAsync(cancellationToken);
 
         var opError = BuildOperationError(r, opLifecycleEvents);
@@ -556,7 +564,8 @@ public sealed class RunQueryService : IRunQueryService
                 opStartRequest?.InputSourcesJson,
                 await _operations.GetOperationAsync(new OperationId(r.DefinitionId), cancellationToken).ConfigureAwait(false) is { } operation
                     ? await LaunchInputs.ForOperationAsync(_procedures, operation, r.ProcedureId, cancellationToken).ConfigureAwait(false)
-                    : null));
+                    : null),
+            DescribeHold(r, operationInstance?.CurrentStepName, opStepInstances));
     }
 
     /// <summary>The saved values in the order of the form, then any that today's form no longer has.</summary>
@@ -680,6 +689,17 @@ public sealed class RunQueryService : IRunQueryService
             hints);
     }
 
+    private static RunHoldDto? DescribeHold(OperationRunEntity run, string? stepName, IReadOnlyList<RunStepInstanceDto> steps)
+    {
+        if (!string.Equals(run.Status, WorkflowLifecycleStatusNames.Held, StringComparison.Ordinal) || stepName is null)
+            return null;
+
+        var latest = steps.Where(x => x.StepName == stepName).MaxBy(x => x.Attempt);
+        return latest is null
+            ? null
+            : new RunHoldDto(stepName, latest.Attempt, run.HoldReason, RunHolds.Describe(run.HoldReason, stepName), latest.Error);
+    }
+
     private static RunResultDto BuildResult(
         string status,
         string? capturedOutputJson,
@@ -704,6 +724,7 @@ public sealed class RunQueryService : IRunQueryService
             "succeeded" => "Execution completed successfully.",
             "cancelled" => "Execution was cancelled.",
             "failed" => "Execution failed.",
+            _ when status == WorkflowLifecycleStatusNames.Held => "Execution waits for an operator to decide about an interrupted step.",
             _ => "Execution is still in progress."
         };
 

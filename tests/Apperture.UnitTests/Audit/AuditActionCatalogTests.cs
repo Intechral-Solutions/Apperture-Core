@@ -171,6 +171,13 @@ public sealed partial class AuditActionCatalogTests
         "scheduler.schedule.blocked_by_inputs",
     ];
 
+    /// <summary>The actions SDK-8.2c adds: an operator's decision about the interrupted step a run is held at.</summary>
+    private static readonly string[] Sdk82cAdditions =
+    [
+        "execution.workflow_run.held_step_decided",
+        "execution.operation_run.held_step_decided",
+    ];
+
     [Fact]
     public void The_catalog_declares_every_action_written_today_exactly_once()
     {
@@ -200,9 +207,10 @@ public sealed partial class AuditActionCatalogTests
         Catalog.Definitions.Select(d => d.Action).Should().Contain(Iam103Additions);
         Catalog.Definitions.Where(d => d.IntroducedIn == "IAM-10.3").Select(d => d.Action).Should().BeEquivalentTo(Iam103Additions);
         Catalog.Definitions.Where(d => d.IntroducedIn == "INP-1.2").Select(d => d.Action).Should().BeEquivalentTo(Inp12Additions);
+        Catalog.Definitions.Where(d => d.IntroducedIn == "SDK-8.2c").Select(d => d.Action).Should().BeEquivalentTo(Sdk82cAdditions);
         Catalog.Definitions.Should().HaveCount(
-            147 + Inp12Additions.Length + Aud12Additions.Length + Aud13Additions.Length + Aud14Additions.Length + Aud14Slice4Additions.Length + Aud14Slice5Additions.Length + Aud14Slice6Additions.Length + Aud14Slice7Additions.Length + Sec21Additions.Length + Sec22Additions.Length + Sec23Additions.Length + Iam10Additions.Length + Iam102bAdditions.Length + Iam103Additions.Length,
-            "the AUD-1.1 writer inventory at 34b9cd7 found 147 distinct action names, and AUD-1.2 to AUD-1.4, SEC-2.1 to SEC-2.3, IAM-10.2a, IAM-10.2b and INP-1.2 add only the named ones");
+            147 + Sdk82cAdditions.Length + Inp12Additions.Length + Aud12Additions.Length + Aud13Additions.Length + Aud14Additions.Length + Aud14Slice4Additions.Length + Aud14Slice5Additions.Length + Aud14Slice6Additions.Length + Aud14Slice7Additions.Length + Sec21Additions.Length + Sec22Additions.Length + Sec23Additions.Length + Iam10Additions.Length + Iam102bAdditions.Length + Iam103Additions.Length,
+            "the AUD-1.1 writer inventory at 34b9cd7 found 147 distinct action names, and AUD-1.2 to AUD-1.4, SEC-2.1 to SEC-2.3, IAM-10.2a, IAM-10.2b, INP-1.2 and SDK-8.2c add only the named ones");
         Catalog.Definitions.Select(d => d.Action).Should().OnlyHaveUniqueItems();
     }
 

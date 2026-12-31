@@ -20,11 +20,13 @@ public sealed class S4OperatorAttentionSurfaceTests
         OperatorAttentionUiHelpers.DashboardAttentionSortRank(attention).Should().Be(expectedRank);
     }
 
-    [Fact]
-    public void GetControlCenterAttentionHref_ExecutionFailed_LinksToRun()
+    [Theory]
+    [InlineData("executionFailed")]
+    [InlineData("runHeld")]
+    public void GetControlCenterAttentionHref_LinksToRun(string kind)
     {
         var item = new ControlAttentionItemDto(
-            "executionFailed",
+            kind,
             "high",
             "workflow",
             "wf-1",

@@ -8,6 +8,9 @@ public sealed class OperationRunEntity
     public string Status { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+
+    /// <summary>Why the run is held (see RunHoldReasonNames in Core.Domain.Workflow). Null unless <see cref="Status"/> is held.</summary>
+    public string? HoldReason { get; set; }
     public string? CorrelationKey { get; set; }
     public string? RetryOfRunId { get; set; }
 
