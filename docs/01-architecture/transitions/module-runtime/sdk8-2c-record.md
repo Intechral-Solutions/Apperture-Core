@@ -66,7 +66,7 @@ Stop the workers, start the Management Host, then start the workers. An earlier 
 
 ## 4. Mutation evidence
 
-Each mistake was made in a disposable clone at `22893f09` and made at least one SQL Server test fail. Without a mistake, the same clone passed. Row versioning was off, except for H04, H13 and half of H10.
+Each mistake was made in a disposable clone, H01 to H14 at `22893f09` and the last two at `f10d6242`, and made at least one SQL Server test fail. Without a mistake, the same clone passed. Row versioning was off, except for H04, H13 and half of H10, H15 and H16.
 
 | Id | Mistake | Failed of run |
 |---|---|---|
@@ -84,6 +84,8 @@ Each mistake was made in a disposable clone at `22893f09` and made at least one 
 | H12 | The reason does not say that the step was repeated | 2 of 2 |
 | H13 | Anyone may decide | 2 of 2 |
 | H14 | The run is not locked for a decision. The database still lets only one count, but the other person gets an unclear error | 2 of 2 |
+| H15 | Attempts from before an operation was renamed do not count | 6 of 6 |
+| H16 | A park does not wait for the worker that is holding the run | 3 of 4 |
 
 ## 5. Local runs
 
@@ -95,6 +97,7 @@ Each project in a container, at `2e199d1d`, which contains NAV-3.1.
 | Management UI components | 743 passed |
 | Management UI shared | 1,719 passed |
 | Architecture | 39 passed |
+| SQL Server: start requests, park and resume, operator actions, typed inputs, operation items, missing handlers | 303 passed |
 
 ## 6. Review
 
