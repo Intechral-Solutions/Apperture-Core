@@ -113,7 +113,7 @@ public sealed class NotificationInstancesController : ControllerBase
             i.RenderedBodyText,
             i.RenderedBodyHtml,
             i.RenderedActionText,
-            i.RenderedActionUrl,
+            i.Target,
             i.RenderedContentFieldsJson,
             i.TemplateVersionHash,
             i.RenderContextJson,

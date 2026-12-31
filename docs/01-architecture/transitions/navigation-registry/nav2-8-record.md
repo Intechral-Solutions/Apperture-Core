@@ -1,0 +1,66 @@
+# NAV-2.8: notification targets
+
+| | |
+|---|---|
+| Status | `in progress`: not merged |
+| Owner / implementer | Product owner / Claude |
+| Scope source | [NAV-2.0 design gate](nav2-design-gate.md), section 8 |
+
+## 1. What changed
+
+- **A notification stores the item it opens, not an address.** `NotificationInstances` has `TargetType`, `TargetId` and `TargetView`. `RenderedActionUrl` is gone.
+- **A template names what to open.** `target` holds a source (`run`, `integration`, `schedule` or `none`) and an optional view. The event supplies the id. A source is accepted only when the event offers its id as a template variable. A template with `actionUrl` is refused, so a template can no longer lead outside the application through its button.
+- **The template form** has two lists, "Opens" and "Page", in place of the address field.
+- **Opening.** The bell and the inbox open the item, else the notification's own page when permitted, else the inbox. The bell starts afresh. The inbox is the way back.
+- **Emails** link to `{ShellUi:ManagementUiUrl}/open/{type}/{id}[/{view}]`. The page at `/open` replaces itself with the item's page. The link keeps working after a page moves, and after signing in. Without a configured address the email has no link. `ShellUi:ManagementHostUrl` on the Management Host is no longer read.
+- `/open` is reserved. The UI host serves it for ids with a dot.
+
+### Choices made while building
+
+- `{{instance.baseUrl}}` now holds the UI address as well, because its description always said so.
+- The email address is read when the email is sent, not when the notification is made. An email still waiting during the upgrade gets the new link.
+- A variant can drop the template's target with `none`.
+- What a migration prints now reaches the host's log. The counts of this migration would otherwise be lost, because the host runs it.
+
+### Not covered
+
+- The text and the HTML body of a template can still hold any address. Only the button was in scope.
+
+## 2. Migration
+
+`20261231160000_Nav28_NotificationTargets`. Stop the hosts first, and take a backup: cleared addresses do not come back.
+
+- The built-in template for a missing run is written again.
+- In other templates, `/integrations/{{integration.id}}`, `/runs/{{run.id}}` and `/schedules/{{schedule.id}}`, with a page of the item where it has one, become targets. This holds with and without `{{instance.baseUrl}}` in front.
+- A stored notification address becomes a target when it is exactly the address of an item's page.
+- Everything else is cleared. The numbers converted and cleared are printed.
+- A template that is not strict JSON is left as it is. Its address is no longer read.
+- It needs SQL Server 2017 or later, and database compatibility level 130 or higher.
+
+## 3. Properties and controls
+
+| Property | Control |
+|---|---|
+| No address can be stored in a target or beside it | `NotificationTemplateValidatorTests` |
+| A template can only open what its event is about, and a missing id still sends | `NotificationTemplateValidatorTests`, `NotificationTemplateTargetTests`, `NotificationInstanceCoordinatorTests` |
+| The email holds the permanent address, or no link | `NotificationDispatchProcessorTests` |
+| The bell, the inbox and the email link open the item | `NotificationTargetRenderTests`, `NotificationTargetBrowserTests` (signed in and signed out) |
+| Only the forwarding page uses `/open`, and every item type reaches it | `NotificationTargetOptionsTests` |
+| One stored address of each kind, through the real migration, with its counts | `NotificationTargetMigrationSqlServerTests` |
+| Server code writes no page address. The exception for the built-in template is gone | `ServerPageAddressGuardTests` |
+
+## 4. Local runs
+
+Recorded here after they ran.
+
+## 5. Independent review
+
+Recorded here after the review.
+
+## 6. Evidence
+
+The run records are kept with the project's delivery evidence, outside this repository.
+
+## 7. Pull request and closure
+
+The pull request, its checks and the merge are recorded here after the merge.

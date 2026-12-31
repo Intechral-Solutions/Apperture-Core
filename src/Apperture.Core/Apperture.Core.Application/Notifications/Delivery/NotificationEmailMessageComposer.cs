@@ -9,17 +9,15 @@ public sealed record NotificationEmailComposeInput(
     string BodyText,
     string? BodyHtml,
     string? ActionText,
+    /// <summary>The full address the button opens. Null leaves the button out.</summary>
     string? ActionUrl,
-    string? InstanceBaseUrl,
     string? IntegrationDisplayName = null,
     string? IntegrationId = null,
     string? OccurredAtUtc = null);
 
 public sealed record NotificationEmailMessage(
     string PlainTextBody,
-    string? HtmlBody,
-    string? AbsoluteActionUrl,
-    string? EmailActionUrl);
+    string? HtmlBody);
 
 public static class NotificationEmailMessageComposer
 {
@@ -28,34 +26,28 @@ public static class NotificationEmailMessageComposer
 
     public static NotificationEmailMessage Compose(NotificationEmailComposeInput input)
     {
-        var normalized = NotificationEmailActionLinkNormalizer.Normalize(input.InstanceBaseUrl, input.ActionUrl);
-        var emailActionUrl = normalized ?? input.ActionUrl?.Trim();
-        var absoluteActionUrl = emailActionUrl is not null
-            && NotificationEmailActionLinkNormalizer.IsAbsoluteHttpUrl(emailActionUrl)
-            ? emailActionUrl
-            : null;
         var actionLabel = string.IsNullOrWhiteSpace(input.ActionText) ? DefaultActionText : input.ActionText.Trim();
 
-        var plainBody = BuildPlainTextBody(input.BodyText, actionLabel, emailActionUrl);
-        var htmlBody = BuildHtmlBody(input, actionLabel, emailActionUrl);
+        var plainBody = BuildPlainTextBody(input.BodyText, actionLabel, input.ActionUrl);
+        var htmlBody = BuildHtmlBody(input, actionLabel);
 
-        return new NotificationEmailMessage(plainBody, htmlBody, absoluteActionUrl, emailActionUrl);
+        return new NotificationEmailMessage(plainBody, htmlBody);
     }
 
-    private static string BuildPlainTextBody(string bodyText, string actionLabel, string? emailActionUrl)
+    private static string BuildPlainTextBody(string bodyText, string actionLabel, string? actionUrl)
     {
         var builder = new StringBuilder(bodyText?.TrimEnd() ?? string.Empty);
-        if (!string.IsNullOrWhiteSpace(emailActionUrl))
+        if (!string.IsNullOrWhiteSpace(actionUrl))
         {
             if (builder.Length > 0)
                 builder.AppendLine().AppendLine();
-            builder.Append(actionLabel).Append(": ").Append(emailActionUrl);
+            builder.Append(actionLabel).Append(": ").Append(actionUrl);
         }
 
         return builder.ToString();
     }
 
-    private static string? BuildHtmlBody(NotificationEmailComposeInput input, string actionLabel, string? emailActionUrl)
+    private static string? BuildHtmlBody(NotificationEmailComposeInput input, string actionLabel)
     {
         var title = string.IsNullOrWhiteSpace(input.Subject) ? "Apperture notification" : input.Subject.Trim();
         var summary = input.Summary?.Trim();
@@ -90,11 +82,11 @@ public static class NotificationEmailMessageComposer
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(emailActionUrl))
+        if (!string.IsNullOrWhiteSpace(input.ActionUrl))
         {
             sb.Append("<p style=\"margin:0 0 16px;\">")
                 .Append("<a href=\"")
-                .Append(HtmlEncodeAttribute(emailActionUrl))
+                .Append(HtmlEncodeAttribute(input.ActionUrl))
                 .Append("\" style=\"display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:600;\">")
                 .Append(HtmlEncode(actionLabel))
                 .AppendLine("</a></p>");

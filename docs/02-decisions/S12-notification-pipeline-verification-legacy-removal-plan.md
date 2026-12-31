@@ -35,7 +35,7 @@ Enabling `PlatformEvents`, `Notifications:Evaluation/Instances/Delivery`, and `U
 | Recipients | Platform uses **subscriptions + attention routing**, not `AttentionNotifications:ExpectedRunMissing:Recipients` |
 | S9 opt-out | User global/team email opt-out skips delivery |
 | SMTP | `Notifications:Email` host/from/credentials required; empty in docker-dev template |
-| Links | `ShellUi:ManagementHostUrl` on **Management.Host** (e.g. `appsettings.Development.json` → `http://localhost:9001`) for absolute email action links — not the UI Client appsettings used for Entra sign-in/out |
+| Links | `ShellUi:ManagementUiUrl` on **Management.Host** (e.g. `appsettings.Development.json` → `http://localhost:9001`) for absolute email action links — not the UI Client appsettings used for Entra sign-in/out |
 
 With `UsePlatformPipeline=true`, Epic 69 orchestrator is **skipped** — legacy `AttentionNotifications` recipients do not apply.
 
@@ -53,7 +53,7 @@ With `UsePlatformPipeline=true`, Epic 69 orchestrator is **skipped** — legacy 
 
 **Management.Host** (email absolute links):
 
-- `ShellUi:ManagementHostUrl` — e.g. `http://localhost:9001` in `appsettings.Development.json` (operator UI origin for deep links in email). UI Client `ShellUi:ManagementHostUrl` is separate (Entra sign-in/out against the API).
+- `ShellUi:ManagementUiUrl` — e.g. `http://localhost:9001` in `appsettings.Development.json` (operator UI origin for deep links in email). UI Client `ShellUi:ManagementHostUrl` is separate (Entra sign-in/out against the API).
 
 **UI** (`deploy/config/ui/appsettings.json`):
 

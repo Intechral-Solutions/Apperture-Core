@@ -18,8 +18,6 @@ public sealed partial class ServerPageAddressGuardTests
         ["Apperture.Management.Host/EntraLinkFlowConstants.cs"] = "where the sign-in flow returns to",
         ["Apperture.Management.Ui.Server/Program.cs"] = "address prefixes the UI host serves",
         ["Apperture.Core.Application/PlatformEvents/ModuleSignalRegistry.cs"] = "the source name of an event, not a page",
-        ["Apperture.Core.Application/Notifications/ExpectedRunMissingNotificationDefinitionSeed.cs"] =
-            "the stored action address of the built-in notification, until notifications carry item links",
     };
 
     [Fact]

@@ -90,7 +90,7 @@ All catalog types use the envelope in ADR-0037 (`specversion` `1.0`, `dataconten
 | `incident.id` | string? | Incident id if linked |
 | `incident.startedAt` | datetime? | Incident start |
 | `notification.kind` | string | `activation`, `reminder`, `escalation`, `resolved` |
-| `instance.baseUrl` | string | Management UI base |
+| `instance.baseUrl` | string | Management UI address (`ShellUi:ManagementUiUrl`), or empty when none is configured |
 
 ---
 

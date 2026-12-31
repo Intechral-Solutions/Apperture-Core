@@ -7,7 +7,7 @@ namespace Apperture.UnitTests.Notifications.Delivery;
 public sealed class NotificationEmailMessageComposerTests
 {
     [Fact]
-    public void Expected_run_missing_email_contains_absolute_schedule_diagnostics_link()
+    public void The_button_and_the_plain_text_hold_the_address()
     {
         var message = NotificationEmailMessageComposer.Compose(
             new NotificationEmailComposeInput(
@@ -16,36 +16,15 @@ public sealed class NotificationEmailMessageComposerTests
                 BodyText: "Integration: Campus Nexus (int-1)\nCondition: expected_run_missing\n",
                 BodyHtml: null,
                 ActionText: "Review schedule diagnostics",
-                ActionUrl: "/integrations/int-1/schedule-diagnostics",
-                InstanceBaseUrl: "https://mgmt.example.com",
+                ActionUrl: "https://mgmt.example.com/open/integration/int-1/schedule-diagnostics",
                 IntegrationDisplayName: "Campus Nexus",
                 IntegrationId: "int-1",
                 OccurredAtUtc: "2026-07-02 12:00:00"));
 
-        message.AbsoluteActionUrl
-            .Should().Be("https://mgmt.example.com/integrations/int-1/schedule-diagnostics");
-        message.PlainTextBody.Should().Contain("https://mgmt.example.com/integrations/int-1/schedule-diagnostics");
-        message.HtmlBody.Should().Contain("https://mgmt.example.com/integrations/int-1/schedule-diagnostics");
+        message.PlainTextBody.Should().Contain("https://mgmt.example.com/open/integration/int-1/schedule-diagnostics");
+        message.HtmlBody.Should().Contain("https://mgmt.example.com/open/integration/int-1/schedule-diagnostics");
         message.HtmlBody.Should().Contain("Review schedule diagnostics");
         message.HtmlBody.Should().Contain("Campus Nexus");
-    }
-
-    [Fact]
-    public void Missing_base_url_keeps_relative_link_in_plain_text()
-    {
-        var message = NotificationEmailMessageComposer.Compose(
-            new NotificationEmailComposeInput(
-                Subject: "Subject",
-                Summary: "Summary",
-                BodyText: "Body",
-                BodyHtml: null,
-                ActionText: "Open",
-                ActionUrl: "/integrations/int-1/schedule-diagnostics",
-                InstanceBaseUrl: null));
-
-        message.AbsoluteActionUrl.Should().BeNull();
-        message.PlainTextBody.Should().Contain("/integrations/int-1/schedule-diagnostics");
-        message.HtmlBody.Should().Contain("/integrations/int-1/schedule-diagnostics");
     }
 
     [Fact]
@@ -58,8 +37,7 @@ public sealed class NotificationEmailMessageComposerTests
                 BodyText: "Operator details",
                 BodyHtml: null,
                 ActionText: null,
-                ActionUrl: null,
-                InstanceBaseUrl: "https://mgmt.example.com"));
+                ActionUrl: null));
 
         message.PlainTextBody.Should().Be("Operator details");
         message.HtmlBody.Should().NotBeNullOrWhiteSpace();

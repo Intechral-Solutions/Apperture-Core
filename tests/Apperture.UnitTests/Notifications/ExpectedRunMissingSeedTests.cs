@@ -23,12 +23,17 @@ public sealed class ExpectedRunMissingSeedTests
         template.IsValid.Should().BeTrue(template.Issues.FirstOrDefault()?.Message);
     }
 
-    [Fact]
-    public void Built_in_template_includes_schedule_diagnostics_action_url()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("activation")]
+    [InlineData("reminder")]
+    [InlineData("resolved")]
+    [InlineData("escalation")]
+    public void Every_kind_opens_the_schedule_diagnostics_of_the_integration(string? kind)
     {
-        ExpectedRunMissingNotificationDefinitionSeed.TemplateJson
-            .Should().Contain("/integrations/{{integration.id}}/schedule-diagnostics");
-        ExpectedRunMissingNotificationDefinitionSeed.TemplateJson
-            .Should().Contain("actionUrl");
+        NotificationDocumentJson.TryDeserializeTemplate(ExpectedRunMissingNotificationDefinitionSeed.TemplateJson, out var template, out _);
+
+        new NotificationTemplateRenderer().Render(template!, new NotificationRenderContext([]), kind).Target
+            .Should().Be(new NotificationTemplateTarget("integration", "schedule-diagnostics"));
     }
 }

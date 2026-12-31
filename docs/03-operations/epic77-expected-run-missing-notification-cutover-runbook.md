@@ -36,7 +36,7 @@ The diagnostics UI remains **read-only** for flags. Use `/config/platform-settin
 
 - SQL migrations applied through `Epic77_NotificationInstances` and `Epic77_NotificationDeliverySentAtUtc` (and `Epic77_NotificationOutboxRowVersion` when present).
 - Management Host running with persistence and `AttentionIncidents:Observation:Enabled=true` (incident observation drives both paths today).
-- SMTP configured under `Notifications:Email` (legacy `AttentionNotifications:ExpectedRunMissing` SMTP fields merge when empty). Set `ShellUi:ManagementHostUrl` for absolute email action links.
+- SMTP configured under `Notifications:Email` (legacy `AttentionNotifications:ExpectedRunMissing` SMTP fields merge when empty). Set `ShellUi:ManagementUiUrl` for the links in emails.
 - Operator access to Management API diagnostics endpoints (see [Diagnostics APIs](#diagnostics-apis)).
 - Understanding that **cutover is manual** — no flag flips automatically.
 
@@ -151,7 +151,7 @@ Use `GET /api/notification-diagnostics/cutover-status` or **Config → Notificat
 | Legacy Epic 69 path | Whether observation cycle still invokes the legacy orchestrator |
 | Expected-run-missing definition | Built-in `platform.schedule.expected_run_missing` exists and is enabled |
 | SMTP host / from / credentials | `Notifications:Email` readiness (secrets never returned) |
-| Management host URL | `ShellUi:ManagementHostUrl` for absolute email links (S8C/S8D) |
+| Management UI address | `ShellUi:ManagementUiUrl` for the links in emails. Without it they have none |
 | Platform events / evaluation / instances | Required before platform instances, outbox, and inbox materialization |
 | Critical preflight | All core platform flags + email transport fields present |
 

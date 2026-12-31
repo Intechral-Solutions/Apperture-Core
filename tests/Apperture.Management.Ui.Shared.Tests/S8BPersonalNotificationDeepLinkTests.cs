@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Navigation;
 using Apperture.Management.Client;
 using Apperture.Management.Ui.Shared;
 using FluentAssertions;
@@ -8,26 +9,30 @@ namespace Apperture.Management.Ui.Shared.Tests;
 public sealed class S8BPersonalNotificationDeepLinkTests
 {
     [Fact]
-    public void ResolveOpenTarget_prefers_rendered_action_url()
+    public void ResolveOpenTarget_prefers_the_item()
     {
         var item = new PersonalNotificationInboxItemDto
         {
             NotificationInstanceId = "inst-1",
             CanOpenAdminInstanceDetail = true,
-            RenderedActionUrl = "/integrations/int-1/schedule-diagnostics",
+            Target = new ItemLink("integration", "int-1", "schedule-diagnostics"),
         };
 
         PersonalNotificationUiRoutes.ResolveOpenTarget(item, canOpenAdminInstanceDetail: true)
             .Should().Be("/integrations/int-1/schedule-diagnostics");
     }
 
-    [Fact]
-    public void ResolveOpenTarget_falls_back_to_admin_instance_detail()
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("unknown", "x")]
+    [InlineData("run", "https://evil.example")]
+    public void ResolveOpenTarget_falls_back_to_admin_instance_detail(string? type, string? id)
     {
         var item = new PersonalNotificationInboxItemDto
         {
             NotificationInstanceId = "inst-42",
             CanOpenAdminInstanceDetail = true,
+            Target = type is null ? null : new ItemLink(type, id!),
         };
 
         PersonalNotificationUiRoutes.ResolveOpenTarget(item, canOpenAdminInstanceDetail: true)

@@ -1,5 +1,6 @@
 using Apperture.Core.Application.Notifications;
 using Apperture.Core.Application.Notifications.Instances;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Notifications;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,7 +46,9 @@ public sealed class SqlNotificationInstanceStore : INotificationInstanceStore
             RenderedBodyText = command.RenderedBodyText,
             RenderedBodyHtml = command.RenderedBodyHtml,
             RenderedActionText = command.RenderedActionText,
-            RenderedActionUrl = command.RenderedActionUrl,
+            TargetType = command.Target?.Type,
+            TargetId = command.Target?.Id,
+            TargetView = command.Target?.View,
             RenderedContentFieldsJson = command.RenderedContentFieldsJson,
             TemplateVersionHash = command.TemplateVersionHash,
             RenderContextJson = command.RenderContextJson,
@@ -212,6 +215,9 @@ public sealed class SqlNotificationInstanceStore : INotificationInstanceStore
             "NotificationInstanceId",
             StringComparison.OrdinalIgnoreCase) == true;
 
+    internal static ItemLink? ToTarget(NotificationInstanceEntity e) =>
+        ItemLink.TryCreate(e.TargetType, e.TargetId, e.TargetView, out var target) ? target : null;
+
     private static NotificationInstance ToDomain(NotificationInstanceEntity e) =>
         new(
             NotificationInstanceId.From(e.Id),
@@ -230,7 +236,7 @@ public sealed class SqlNotificationInstanceStore : INotificationInstanceStore
             e.RenderedBodyText,
             e.RenderedBodyHtml,
             e.RenderedActionText,
-            e.RenderedActionUrl,
+            ToTarget(e),
             e.RenderedContentFieldsJson,
             e.TemplateVersionHash,
             e.RenderContextJson,

@@ -540,7 +540,9 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.RenderedBodyText).HasMaxLength(65536);
             e.Property(x => x.RenderedBodyHtml).HasMaxLength(65536);
             e.Property(x => x.RenderedActionText).HasMaxLength(256);
-            e.Property(x => x.RenderedActionUrl).HasMaxLength(2048);
+            e.Property(x => x.TargetType).HasMaxLength(64);
+            e.Property(x => x.TargetId).HasMaxLength(128);
+            e.Property(x => x.TargetView).HasMaxLength(64);
             e.Property(x => x.RenderedContentFieldsJson).HasMaxLength(65536);
             e.Property(x => x.TemplateVersionHash).HasMaxLength(64);
             e.Property(x => x.RenderContextJson).HasMaxLength(65536);

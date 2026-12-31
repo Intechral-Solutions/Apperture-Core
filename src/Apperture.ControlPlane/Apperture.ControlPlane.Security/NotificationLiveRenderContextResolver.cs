@@ -1,20 +1,18 @@
 using Apperture.Core.Application.Notifications;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Integration;
-using Microsoft.Extensions.Configuration;
 
 namespace Apperture.ControlPlane.Security;
 
 public sealed class NotificationLiveRenderContextResolver : INotificationLiveRenderContextResolver
 {
     private readonly IIntegrationRepository _integrations;
-    private readonly string _managementHostBaseUrl;
+    private readonly NotificationLinkBuilder _links;
 
-    public NotificationLiveRenderContextResolver(IIntegrationRepository integrations, IConfiguration configuration)
+    public NotificationLiveRenderContextResolver(IIntegrationRepository integrations, NotificationLinkBuilder links)
     {
         _integrations = integrations;
-        var raw = configuration["ShellUi:ManagementHostUrl"];
-        _managementHostBaseUrl = string.IsNullOrWhiteSpace(raw) ? "" : raw.Trim().TrimEnd('/');
+        _links = links;
     }
 
     public async ValueTask<NotificationLiveRenderHints> ResolveAsync(
@@ -30,6 +28,6 @@ public sealed class NotificationLiveRenderContextResolver : INotificationLiveRen
             displayName = integration?.DisplayName;
         }
 
-        return new NotificationLiveRenderHints(displayName, _managementHostBaseUrl);
+        return new NotificationLiveRenderHints(displayName, _links.UiAddress ?? "");
     }
 }

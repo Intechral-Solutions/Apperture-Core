@@ -15,6 +15,7 @@ public sealed class NotificationDispatchProcessor
     private readonly INotificationDeliveryOutboxStore _outbox;
     private readonly INotificationInstanceStore _instances;
     private readonly IEmailNotificationChannel _emailChannel;
+    private readonly NotificationLinkBuilder _links;
     private readonly IOptions<NotificationDeliveryOptions> _options;
     private readonly TimeProvider _time;
     private readonly ILogger<NotificationDispatchProcessor> _logger;
@@ -23,6 +24,7 @@ public sealed class NotificationDispatchProcessor
         INotificationDeliveryOutboxStore outbox,
         INotificationInstanceStore instances,
         IEmailNotificationChannel emailChannel,
+        NotificationLinkBuilder links,
         IOptions<NotificationDeliveryOptions> options,
         TimeProvider time,
         ILogger<NotificationDispatchProcessor> logger)
@@ -30,6 +32,7 @@ public sealed class NotificationDispatchProcessor
         _outbox = outbox;
         _instances = instances;
         _emailChannel = emailChannel;
+        _links = links;
         _options = options;
         _time = time;
         _logger = logger;
@@ -137,7 +140,7 @@ public sealed class NotificationDispatchProcessor
         }
 
         var attemptNumber = row.AttemptCount + 1;
-        var emailMessage = ComposeEmailMessage(instance);
+        var emailMessage = ComposeEmailMessage(instance, _links.Open(instance.Target));
         EmailNotificationSendResult sendResult;
         try
         {
@@ -218,7 +221,7 @@ public sealed class NotificationDispatchProcessor
         return TimeSpan.FromSeconds(Math.Max(1, capped));
     }
 
-    internal static NotificationEmailMessage ComposeEmailMessage(NotificationInstance instance)
+    internal static NotificationEmailMessage ComposeEmailMessage(NotificationInstance instance, string? actionUrl)
     {
         var renderContext = instance.RenderContextJson;
         return NotificationEmailMessageComposer.Compose(
@@ -228,8 +231,7 @@ public sealed class NotificationDispatchProcessor
                 instance.RenderedBodyText,
                 instance.RenderedBodyHtml,
                 instance.RenderedActionText,
-                instance.RenderedActionUrl,
-                NotificationRenderContextReader.TryGetValue(renderContext, "instance.baseUrl"),
+                actionUrl,
                 NotificationRenderContextReader.TryGetValue(renderContext, "integration.displayName"),
                 instance.IntegrationId
                     ?? NotificationRenderContextReader.TryGetValue(renderContext, "integration.id"),

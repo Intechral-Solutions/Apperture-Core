@@ -15,7 +15,6 @@ using Apperture.ControlPlane.Security;
 using Apperture.Shared.Kernel;
 using Apperture.UnitTests.Audit;
 using FluentAssertions;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -226,6 +225,7 @@ public sealed class NotificationPipelineTestServiceTests
             outbox ?? Mock.Of<INotificationDeliveryOutboxStore>(),
             instances ?? Mock.Of<INotificationInstanceStore>(),
             emailChannel ?? Mock.Of<IEmailNotificationChannel>(),
+            NotificationLinks.WithUiAddress("http://localhost:9001"),
             Options.Create(new NotificationDeliveryOptions { Enabled = deliveryEnabled, MaxAttempts = 5, BatchSize = 10 }),
             TimeProvider.System,
             NullLogger<NotificationDispatchProcessor>.Instance);
@@ -251,10 +251,7 @@ public sealed class NotificationPipelineTestServiceTests
             emailChannel ?? Mock.Of<IEmailNotificationChannel>(),
             events ?? new RecordingAuditEventWriter(),
             TimeProvider.System,
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ShellUi:ManagementHostUrl"] = "http://localhost:9001",
-            }).Build(),
+            NotificationLinks.WithUiAddress("http://localhost:9001"),
             NullLogger<NotificationPipelineTestService>.Instance);
     }
 

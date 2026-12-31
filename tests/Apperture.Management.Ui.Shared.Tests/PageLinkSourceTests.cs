@@ -54,6 +54,7 @@ public sealed class PageLinkSourceTests
         "Pages/Dashboard/DashboardHome.razor",
         "Pages/Demo/DemoCustomersLegacyRedirect.razor",
         "Pages/Governance/GovernanceRedirects.razor",
+        "Pages/OpenItem.razor",
         "Pages/OperatorLanding.razor",
     ];
 

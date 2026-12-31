@@ -26,7 +26,12 @@ public sealed class NotificationInstanceEntity
     public string RenderedBodyText { get; set; } = null!;
     public string? RenderedBodyHtml { get; set; }
     public string? RenderedActionText { get; set; }
-    public string? RenderedActionUrl { get; set; }
+
+    /// <summary>What the notification opens: an item link's type, id and view. All empty when it opens nothing of its own.</summary>
+    public string? TargetType { get; set; }
+    public string? TargetId { get; set; }
+    public string? TargetView { get; set; }
+
     public string? RenderedContentFieldsJson { get; set; }
     public string TemplateVersionHash { get; set; } = null!;
     public string RenderContextJson { get; set; } = null!;

@@ -135,7 +135,7 @@ public sealed class NotificationInstanceCoordinatorTests
     }
 
     [Fact]
-    public async Task Activation_renders_schedule_diagnostics_action_url_and_live_render_context()
+    public async Task Activation_stores_what_it_opens_and_the_live_render_context()
     {
         await using var db = CreateDb();
         await SeedBuiltInDefinitionAsync(db);
@@ -152,11 +152,30 @@ public sealed class NotificationInstanceCoordinatorTests
         await sut.TryCreateFromMatchAsync(Matched(defId, NotificationKinds.Activation), context);
 
         var instance = db.NotificationInstances.Single();
-        instance.RenderedActionUrl.Should().Be("/integrations/int-1/schedule-diagnostics");
+        (instance.TargetType, instance.TargetId, instance.TargetView).Should().Be(("integration", "int-1", "schedule-diagnostics"));
         instance.RenderedActionText.Should().Be("Review schedule diagnostics");
         instance.RenderedSummary.Should().Contain("Campus Nexus Prod");
         instance.RenderContextJson.Should().Contain("https://mgmt.example.com");
         instance.RenderContextJson.Should().Contain("Campus Nexus Prod");
+    }
+
+    [Fact]
+    public async Task A_notification_whose_event_lacks_the_id_is_still_sent_without_a_target()
+    {
+        await using var db = CreateDb();
+        await SeedBuiltInDefinitionAsync(db);
+        var definition = db.NotificationDefinitions.Single();
+        definition.TemplateJson =
+            """{"schemaVersion":"apperture.notification.template/v1","subject":"s","summary":"s","bodyText":"b","target":{"source":"run"}}""";
+        await db.SaveChangesAsync();
+        var envelope = NotificationEvaluationTestHelpers.SampleMissingEvent("int-1", "inc-1") with { RunId = null };
+        var context = new NotificationRuleEvaluationContext(
+            NotificationEvaluationSourceKind.PlatformEvent, envelope, null, envelope.RecordedAtUtc);
+
+        await CreateCoordinator(db).TryCreateFromMatchAsync(
+            Matched(NotificationDefinitionIds.PlatformScheduleExpectedRunMissing, NotificationKinds.Activation), context);
+
+        db.NotificationInstances.Single().TargetType.Should().BeNull();
     }
 
     [Fact]
