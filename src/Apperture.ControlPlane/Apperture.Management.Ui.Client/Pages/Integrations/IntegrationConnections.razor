@@ -11,7 +11,7 @@
 @inject ResourceContextViewState ViewState
 
 <div class="p-4 ui-page-stack">
-    <UnsavedChangesGuard HasChanges="() => _addingConnectionInFlow && (_inFlowConnectionName.Length > 0 || _inFlowForm is { HasChanges: true })" />
+    <UnsavedChangesGuard HasChanges="() => _addingConnectionInFlow && ((_inFlowConnectionName.Length > 0 && !_inFlowConnectionCreated) || _inFlowForm is { HasChanges: true })" />
     <PageHeader @key="@IntegrationId"
                 Eyebrow="Integrations"
                 Title="@EntityShellTitles.Detail(_integration?.DisplayName, "Integration")"
@@ -298,6 +298,7 @@
     private IReadOnlyList<ConnectorDefinitionCatalogDto> _connectorDefinitions = Array.Empty<ConnectorDefinitionCatalogDto>();
     private InputFormModel? _inFlowForm;
     private ModuleInputForm? _inFlowFormView;
+    private bool _inFlowConnectionCreated;
 
     private ConnectorDefinitionCatalogDto? SelectedInFlowConnectorDefinition =>
         _connectorDefinitions.FirstOrDefault(d => string.Equals(d.Id, _inFlowConnectorDefinitionId, StringComparison.Ordinal));
@@ -475,6 +476,7 @@
     private async Task StartInFlowConnectionCreateAsync()
     {
         _addingConnectionInFlow = true;
+        _inFlowConnectionCreated = false;
         _inFlowCreateError = null;
         _inFlowResourceContextId = ViewState.SelectorVisible
             ? (_integration!.ResourceContextId ?? ResourceContextIds.SharedValue)
@@ -537,6 +539,7 @@
                 SecretValues: secrets.Count > 0 ? secrets : null,
                 ResourceContextId: resourceContextId));
             form.MarkSaved();
+            _inFlowConnectionCreated = true;
 
             var slot = _moduleSlots?.FirstOrDefault(s => string.Equals(s.SlotName, _bindingSlot, StringComparison.Ordinal));
             if (slot is not null)

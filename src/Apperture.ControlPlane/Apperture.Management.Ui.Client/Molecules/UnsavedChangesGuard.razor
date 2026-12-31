@@ -23,17 +23,25 @@
     /// </summary>
     [Parameter, EditorRequired] public Func<bool> HasChanges { get; set; } = () => false;
 
-    private bool IsDirty => !_leaving && HasChanges();
+    private bool IsDirty => HasChanges();
 
     private Task AskAsync(LocationChangingContext context)
     {
+        // The answer counts once: the same page may be shown again for another item.
+        if (_leaving)
+        {
+            _leaving = false;
+            return Task.CompletedTask;
+        }
+
         // A page also changes its own address, for a filter or the chosen context. The form stays on the page then.
         if (!IsDirty || SamePage(context.TargetLocation))
             return Task.CompletedTask;
 
         context.PreventNavigation();
         _target = context.TargetLocation;
-        // Only a clicked link adds to the browser history. After Back the page left behind must not stay in front.
+        // Back and a move by code look the same here. Both replace this page in the history: after Back it must not stay in
+        // front, and otherwise only the address of a form that was given up is lost.
         _replace = !context.IsNavigationIntercepted;
         return InvokeAsync(StateHasChanged);
     }

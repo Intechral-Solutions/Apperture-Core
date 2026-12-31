@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Apperture.ConnectorResolution;
+using Apperture.Connectors.CampusNexus;
 using Apperture.Core.Domain.Connector;
 using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
@@ -55,11 +57,32 @@ public sealed class InputSpecificationJsonTests
     [Fact]
     public void Every_field_of_every_built_in_connector_can_be_sent_to_the_form()
     {
-        foreach (var connector in new[] { WellKnownConnectorDefinitions.CreatePlatformSql(), WellKnownConnectorDefinitions.CreatePlatformSftp() })
+        var registry = new InMemoryConnectorDefinitionRegistry();
+        new CampusNexusConnectorDefinitionContributor().Contribute(registry);
+        foreach (var connector in registry.GetAll().Append(WellKnownConnectorDefinitions.CreatePlatformSql()).Append(WellKnownConnectorDefinitions.CreatePlatformSftp()))
         {
             foreach (var field in connector.ConnectionFields.Select(f => f.ToInput(required: false)))
                 JsonSerializer.Deserialize<InputField>(JsonSerializer.Serialize(field)).Should().BeEquivalentTo(field);
         }
+    }
+
+    /// <summary>One faulty connector would otherwise make the whole list unreadable for operators.</summary>
+    [Fact]
+    public void A_connector_with_a_field_that_no_form_can_show_is_refused_when_it_is_registered()
+    {
+        ConnectorDefinition With(ConnectionFieldDescriptor field) =>
+            new(new ConnectorDefinitionId("Test.One"), "One", null, new Dictionary<string, string>()) { ConnectionFields = [field] };
+        var registry = new InMemoryConnectorDefinitionRegistry();
+
+        foreach (var faulty in new[]
+        {
+            new ConnectionFieldDescriptor("Client ID", "Client", false),
+            new ConnectionFieldDescriptor("Mode", "Mode", false) { Type = InputType.Choice },
+            new ConnectionFieldDescriptor("Port", "Port", false) { Type = InputType.WholeNumber, Min = 1 },
+        })
+            FluentActions.Invoking(() => registry.Register(With(faulty))).Should().Throw<InputSpecificationException>().WithMessage($"*{faulty.Key}*");
+
+        registry.GetAll().Should().BeEmpty();
     }
 
     private sealed record Envelope(InputSpecification? Inputs, InputField? Field);

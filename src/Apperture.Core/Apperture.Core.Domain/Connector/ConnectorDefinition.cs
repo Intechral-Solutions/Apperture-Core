@@ -1,5 +1,6 @@
 using Apperture.Core.Domain.Governance;
 using Apperture.Shared.Kernel;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Core.Domain.Connector;
 
@@ -22,6 +23,14 @@ public sealed record ConnectorDefinition(
 
     /// <summary>Optional flags (e.g. future gateway/broker labeling).</summary>
     public ConnectorCapabilities Capabilities { get; init; } = ConnectorCapabilities.None;
+
+    /// <summary>
+    /// Refuses a definition whose fields cannot be shown on a form, when it is registered. Otherwise the one faulty connector
+    /// would make the whole list unreadable for operators.
+    /// </summary>
+    /// <exception cref="InputSpecificationException">Names every fault.</exception>
+    public void EnsureFieldsAreUsable() =>
+        new InputSpecification(Id.Value, 1, ConnectionFields.Select(f => f.ToInput(required: false))).ThrowIfFaulty();
 
     /// <summary>
     /// Returns the resource identity for authorization.

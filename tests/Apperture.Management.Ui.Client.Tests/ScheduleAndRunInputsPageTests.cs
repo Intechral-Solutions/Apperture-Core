@@ -6,6 +6,7 @@ using Apperture.Management.Ui.Client.Services;
 using Apperture.Management.Ui.Shared;
 using Apperture.Shared.Kernel.Inputs;
 using Bunit;
+using Microsoft.AspNetCore.Components.Routing;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -63,6 +64,20 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
 
         page.WaitForAssertion(() => sent.Should().ContainSingle());
         sent.Should().ContainSingle().Which.Inputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Bob" });
+    }
+
+    /// <summary>Closing the tab is answered by the browser from what the page said last, so typing must reach the page.</summary>
+    [Fact]
+    public void Typing_an_input_makes_the_browser_ask_before_the_tab_is_closed()
+    {
+        var page = Render<ScheduleDetail>(p => p.Add(c => c.ScheduleId, "s1"));
+        Click(page, "Edit");
+        var name = page.WaitForElement("#schedule-input-name");
+        page.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeFalse();
+
+        name.Input("Bob");
+
+        page.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeTrue();
     }
 
     [Fact]

@@ -218,6 +218,35 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
         await update.Should().ThrowAsync<InvalidConnectionRequestException>();
     }
 
+    /// <summary>The connector would read "2222.0" as no port at all, and quietly use its default.</summary>
+    [Theory]
+    [InlineData("Port", " 2222.0 ", "2222")]
+    [InlineData("Encrypt", "True", "true")]
+    [InlineData("Encrypt", "0", "false")]
+    [InlineData("Database", " Ops ", " Ops ")]
+    public async Task A_value_is_stored_the_way_the_connector_reads_it(string field, string given, string stored)
+    {
+        var created = await _sut.CreateConnectionAsync(new CreateConnectionRequest(
+            Sql, "Warehouse", new Dictionary<string, string> { ["Host"] = HostValue, [field] = given }, new Dictionary<string, string>()));
+
+        created.Config[field].Should().Be(stored);
+    }
+
+    [Theory]
+    [InlineData("True")]
+    [InlineData("1")]
+    public async Task The_same_value_written_another_way_is_no_change(string older)
+    {
+        var created = await CreateAsync();
+        await _repository.UpdateAsync(created with { Config = new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = older } });
+        _unit.Operations.Clear();
+
+        await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            "Renamed", new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = "true" }, null));
+
+        _unit.Single(AuditActionNames.ConnectionUpdated).Fields["configChanged"].Should().BeEquivalentTo(Array.Empty<string>());
+    }
+
     /// <summary>A connection saved before its fields had kinds must stay editable.</summary>
     [Fact]
     public async Task A_stored_value_that_no_longer_fits_does_not_stop_another_change()

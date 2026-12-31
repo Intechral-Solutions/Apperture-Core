@@ -7,14 +7,14 @@ namespace Apperture.Management.Ui.Forms;
 public static class InputWording
 {
     /// <summary>What the field accepts, in one short sentence. Null when anything of its type will do.</summary>
-    public static string? Limits(InputField field)
+    public static string? Limits(InputField field, TimeZoneInfo zone)
     {
         var parts = new List<string>();
         if (field.Type is InputType.Duration or InputType.WebAddress or InputType.TimeZone)
             parts.Add($"Write {field.Type.ExpectedFormat()}.");
 
-        var min = field.Min is null ? null : InputField.ToText(field.Min);
-        var max = field.Max is null ? null : InputField.ToText(field.Max);
+        var min = field.Min is null ? null : Show(field, InputField.ToText(field.Min), zone);
+        var max = field.Max is null ? null : Show(field, InputField.ToText(field.Max), zone);
         if (min is not null && max is not null)
             parts.Add($"From {min} to {max}.");
         else if (min is not null)
@@ -44,8 +44,12 @@ public static class InputWording
     /// <summary>A moment as the date and time on a clock in <paramref name="zone"/>, for the browser's date and time picker.</summary>
     public static string? ToLocal(string? text, TimeZoneInfo zone) =>
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment)
-            ? TimeZoneInfo.ConvertTime(moment, zone).ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)
+            ? TimeZoneInfo.ConvertTime(moment, zone).ToString("yyyy-MM-dd'T'HH:mm:ss.FFF", CultureInfo.InvariantCulture)
             : null;
+
+    /// <summary>A time for the browser's picker, which shows nothing when there are more than three decimals.</summary>
+    public static string ToPicker(string text) =>
+        TimeOnly.TryParse(text, CultureInfo.InvariantCulture, out var time) ? time.ToString("HH:mm:ss.FFF", CultureInfo.InvariantCulture) : text;
 
     /// <summary>
     /// The moment at which a clock in <paramref name="zone"/> shows this date and time. When the clock shows it twice, the later
@@ -54,6 +58,9 @@ public static class InputWording
     public static string? FromLocal(string? local, TimeZoneInfo zone)
     {
         if (!DateTime.TryParse(local, CultureInfo.InvariantCulture, DateTimeStyles.None, out var clock))
+            return null;
+        // A picker reports years such as 0002 while a year is being typed. The first and last have no moment in every zone.
+        if (clock.Year is 1 or 9999)
             return null;
         clock = DateTime.SpecifyKind(clock, DateTimeKind.Unspecified);
         var offset = zone.IsAmbiguousTime(clock) ? zone.GetAmbiguousTimeOffsets(clock).Min() : zone.GetUtcOffset(clock);

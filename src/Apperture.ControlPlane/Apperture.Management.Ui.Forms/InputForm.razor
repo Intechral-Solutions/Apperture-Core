@@ -5,7 +5,7 @@
     {
         var id = FieldId(field.Name);
         var problem = Model.VisibleProblemOf(field.Name);
-        var limits = InputWording.Limits(field);
+        var limits = InputWording.Limits(field, TimeZone ?? TimeZoneInfo.Utc);
         var note = Note(field);
         <div class="ui-form-field" @key="field.Name">
             @if (field.Type == InputType.YesNo)
@@ -37,11 +37,16 @@
                           SecretStored="@Model.IsSecretStored(field.Name)" />
             @if (problem is not null)
             {
-                <div id="@(id + "-problem")" class="mt-1 text-xs text-error" role="alert">@problem</div>
+                <div id="@(id + "-problem")" class="mt-1 text-xs text-error" role="@(Model.ShowsAllProblems ? "alert" : "status")">@problem</div>
             }
             @if (note is not null)
             {
                 <div id="@(id + "-note")" class="mt-1 text-xs @(IsStartingProblem(field) ? "text-warning" : "text-muted")">@note</div>
+            }
+            @if (CanKeep(field))
+            {
+                @* A browser reports nothing when the value that is shown already is chosen again. *@
+                <button type="button" class="ui-link text-xs" aria-label="@($"Keep this value: {field.Label ?? field.Name}")" @onclick="() => Enter(field.Name, Model.Text(field.Name))">Keep this value</button>
             }
             @if (ReturnLabel(field) is { } label && !Disabled)
             {
@@ -62,6 +67,9 @@
     [Parameter] public bool Disabled { get; set; }
 
     [Parameter] public TimeZoneInfo? TimeZone { get; set; }
+
+    /// <summary>Offers to fix a value that comes from a setting, for values that are saved and used again later.</summary>
+    [Parameter] public bool OffersKeep { get; set; }
 
     [Parameter] public EventCallback OnChanged { get; set; }
 
@@ -119,6 +127,10 @@
             return fromSetting ? $"Left empty, so the integration's saved setting is used: {shown}." : $"Left empty, so the default is used: {shown}.";
         return fromSetting ? $"From the integration's saved setting. A change here is for this {Purpose} only." : null;
     }
+
+    private bool CanKeep(InputField field) =>
+        OffersKeep && !Disabled && !Model.IsEntered(field.Name) && Model.Starting(field.Name).Source == InputSources.Setting
+        && Model.StartingText(field.Name) is not null && !string.IsNullOrWhiteSpace(Model.Text(field.Name));
 
     private string? ReturnLabel(InputField field)
     {

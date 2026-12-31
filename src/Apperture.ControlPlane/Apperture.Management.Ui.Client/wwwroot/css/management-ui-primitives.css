@@ -1655,6 +1655,12 @@ textarea.ui-input {
   max-width: 36rem;
 }
 
+.ui-form-field .ui-link {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  margin-right: 0.75rem;
+}
+
 .ui-form-field__label {
   display: block;
   font-size: 0.875rem;

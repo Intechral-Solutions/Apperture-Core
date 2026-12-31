@@ -106,7 +106,7 @@
                     <input class="ui-input mt-1" @bind="_editName" />
                 </div>
                 <div class="mt-3 text-xs text-muted">Leave secret fields blank to keep the current stored value.</div>
-                <ModuleInputForm @ref="_editFormView" @key="_editForm" Model="_editForm!" Purpose="connection" Disabled="_saveEditLoading" />
+                <ModuleInputForm @ref="_editFormView" @key="_editForm" Model="_editForm!" Purpose="connection" Disabled="_saveEditLoading" OnChanged="StateHasChanged" />
                 <div class="mt-3 flex gap-2">
                     <button type="button"
                             class="btn btn-primary"

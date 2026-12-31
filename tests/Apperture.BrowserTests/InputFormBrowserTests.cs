@@ -63,8 +63,8 @@ public sealed class InputFormBrowserTests(BrowserHarness harness)
 
         // How a date is typed depends on the language of the browser, so these are filled in as a value.
         await page.GetByLabel("Due").FillAsync("2026-01-31");
-        await page.GetByLabel("Closing time").FillAsync("14:30:00");
-        await page.GetByLabel("Changed since").FillAsync("2026-07-01T10:00:00");
+        await page.GetByLabel("Closing time").FillAsync("14:30:05");
+        await page.GetByLabel("Changed since").FillAsync("2026-07-01T10:00:05");
         await page.GetByLabel("Wait").FillAsync("01:30:00");
         await page.GetByLabel("Address").FillAsync("https://example.com");
         await page.Locator("#run-input-choice").WaitForAsync();

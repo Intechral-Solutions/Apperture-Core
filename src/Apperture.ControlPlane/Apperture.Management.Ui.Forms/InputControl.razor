@@ -50,13 +50,14 @@
             break;
 
         case InputType.Time:
-            <input @ref="_element" type="time" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@Text" disabled="@Disabled"
+            <input @ref="_element" type="time" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@InputWording.ToPicker(Text)" disabled="@Disabled"
                    aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Changed" />
             break;
 
         case InputType.DateTime:
             <span class="ui-choice-row">
-                <input @ref="_element" type="datetime-local" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@InputWording.ToLocal(Text, Zone)" disabled="@Disabled"
+                <input @ref="_element" @key="_shown" type="datetime-local" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@InputWording.ToLocal(Text, Zone)"
+                       min="@Moment(Field.Min)" max="@Moment(Field.Max)" disabled="@Disabled"
                        aria-label="@AriaLabel" aria-describedby="@($"{Id}-zone {DescribedBy}".Trim())" aria-invalid="@Invalid" aria-required="@Required" @onchange="MomentChanged" />
                 <span id="@(Id + "-zone")" class="text-xs text-muted">@Zone.Id</span>
             </span>
@@ -100,6 +101,7 @@
     private static readonly Lazy<IReadOnlyList<string>> ZoneNames = new(() => TimeZoneInfo.GetSystemTimeZones().Select(z => z.Id).ToList());
 
     private ElementReference _element;
+    private int _shown;
 
     [Parameter, EditorRequired] public InputField Field { get; set; } = default!;
 
@@ -154,5 +156,15 @@
 
     private Task Changed(ChangeEventArgs e) => TextChanged.InvokeAsync(e.Value?.ToString() ?? "");
 
-    private Task MomentChanged(ChangeEventArgs e) => TextChanged.InvokeAsync(InputWording.FromLocal(e.Value?.ToString(), Zone) ?? "");
+    private string? Moment(object? limit) => limit is null ? null : InputWording.ToLocal(InputField.ToText(limit), Zone);
+
+    private Task MomentChanged(ChangeEventArgs e)
+    {
+        var typed = e.Value?.ToString();
+        var text = InputWording.FromLocal(typed, Zone) ?? "";
+        // A time that the clock skips was moved to the value shown before: draw the box again, or it keeps what was typed.
+        if (text.Length > 0 && string.Equals(text, Text, StringComparison.Ordinal))
+            _shown++;
+        return TextChanged.InvokeAsync(text);
+    }
 }

@@ -49,7 +49,7 @@
             else
             {
                 <div>This procedure no longer asks for these saved values: @string.Join(", ", unusable). The schedule starts nothing until they are removed.</div>
-                <button type="button" class="ui-toolbar-btn mt-2" @onclick="_form.RemoveUnknown">Remove them</button>
+                <button type="button" class="ui-toolbar-btn mt-2" @onclick="RemoveUnknownAsync">Remove them</button>
             }
         </div>
     }
@@ -58,7 +58,7 @@
         <div>
             <div class="text-sm font-semibold text-heading">Inputs</div>
             <div class="text-xs text-muted">A value you leave alone or empty follows the integration's settings and the defaults each time the schedule runs.</div>
-            <ModuleInputForm @ref="_formView" @key="_form" Model="_form" Purpose="schedule" OnChanged="OnChanged" />
+            <ModuleInputForm @ref="_formView" @key="_form" Model="_form" Purpose="schedule" OffersKeep="true" OnChanged="OnChanged" />
         </div>
     }
 </div>
@@ -104,7 +104,9 @@
     public bool HasChanges => _form is { HasChanges: true } || ChosenProcedureId is not null;
 
     /// <summary>Shows every problem and moves to the first one. True when the inputs can be saved.</summary>
-    public Task<bool> TrySendAsync() => _formView?.TrySendAsync() ?? Task.FromResult(true);
+    public Task<bool> TrySendAsync() =>
+        // The reference outlives a form that is no longer shown, so the model decides.
+        _form is { Specification.Fields.Count: > 0 } && _formView is not null ? _formView.TrySendAsync() : Task.FromResult(true);
 
     /// <summary>The schedule was saved, so leaving the page loses nothing.</summary>
     public void MarkSaved() => _form?.MarkSaved();
@@ -145,6 +147,12 @@
             if (key == _loadKey)
                 _error = ex.Message;
         }
+    }
+
+    private Task RemoveUnknownAsync()
+    {
+        _form?.RemoveUnknown();
+        return OnChanged.InvokeAsync();
     }
 
     private async Task SelectAsync(string? procedureId)

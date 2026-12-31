@@ -60,7 +60,7 @@ Each type has its own control in every form:
 | Time zone | A text box that suggests the known names |
 | Secret | A password box. A stored value is never shown |
 
-The form uses the server's own check while the operator types. A value left alone is not sent, so the run follows the setting. A chosen value stays, even when it equals the setting today. "Use the setting" or "Use the default" undoes the choice. File upload, approver and recurrence are reserved for later.
+The form uses the server's own check while the operator types. A value left alone is not sent, so the run follows the setting. A chosen value stays when the setting changes later. On a schedule, "Keep this value" fixes a value that equals the setting today. "Use the setting" or "Use the default" undoes the choice. File upload, approver and recurrence are reserved for later.
 
 ## Rules for values
 

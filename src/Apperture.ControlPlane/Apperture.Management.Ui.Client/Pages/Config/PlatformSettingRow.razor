@@ -56,7 +56,7 @@
                 }
                 else
                 {
-                    var limits = InputWording.Limits(Field);
+                    var limits = InputWording.Limits(Field, TimeZone ?? TimeZoneInfo.Utc);
                     <div class="ui-setting-control">
                         <InputControl @ref="_control"
                                       Field="Field"
@@ -66,7 +66,7 @@
                                       Disabled="IsSaving"
                                       HasProblem="@(Row.Problem is not null || Problem is not null)"
                                       AriaLabel="@Row.DisplayName"
-                                      DescribedBy="@(limits is null ? null : $"setting-{Row.Key}-limits")"
+                                      DescribedBy="@DescribedBy(limits)"
                                       TimeZone="TimeZone"
                                       SecretStored="Row.IsSecretConfigured" />
                         @if (limits is not null)
@@ -157,7 +157,9 @@
 
     @if (Problem is { } problem)
     {
-        <PageMessage Kind="PageMessageKind.Error" Class="mt-2" Message="@problem" />
+        <div id="@($"setting-{Row.Key}-problem")">
+            <PageMessage Kind="PageMessageKind.Error" Class="mt-2" Message="@problem" />
+        </div>
     }
     else if (IsTarget && CanEdit && IsRequired && NeedsValue)
     {
@@ -206,6 +208,12 @@
 
     private InputControl? _control;
     private bool _wasFocused;
+
+    private string? DescribedBy(string? limits)
+    {
+        var ids = $"{(Problem is null ? null : $"setting-{Row.Key}-problem")} {(limits is null ? null : $"setting-{Row.Key}-limits")}".Trim();
+        return ids.Length == 0 ? null : ids;
+    }
 
     private bool NeedsValue => PlatformSettingUiHelpers.IsSecret(Row.InputKind, Row.IsSensitive) ? !Row.IsSecretConfigured : string.IsNullOrWhiteSpace(Row.CurrentValue);
 

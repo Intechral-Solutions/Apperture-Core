@@ -1,6 +1,7 @@
 using System.Linq;
 using Apperture.Core.Application.Connector;
 using Apperture.Core.Domain.Connector;
+using Apperture.Shared.Kernel.Inputs;
 using Apperture.Core.Security.Secrets.Abstractions;
 using Apperture.Core.Security.Secrets.Models;
 
@@ -251,6 +252,19 @@ public sealed class ConnectionSecretMaterialProvisioner
     }
 
     /// <summary>
+    /// The values as the connector reads them: "True" and "1" become "true", and a port of "2222.0" becomes "2222". The same value
+    /// written another way is then no change. Text, and a value that does not fit its field, stay as they are.
+    /// </summary>
+    public static Dictionary<string, string> ToStoredForm(ConnectorDefinition definition, IReadOnlyDictionary<string, string> config) =>
+        config.ToDictionary(
+            c => c.Key,
+            c => FindConfigField(definition, c.Key) is { Type: not (InputType.Text or InputType.LongText) } field
+                && field.ToInput(required: false).TryRead(Readable(field, c.Value), out var value, out _) && value is not null
+                    ? InputField.ToText(value)
+                    : c.Value,
+            StringComparer.Ordinal);
+
+    /// <summary>
     /// The check of values that a request gives. A stored value that the request leaves alone is not looked at, so an older
     /// connection stays editable.
     /// </summary>
@@ -260,13 +274,20 @@ public sealed class ConnectionSecretMaterialProvisioner
         foreach (var key in given)
         {
             if (config.TryGetValue(key, out var value)
-                && definition.ConnectionFields.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.Ordinal)) is { IsSecret: false } field
-                && !field.ToInput(required: false).TryRead(value, out _, out var problem))
+                && FindConfigField(definition, key) is { } field
+                && !field.ToInput(required: false).TryRead(Readable(field, value), out _, out var problem))
             {
                 throw new InvalidConnectionRequestException(problem!.Message);
             }
         }
     }
+
+    private static ConnectionFieldDescriptor? FindConfigField(ConnectorDefinition definition, string key) =>
+        definition.ConnectionFields.FirstOrDefault(f => !f.IsSecret && string.Equals(f.Key, key, StringComparison.Ordinal));
+
+    /// <summary>Connectors have always read 1 and 0 as yes and no.</summary>
+    private static string Readable(ConnectionFieldDescriptor field, string value) =>
+        field.Type != InputType.YesNo ? value : value.Trim() switch { "1" => "true", "0" => "false", _ => value };
 
     private static void ValidateConfigKeys(
         ConnectorDefinition definition, IReadOnlyDictionary<string, ConnectionFieldDescriptor> fieldsByKey, IReadOnlyDictionary<string, string> config)

@@ -172,7 +172,7 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
         return Plans.GetOrAdd(type, InputClassReader.Read);
     }
 
-    internal void ThrowIfFaulty()
+    public void ThrowIfFaulty()
     {
         if (Faults.Count > 0)
         {

@@ -61,7 +61,7 @@ public sealed class InputFormModel
     /// <summary>True when anything would be lost by leaving the form.</summary>
     public bool HasChanges => _removeUnknown || _states.Values.Any(s => s.IsChanged);
 
-    /// <summary>True once the operator tried to send the form. Problems are then shown at every field, not only at those they left.</summary>
+    /// <summary>True once the operator tried to send the form. Problems are then shown at every field, not only at those they changed.</summary>
     public bool ShowsAllProblems { get; private set; }
 
     public bool IsSecretStored(string name) => _storedSecrets.Contains(name);
@@ -117,7 +117,10 @@ public sealed class InputFormModel
     /// <summary>What is wrong with a field now. Null when it can be sent.</summary>
     public string? ProblemOf(string name) => Problem(_states[name]);
 
-    /// <summary>The problem to show at a field: not before the operator has been there, or has tried to send the form.</summary>
+    /// <summary>
+    /// The problem to show at a field: not before the operator has changed it, or has tried to send the form. It is not held back
+    /// until they leave the field, because text that appears then would move the button they are about to press.
+    /// </summary>
     public string? VisibleProblemOf(string name)
     {
         var state = _states[name];

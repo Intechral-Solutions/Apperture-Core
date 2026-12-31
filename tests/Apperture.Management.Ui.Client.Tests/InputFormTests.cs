@@ -123,6 +123,59 @@ public sealed class InputFormTests : BunitContext
         form.FindAll("button").Should().BeEmpty("the setting is used already");
     }
 
+    /// <summary>A browser reports nothing when the button that is chosen already is chosen again, so there is a button for it.</summary>
+    [Fact]
+    public void A_value_from_the_setting_can_be_kept_where_it_is_saved_for_later()
+    {
+        var model = Model(Field(InputType.YesNo), new InputStartingValue(true, InputSources.Setting));
+        Show(model).FindAll("button").Should().BeEmpty("a single run gives the same result either way");
+        var form = Render<InputForm>(p => p.Add(f => f.Model, model).Add(f => f.OffersKeep, true));
+
+        form.FindAll("button").Single(b => b.TextContent == "Keep this value").Click();
+
+        model.EnteredValues().Should().BeEquivalentTo(new Dictionary<string, object?> { ["value"] = true });
+        form.FindAll("button").Select(b => b.TextContent).Should().Equal("Use the setting");
+    }
+
+    [Fact]
+    public void A_time_that_the_clock_skips_is_shown_as_the_time_that_is_used_also_when_it_is_typed_twice()
+    {
+        var model = Model(Field(InputType.DateTime));
+        var form = Render<InputForm>(p => p.Add(f => f.Model, model).Add(f => f.TimeZone, London));
+        form.Find("input").Change("2026-03-29T02:30");
+        var control = form.FindComponent<InputControl>();
+        var before = control.Find("input");
+
+        before.Change("2026-03-29T01:30");
+
+        control.Find("input").GetAttribute("value").Should().Be("2026-03-29T02:30:00");
+        control.Find("input").Should().NotBeSameAs(before, "the browser keeps what was typed in a box that is not drawn again");
+    }
+
+    [Theory]
+    [InlineData("0001-01-01T00:00")]
+    [InlineData("9999-12-31T23:59")]
+    [InlineData("nonsense")]
+    public void A_date_that_is_only_half_typed_is_no_value(string typed)
+    {
+        var model = Model(Field(InputType.DateTime));
+        var form = Render<InputForm>(p => p.Add(f => f.Model, model).Add(f => f.TimeZone, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo")));
+
+        form.Find("input").Change(typed);
+
+        model.EnteredValues().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Limits_of_a_date_and_time_are_named_on_the_operators_clock()
+    {
+        var model = Model(new InputField { Name = "value", Type = InputType.DateTime, Min = new DateTimeOffset(2026, 7, 1, 8, 0, 0, TimeSpan.Zero) });
+        var form = Render<InputForm>(p => p.Add(f => f.Model, model).Add(f => f.TimeZone, London));
+
+        form.Find("#run-input-value-limits").TextContent.Should().Be("2026-07-01 09:00:00 (Europe/London) or more.");
+        form.Find("input").GetAttribute("min").Should().Be("2026-07-01T09:00:00");
+    }
+
     [Fact]
     public void A_yes_or_no_without_a_setting_can_be_cleared()
     {
@@ -159,15 +212,15 @@ public sealed class InputFormTests : BunitContext
             new InputField { Name = "first", Type = InputType.Text, Label = "First", Required = true },
             new InputField { Name = "second", Type = InputType.Text, Label = "Second", Required = true }));
         var form = Show(model);
-        form.FindAll("[role=alert]").Should().BeEmpty();
+        form.FindAll(".text-error").Should().BeEmpty();
         model.Missing.Should().Equal("First", "Second");
 
         form.Find("#run-input-second").Input("x");
         form.Find("#run-input-second").Input("");
-        form.FindAll("[role=alert]").Select(e => e.TextContent).Should().Equal("Second is required.");
+        form.FindAll(".text-error").Select(e => e.TextContent).Should().Equal("Second is required.");
 
         form.InvokeAsync(() => form.Instance.TrySendAsync());
-        form.FindAll("[role=alert]").Select(e => e.TextContent).Should().Equal("First is required.", "Second is required.");
+        form.FindAll(".text-error").Select(e => e.TextContent).Should().Equal("First is required.", "Second is required.");
         form.Find("#run-input-first").GetAttribute("aria-invalid").Should().Be("true");
         JSInterop.Invocations.Should().ContainSingle(i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase), "the cursor goes to the first problem");
     }
@@ -184,7 +237,7 @@ public sealed class InputFormTests : BunitContext
         form.Find("input").Input(typed);
 
         model.Text("value").Should().Be(typed);
-        form.FindAll("[role=alert]").Should().ContainSingle();
+        form.FindAll(".text-error").Should().ContainSingle();
         model.TrySend().Should().BeFalse();
     }
 
@@ -236,7 +289,7 @@ public sealed class InputFormTests : BunitContext
         var form = Show(model);
 
         form.Find("#run-input-rows").GetAttribute("value").Should().Be("many");
-        form.FindAll("[role=alert]").Should().ContainSingle();
+        form.FindAll(".text-error").Should().ContainSingle();
         model.Enter("name", "Bob");
         model.TrySend().Should().BeTrue("the damaged value was not touched");
         model.ChangedValues().Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Bob" });

@@ -25,7 +25,8 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
         IntegrationProcedureItemDto[] procedures = [Item("daily", "Daily files", "flow"), Item("trans", "TRANS files", "flow"), Item("other", "Something else", "other-flow")];
         _client.Setup(c => c.GetIntegrationProceduresAsync("int-1", It.IsAny<CancellationToken>())).ReturnsAsync(new IntegrationProcedureListDto(true, procedures));
         _client.Setup(c => c.GetIntegrationProcedureAsync("int-1", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, string id, CancellationToken _) => new IntegrationProcedureDetailDto(
+            .ReturnsAsync((string _, string id, CancellationToken _) => id == "other" ? new IntegrationProcedureDetailDto(
+                id, "Asks for nothing", null, null, "workflow", "other-flow", true, [], null, new Dictionary<string, InputStartingValueDto>()) : new IntegrationProcedureDetailDto(
                 id, "Procedure " + id, null, null, "workflow", "flow", true, [],
                 new InputSpecification("test", 1,
                 [
@@ -49,6 +50,20 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
 
         fields.Instance.Problems.Should().BeEmpty();
         fields.Instance.EnteredInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Ada" }, "the setting is looked up at each firing");
+    }
+
+    /// <summary>The form of the first procedure is gone, so what is missing in it stops nothing.</summary>
+    [Fact]
+    public async Task Another_procedure_that_asks_for_nothing_can_be_saved()
+    {
+        var fields = Render<ScheduleProcedureFields>(p => p.Add(c => c.IntegrationId, "int-1"));
+        fields.Find("select").Change("daily");
+        fields.WaitForElement("#schedule-input-name");
+
+        fields.Find("select").Change("other");
+
+        fields.FindAll("#schedule-input-name").Should().BeEmpty();
+        (await fields.InvokeAsync(fields.Instance.TrySendAsync)).Should().BeTrue();
     }
 
     [Fact]
@@ -100,7 +115,7 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
 
         fields.Instance.ChangedInputs.Should().BeNull();
         fields.Find("#schedule-input-rows").GetAttribute("value").Should().Be("many");
-        fields.FindAll("[role=alert]").Should().ContainSingle();
+        fields.FindAll(".text-error").Should().ContainSingle();
         fields.FindAll("button").Single(b => b.TextContent == "Use the setting").Click();
 
         fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["rows"] = null });

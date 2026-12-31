@@ -47,6 +47,21 @@ public sealed class UnsavedChangesGuardTests : BunitContext
         Path.Should().Be("/other?from=x");
     }
 
+    /// <summary>The router keeps the same page, and so the same guard, when only the item in the address differs.</summary>
+    [Fact]
+    public void The_next_item_on_the_same_page_is_guarded_again()
+    {
+        var guard = ShowGuard();
+        guard.InvokeAsync(() => Navigation.NavigateTo("/form/b"));
+        guard.Find("[data-testid=confirm-accept]").Click();
+        Path.Should().Be("/form/b");
+
+        guard.InvokeAsync(() => Navigation.NavigateTo("/form/c"));
+
+        Path.Should().Be("/form/b");
+        guard.FindAll("[data-testid=confirm-cancel]").Should().ContainSingle();
+    }
+
     [Fact]
     public void A_form_that_was_saved_is_left_without_a_question()
     {

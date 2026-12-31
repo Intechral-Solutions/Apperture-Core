@@ -35,9 +35,12 @@ public static class InputFormModels
         var fields = connector.Fields.Select(AsInput).ToList();
         var saved = config?
             .Where(c => fields.Any(f => f.Name == c.Key && f.Type != InputType.Secret))
-            .ToDictionary(c => c.Key, c => JsonSerializer.SerializeToElement(c.Value), StringComparer.Ordinal);
+            .ToDictionary(c => c.Key, c => JsonSerializer.SerializeToElement(fields.Any(f => f.Name == c.Key && f.Type == InputType.YesNo) ? YesNo(c.Value) : c.Value), StringComparer.Ordinal);
         return new InputFormModel(new InputSpecification(connector.Id, 1, fields), saved: saved, storedSecrets: storedSecrets);
     }
+
+    /// <summary>Connections were saved with 1 and 0 as well, and the server reads them the same way.</summary>
+    private static string YesNo(string stored) => stored.Trim() switch { "1" => "true", "0" => "false", _ => stored };
 
     private static InputField AsInput(ConnectionFieldCatalogDto field) =>
         field.Input ?? new InputField

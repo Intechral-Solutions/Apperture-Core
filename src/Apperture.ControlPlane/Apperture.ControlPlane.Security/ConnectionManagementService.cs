@@ -143,6 +143,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         foreach (var kv in normalizedSecretRefs)
             ValidateIncomingSecretRef(def, kv.Key, kv.Value);
         ApplyCampusNexusAuthModeDefault(def, normalizedConfig);
+        normalizedConfig = ConnectionSecretMaterialProvisioner.ToStoredForm(def, normalizedConfig);
 
         return await unit.ExecuteAsync(
             new AuditedOperation(AuditActionNames.ConnectionCreated, AuditActor.CurrentPrincipal),
@@ -296,12 +297,14 @@ public sealed class ConnectionManagementService : IConnectionManagementService
                         .OrderBy(k => k, StringComparer.Ordinal).ToList();
 
                 ApplyCampusNexusAuthModeDefault(def, nextConfig);
+                nextConfig = ConnectionSecretMaterialProvisioner.ToStoredForm(def, nextConfig);
                 var nameChanged = request.Name is not null && !string.Equals(request.Name, fresh.Name, StringComparison.Ordinal);
 
                 // The connector's defaults are applied to the stored config too before comparing: a legacy row that never stored
-                // the default must not make a request that changes nothing look like a change to it.
+                // the default, or wrote "True" for "true", must not make a request that changes nothing look like a change to it.
                 var baselineConfig = new Dictionary<string, string>(fresh.Config, StringComparer.Ordinal);
                 ApplyCampusNexusAuthModeDefault(def, baselineConfig);
+                baselineConfig = ConnectionSecretMaterialProvisioner.ToStoredForm(def, baselineConfig);
                 var configChanged = ChangedKeys(baselineConfig, nextConfig);
                 var refsChanged = ChangedKeys(fresh.SecretRefs, workingSecretRefs);
 
