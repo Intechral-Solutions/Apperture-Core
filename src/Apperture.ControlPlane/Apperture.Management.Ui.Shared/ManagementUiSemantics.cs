@@ -116,7 +116,7 @@ public static class ManagementUiSemantics
             "running" or "in_progress" or "inprogress" or "claimed" or "pending" or "queued" or "starting" =>
                 ManagementStatusSemantic.Pending,
             "cancelled" or "canceled" => ManagementStatusSemantic.Warning,
-            "parked" => ManagementStatusSemantic.Warning,
+            "parked" or "held" => ManagementStatusSemantic.Warning,
             "interrupted" => ManagementStatusSemantic.Warning,
             _ => ManagementStatusSemantic.Neutral
         };

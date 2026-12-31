@@ -70,6 +70,8 @@ public sealed class WorkflowExternalControlService : IWorkflowExternalControlSer
         string controlKind,
         CancellationToken cancellationToken)
     {
+        // Without the lock a worker could hold or end the run after its status was read here, and the request would wait for ever.
+        await WaitingRun.LockRequestAsync(_db, runId.Value, cancellationToken);
         var run = await _db.OperationRuns
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == runId.Value, cancellationToken);
@@ -90,6 +92,7 @@ public sealed class WorkflowExternalControlService : IWorkflowExternalControlSer
         {
             if (string.Equals(run.Status, WorkflowLifecycleStatusNames.Completed, StringComparison.Ordinal) ||
                 string.Equals(run.Status, WorkflowLifecycleStatusNames.Failed, StringComparison.Ordinal) ||
+                string.Equals(run.Status, WorkflowLifecycleStatusNames.Held, StringComparison.Ordinal) ||
                 string.Equals(run.Status, WorkflowLifecycleStatusNames.Cancelled, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException($"Run {runId.Value} is not eligible for park from status '{run.Status}'.");

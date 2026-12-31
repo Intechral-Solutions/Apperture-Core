@@ -21,6 +21,7 @@ Operators need a truthful answer to: "What did this run produce?"
    - Workflow: last step in the linear completion path.
    - Operation: single handler step.
    - Do **not** capture on failure or cancel; do **not** persist per-step outputs.
+   - *Amended on 2026-12-31 (SDK-8.2c):* the summary of each completed workflow step's return value is kept on its step row and shown on the run's page. The value itself is still kept for the last step only. The display policy of ADR-0020 applies to the summary too.
 
 3. **Status vocabulary**
    - `none`: no capture attempted (legacy runs, non-terminal).

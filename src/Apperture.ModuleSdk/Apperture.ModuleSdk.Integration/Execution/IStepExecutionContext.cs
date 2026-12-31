@@ -39,4 +39,29 @@ public interface IStepExecutionContext : IModulePlatformEmitContext
     /// </summary>
     /// <exception cref="IntegrationConfigurationException">A saved value breaks its rules, or a required setting is missing. The message names every such setting.</exception>
     ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default) where T : class;
+
+    /// <summary>
+    /// Which attempt at this step this is. 1 for the first. It is higher when an earlier attempt was interrupted, and then some or all of the
+    /// step's work may already have been done.
+    /// </summary>
+    int Attempt => 1;
+
+    /// <summary>
+    /// Saves data for the steps after this one, as JSON of at most <see cref="StepData.MaxBytes"/> bytes. It is saved together with the
+    /// outcome of this step, so nothing is saved when the step fails or is interrupted. Calling it again replaces the data. Operators do not
+    /// see it, but it is stored as plain text, so it must not contain secrets.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The data is too large.</exception>
+    void SaveStepData<T>(T data) where T : class =>
+        throw new NotSupportedException("This host does not keep step data.");
+
+    /// <summary>
+    /// What an earlier step of the same run saved with <see cref="SaveStepData{T}"/>. It is there also when another worker, or the same one
+    /// after a restart, continues the run. Memory of the worker is not.
+    /// </summary>
+    /// <exception cref="StepDataMissingException">
+    /// The step saved nothing. This also happens when it was interrupted and an operator confirmed that its work was done.
+    /// </exception>
+    ValueTask<T> ReadStepDataAsync<T>(string stepName, CancellationToken cancellationToken = default) where T : class =>
+        throw new NotSupportedException("This host does not keep step data.");
 }

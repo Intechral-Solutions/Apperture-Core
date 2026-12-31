@@ -156,6 +156,29 @@ public static partial class AuditEvents
             RunRelated(runId, resourceContextId),
             ("runId", runId), ("instanceId", instanceId), ("definitionId", definitionId), ("runStatus", runStatus));
 
+    public static string HeldStepDecidedAction(bool isWorkflow) =>
+        isWorkflow ? AuditActionNames.WorkflowRunHeldStepDecided : AuditActionNames.OperationRunHeldStepDecided;
+
+    /// <summary>An operator decided about the interrupted step a run was held at, and the run was released.</summary>
+    public static AuditEvent HeldStepDecided(
+        bool isWorkflow,
+        string runId,
+        string instanceId,
+        string definitionId,
+        string stepName,
+        int attempt,
+        string? holdReason,
+        string decision,
+        string? reason,
+        string? resourceContextId) =>
+        Created(
+            HeldStepDecidedAction(isWorkflow),
+            Target(isWorkflow ? AuditTargetTypes.WorkflowRun : AuditTargetTypes.OperationRun, runId),
+            AuditOutcomeCodes.Succeeded,
+            RunRelated(runId, resourceContextId),
+            ("runId", runId), ("instanceId", instanceId), ("definitionId", definitionId), ("stepName", stepName), ("attempt", attempt),
+            ("holdReason", holdReason), ("decision", decision), ("reason", reason));
+
     /// <summary>
     /// An operator asked for a failed or cancelled workflow run to be retried and the retry's durable start request committed. The
     /// target is the run being retried; <paramref name="retryRunId"/> is the run created for the retry. Through blocked-work

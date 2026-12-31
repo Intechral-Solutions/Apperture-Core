@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Apperture.Core.Application.Execution;
 using Apperture.Core.Domain.Workflow;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -6,8 +7,8 @@ using Microsoft.Extensions.Options;
 namespace Apperture.Core.Application.PlatformEvents;
 
 /// <summary>
-/// Best-effort platform-owned observer for terminal workflow/operation runs (Epic 103D).
-/// Does not affect run terminal state when emission fails.
+/// Best-effort platform-owned observer for workflow/operation runs that ended (Epic 103D) or that wait for an operator.
+/// Does not affect the run when emission fails.
 /// </summary>
 public sealed class ExecutionLifecyclePlatformEventEmitter
 {
@@ -79,6 +80,48 @@ public sealed class ExecutionLifecyclePlatformEventEmitter
                 "Execution lifecycle platform event emit failed (best-effort). RunId={RunId} TerminalStatus={TerminalStatus}",
                 context.RunId,
                 context.TerminalStatus);
+        }
+    }
+
+    /// <summary>Emits <see cref="PlatformEventTypes.ExecutionRunHeld"/> after the run was saved as held.</summary>
+    public async ValueTask TryEmitHeldAsync(ExecutionHeldContext context, CancellationToken cancellationToken = default)
+    {
+        if (!_options.Value.Enabled || !_options.Value.ExecutionLifecycle.Enabled)
+            return;
+
+        try
+        {
+            var data = new Dictionary<string, object?>
+            {
+                [PlatformEventDataProperties.ExecutionKind] = context.ExecutionKind,
+                [PlatformEventDataProperties.DefinitionId] = context.DefinitionId,
+                [PlatformEventDataProperties.Status] = WorkflowLifecycleStatusNames.Held,
+                [PlatformEventDataProperties.StepName] = context.StepName,
+                [PlatformEventDataProperties.HoldReason] = context.HoldReason,
+                [PlatformEventDataProperties.HoldMessage] = RunHolds.Describe(context.HoldReason, context.StepName),
+            };
+            await _emitter.EmitAsync(
+                new PlatformEventEmitRequest(
+                    PlatformEventTypes.ExecutionRunHeld,
+                    PlatformEventSources.PlatformRuntime,
+                    JsonSerializer.Serialize(data, JsonOptions),
+                    context.HeldAtUtc,
+                    PlatformEventSeverities.Warning,
+                    Subject: $"run:{context.RunId}",
+                    DedupeKey: $"{context.RunId}:held:{context.StepName}:{context.Attempt}",
+                    IntegrationId: context.IntegrationId,
+                    ModuleId: context.ModuleId,
+                    ProcedureId: context.ProcedureId,
+                    RunId: context.RunId,
+                    ScheduleId: context.ScheduleId,
+                    CorrelationId: context.CorrelationId,
+                    CausationId: context.CausationId,
+                    ResourceContextId: context.ResourceContextId),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The platform event for a held run could not be emitted (best-effort). RunId={RunId}", context.RunId);
         }
     }
 

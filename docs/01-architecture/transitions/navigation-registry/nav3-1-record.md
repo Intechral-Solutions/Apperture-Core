@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`: built and tested locally, not merged |
+| Status | `merged` (PR #62, 2026-12-31) |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [Program gate](../../rc1-program-gate.md), section 6.11 |
 
@@ -88,4 +88,8 @@ The run records are kept with the project's delivery evidence, outside this repo
 
 ## 6. Pull request and closure
 
-The pull request, its checks and the merge are recorded here after the merge.
+| | |
+|---|---|
+| PR | #62, head `de8cde32cf984990a9c9bb64e3bbf8afa84c8a9f`, base `54c3ff5a` |
+| Required checks at the PR head (run 52958875760) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `e415811142b08e9aebf93cbe5684a1088ba1c8c0` (2026-12-31) |

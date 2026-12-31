@@ -72,7 +72,7 @@ public sealed class IntegrationSdkPublicApiSnapshotTests
             var allowed = type.IsInterface
                 || type.IsEnum
                 || type.Name.EndsWith("Exception", StringComparison.Ordinal)
-                || type.Name is nameof(OperatorExecutionResult) or nameof(OperatorRunOutput);
+                || type.Name is nameof(OperatorExecutionResult) or nameof(OperatorRunOutput) or nameof(StepData);
             Assert.True(allowed, $"{type.FullName} should remain a narrow execution contract.");
         }
     }
