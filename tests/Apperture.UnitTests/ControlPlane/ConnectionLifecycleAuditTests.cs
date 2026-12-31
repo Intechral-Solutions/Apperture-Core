@@ -244,7 +244,7 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
         await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
             "Renamed", new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = "true" }, null));
 
-        _unit.Single(AuditActionNames.ConnectionUpdated).Fields["configChanged"].Should().BeEquivalentTo(Array.Empty<string>());
+        _unit.Single(AuditActionNames.ConnectionUpdated).Fields.Should().NotContainKey("configChanged");
     }
 
     /// <summary>A connection saved before its fields had kinds must stay editable.</summary>
