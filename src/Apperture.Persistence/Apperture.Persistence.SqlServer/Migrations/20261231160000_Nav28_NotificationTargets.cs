@@ -22,7 +22,8 @@ namespace Apperture.Persistence.SqlServer.Migrations;
 /// <para><b>Requirements.</b> SQL Server 2017 or later, and database compatibility level 130 or higher.</para>
 /// <para><b>Upgrade.</b> Stop the hosts first. An earlier host reads the dropped column.</para>
 /// <para><b>Rollback.</b> <c>Down</c> restores the empty column and drops the targets. Addresses do not come back, so an earlier release
-/// opens these notifications at their own page or the inbox. Restore the backup to keep them.</para>
+/// opens these notifications at their own page or the inbox. Templates keep their targets, which an earlier release does not read, so what
+/// it sends afterwards has no link either. Restore the backup to keep the addresses.</para>
 /// </remarks>
 [DbContext(typeof(AppertureDbContext))]
 [Migration(MigrationId)]
@@ -98,7 +99,7 @@ public partial class Nav28_NotificationTargets : Migration
                 {{{pages}}};
 
             DECLARE @Found TABLE (
-                [Row] int IDENTITY PRIMARY KEY, [DefinitionId] nvarchar(64) NOT NULL, [Parent] nvarchar(max) NOT NULL,
+                [Row] int IDENTITY PRIMARY KEY, [DefinitionId] nvarchar(64) NOT NULL, [Parent] nvarchar(4000) NOT NULL,
                 [KeyName] nvarchar(400) NOT NULL, [Address] nvarchar(max) NULL);
             WITH [Templates] AS (
                 SELECT [Id], CASE WHEN ISJSON([TemplateJson]) = 1 THEN [TemplateJson] ELSE N'{}' END AS [Json]
@@ -117,12 +118,12 @@ public partial class Nav28_NotificationTargets : Migration
             WHERE s.[key] COLLATE Latin1_General_100_CI_AS = N'variants'
               AND p.[key] COLLATE Latin1_General_100_CI_AS = N'actionUrl'
               -- A path cannot name these, and no notification kind has such a name.
-              AND v.[key] NOT LIKE N'%["\]%';
+              AND v.[key] NOT LIKE N'%["\]%' AND LEN(v.[key]) <= 400;
 
             DECLARE @Row int = 1, @Last int = (SELECT MAX([Row]) FROM @Found), @Converted int = 0, @Cleared int = 0;
             WHILE @Row <= @Last
             BEGIN
-                DECLARE @DefinitionId nvarchar(64), @Parent nvarchar(max), @KeyName nvarchar(400), @Address nvarchar(max);
+                DECLARE @DefinitionId nvarchar(64), @Parent nvarchar(4000), @KeyName nvarchar(400), @Address nvarchar(max);
                 DECLARE @Source nvarchar(64) = NULL, @ViewName nvarchar(64) = NULL, @Target nvarchar(max) = NULL;
                 SELECT @DefinitionId = [DefinitionId], @Parent = [Parent], @KeyName = [KeyName],
                        @Address = REPLACE([Address], N' ', N'')

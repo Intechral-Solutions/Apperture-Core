@@ -120,6 +120,9 @@ public sealed partial class NotificationTemplateValidator : INotificationTemplat
         if (target is null)
             return;
 
+        foreach (var name in target.Unknown?.Keys ?? [])
+            issues.Add(new($"{pathPrefix}.target", $"target has no property named {name}."));
+
         if (target.Source == NotificationTargetSources.None)
         {
             if (target.View is not null)

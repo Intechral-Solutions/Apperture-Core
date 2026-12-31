@@ -6,6 +6,8 @@ Epic 77C added operator-facing cutover status and reusable preflight checks for 
 
 ## Cutover status API
 
+> The cutover is over, and this release no longer has this status call. The list is kept as a record (checked 2026-12-31).
+
 `GET /api/notification-diagnostics/cutover-status`
 
 Returns:

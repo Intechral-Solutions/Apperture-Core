@@ -55,7 +55,16 @@ Recorded here after they ran.
 
 ## 5. Independent review
 
-Recorded here after the review.
+A fresh reviewer read commit `11992908` before anything was compiled. They found no way for an outside address to be reached through a target. Six findings, all answered:
+
+| # | Finding | Answer |
+|---|---|---|
+| 1 | Serious: one test call did not match a changed method, so its project would not compile | Fixed |
+| 2 | Serious if true: SQL Server may refuse an `nvarchar(max)` path in `JSON_MODIFY` | The path is `nvarchar(4000)` |
+| 3 | Medium: the test for a missing id used a notification that was never sent | The test now has a recipient, and checks the status and the email, with and without the id |
+| 4 | Minor: an address could be saved, unread, as an unknown property of `target` | Unknown properties of `target` are refused |
+| 5 | Minor: the rollback note left out the templates | Added |
+| 6 | Minor: three older guides named a setting or a check that is not there | The guides say so |
 
 ## 6. Evidence
 

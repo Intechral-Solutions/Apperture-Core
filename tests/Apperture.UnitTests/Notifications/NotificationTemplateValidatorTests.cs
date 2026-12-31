@@ -48,6 +48,7 @@ public sealed class NotificationTemplateValidatorTests
         Issues($$$"""{ "variants": { "activation": { "actionUrl": "{{{address}}}" } } }""").Should().Equal("variants.activation.actionUrl");
         Issues($$$"""{ "target": { "source": "{{{address}}}" } }""").Should().Equal("template.target.source");
         Issues($$$"""{ "target": { "source": "integration", "view": "{{{address}}}" } }""").Should().Equal("template.target.view");
+        Issues($$$"""{ "target": { "source": "integration", "url": "{{{address}}}" } }""").Should().Equal("template.target");
     }
 
     [Theory]

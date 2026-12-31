@@ -110,6 +110,24 @@ public sealed class NotificationInstanceCoordinatorTests
         public ValueTask RecordPageViewedAsync(string principalUserId, IReadOnlyList<string> inboxItemIds, CancellationToken cancellationToken = default) => default;
     }
 
+    /// <summary>One person who receives the built-in notification by email.</summary>
+    private static async Task SubscribeOwnerAsync(AppertureDbContext db)
+    {
+        db.Users.Add(new UserEntity { Id = "user-1", DisplayName = "Owner", EmailAddress = "owner@test.com" });
+        await db.SaveChangesAsync();
+
+        await new SqlNotificationSubscriptionStore(db).AddAsync(
+            new NotificationSubscriptionCreateCommand(
+                NotificationDefinitionIds.PlatformScheduleExpectedRunMissing,
+                null,
+                NotificationRecipientKinds.Principal,
+                "user-1",
+                NotificationDeliveryModes.Immediate,
+                NotificationSubscriptionOrigins.AdminAssigned,
+                true,
+                null));
+    }
+
     private static NotificationMatchResult Matched(string definitionId, string kind) =>
         new(definitionId, NotificationMatchStatus.Matched, kind, kind, null, new NotificationRenderContext([]));
 
@@ -159,23 +177,28 @@ public sealed class NotificationInstanceCoordinatorTests
         instance.RenderContextJson.Should().Contain("Campus Nexus Prod");
     }
 
-    [Fact]
-    public async Task A_notification_whose_event_lacks_the_id_is_still_sent_without_a_target()
+    [Theory]
+    [InlineData("run-1")]
+    [InlineData(null)]
+    public async Task A_notification_is_sent_with_or_without_the_id_it_would_open(string? runId)
     {
         await using var db = CreateDb();
         await SeedBuiltInDefinitionAsync(db);
-        var definition = db.NotificationDefinitions.Single();
-        definition.TemplateJson =
+        await SubscribeOwnerAsync(db);
+        db.NotificationDefinitions.Single().TemplateJson =
             """{"schemaVersion":"apperture.notification.template/v1","subject":"s","summary":"s","bodyText":"b","target":{"source":"run"}}""";
         await db.SaveChangesAsync();
-        var envelope = NotificationEvaluationTestHelpers.SampleMissingEvent("int-1", "inc-1") with { RunId = null };
+        var envelope = NotificationEvaluationTestHelpers.SampleMissingEvent("int-1", "inc-1") with { RunId = runId };
         var context = new NotificationRuleEvaluationContext(
             NotificationEvaluationSourceKind.PlatformEvent, envelope, null, envelope.RecordedAtUtc);
 
         await CreateCoordinator(db).TryCreateFromMatchAsync(
             Matched(NotificationDefinitionIds.PlatformScheduleExpectedRunMissing, NotificationKinds.Activation), context);
 
-        db.NotificationInstances.Single().TargetType.Should().BeNull();
+        var instance = db.NotificationInstances.Single();
+        instance.Status.Should().Be(NotificationInstanceStatuses.Pending);
+        (instance.TargetType, instance.TargetId).Should().Be((runId is null ? null : "run", runId));
+        db.NotificationDeliveryOutbox.Should().ContainSingle(x => x.RecipientEmail == "owner@test.com");
     }
 
     [Fact]
@@ -279,20 +302,7 @@ public sealed class NotificationInstanceCoordinatorTests
     {
         await using var db = CreateDb();
         await SeedBuiltInDefinitionAsync(db);
-        db.Users.Add(new UserEntity { Id = "user-1", DisplayName = "Owner", EmailAddress = "owner@test.com" });
-        await db.SaveChangesAsync();
-
-        var subStore = new SqlNotificationSubscriptionStore(db);
-        await subStore.AddAsync(
-            new NotificationSubscriptionCreateCommand(
-                NotificationDefinitionIds.PlatformScheduleExpectedRunMissing,
-                null,
-                NotificationRecipientKinds.Principal,
-                "user-1",
-                NotificationDeliveryModes.Immediate,
-                NotificationSubscriptionOrigins.AdminAssigned,
-                true,
-                null));
+        await SubscribeOwnerAsync(db);
 
         var sut = CreateCoordinator(db);
         var envelope = NotificationEvaluationTestHelpers.SampleMissingEvent("int-1", "inc-1");

@@ -185,7 +185,7 @@ public sealed class Epic77NotificationDefinitionAuthoringUiTests
                 severityValue: null,
                 moduleId: null,
                 propertyFilters: []),
-            TemplateJson: NotificationTemplateDocumentBuilder.Build("Subject", "Summary", "Body", null, null, []),
+            TemplateJson: NotificationTemplateDocumentBuilder.Build("Subject", "Summary", "Body", null, null, null, []),
             CreatedAtUtc: DateTimeOffset.UtcNow,
             UpdatedAtUtc: DateTimeOffset.UtcNow,
             ToastEnabledByDefault: true);
