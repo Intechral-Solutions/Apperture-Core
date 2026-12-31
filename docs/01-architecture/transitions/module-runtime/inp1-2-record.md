@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`: reviewed. The full suites on the merged code are still to run |
+| Status | `in review`, not merged. Reviewed, and the complete suites pass locally |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.10 and the [operator input conventions](../../../05-modules/operator-input-conventions.md) |
 | How to use it | [Launch inputs in the module authoring guide](../../../05-modules/module-authoring-guide.md#launch-inputs-operations-and-procedures) |
@@ -81,9 +81,20 @@ These are checks made during the work. They are not the final evidence.
 | `7c7e34dd` | 936 unit tests of this area, all 592 management page tests | Passed |
 | `63bde57c` | 723 unit tests for inputs and schedules, 22 database and HTTP tests of this change | Passed |
 
-Then SDK-8.2b (PR #59) and NAV-2.7 (PR #60, `621a28e7`) were merged into this branch before they reached `master`. Three files conflicted: the transitions index and the two schedule pages. On the merged code all 6,900 unit tests that can run on Linux and all 721 page tests passed.
+Then SDK-8.2b (PR #59) and NAV-2.7 (PR #60) were merged into this branch. Three files conflicted: the transitions index and the two schedule pages. The complete suites ran on that code, one at a time:
 
-The full suites are still to be added.
+| Suite | Commit | Result |
+|---|---|---|
+| Unit | `db269be1` | 6,901 passed, 4 skipped |
+| Management UI components | `db269be1` | 722 passed |
+| Architecture, host diagnostics, end to end | `db269be1` | 39, 7 and 1 passed |
+| Management UI shared code | `aceb9d81` | 1,707 passed |
+| SQL and HTTP, in five parts that together hold every test | `aceb9d81` | 4,615 passed |
+| Browser, on a fresh clone | `ed63bab9` | 396 passed, 5 skipped. This one ran as a formal verification of the exact commit |
+
+`aceb9d81` differs from `db269be1` in one test file: a source check in the shared suite still named the old variable of the schedule form. It failed on `db269be1` and was corrected. The commits after `aceb9d81` bring in `master`, whose files were already here, and documents.
+
+The SQL suite does not fit in one run on this machine. One part stopped at its time limit without a result, at 60 and again at 90 minutes, and passed when it was split. These runs used lower processor and memory limits than the runner's defaults, to leave room for other work.
 
 ## 6. Independent review
 
@@ -118,4 +129,4 @@ What the tests do not show: the database test for A6 corrects the schedule direc
 
 ## 8. Pull request and closure
 
-None yet.
+The pull request, its checks and the merge are recorded here after the merge.
