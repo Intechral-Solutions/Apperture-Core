@@ -127,6 +127,11 @@ preconditions() {
     fs=$(stat -f -c %T "$RUNNER_HOME")
     case "$fs" in v9fs|9p|drvfs|fuseblk|cifs|smb2) refuse "runner home $RUNNER_HOME is on $fs; credentials need a Linux filesystem (set APPERTURE_RUNNER_HOME)" ;; esac
     RUN_DIR="$RUNNER_HOME/runs/$RUN_ID"; STATE_DIR="$RUN_DIR/state"
+    # Local iterations share one package folder, so a new run neither downloads nor stores its own copy. A verification
+    # restores into its own empty folder, which is deleted when it ends. NuGet locks its folders through
+    # the scratch folder, so runs that share packages must share that too.
+    if [ "$MODE" = verify ]; then PACKAGE_CACHE=run-owned; PACKAGES_DIR="$RUN_DIR/nuget"; SCRATCH_DIR="$RUN_DIR/nuget-scratch"
+    else PACKAGE_CACHE=shared; PACKAGES_DIR="$RUNNER_HOME/packages/nuget"; SCRATCH_DIR="$RUNNER_HOME/packages/scratch"; fi
     PREFIX="apperture-runner-$RUN_ID--"; NET_NAME="${PREFIX}net"; SQL_NAME="${PREFIX}sql"; SFTP_NAME="${PREFIX}sftp"
     UIDGID="$(id -u):$(id -g)"
     [ "$MODE" = teardown ] || [ "$MODE" = status ] && return 0
@@ -175,6 +180,11 @@ validate_local() {
         check_browser_pin
     fi
     [ "$FILTER_SET" = false ] || check_project
+    # Without its packages a built test project runs no tests: say so before starting. A run that still has a package
+    # folder of its own was built before local runs shared one.
+    if [ "$NO_BUILD" = true ] && { [ -d "$RUN_DIR/nuget" ] || ! compgen -G "$PACKAGES_DIR/*" > /dev/null; }; then
+        refuse "--no-build needs the packages of the build in the shared folder $PACKAGES_DIR: run once without --no-build"
+    fi
     if [ "$HONESTY" = true ] && [ "$CONFIGURATION" != Release ]; then refuse "--honesty checks the Release build: use --configuration Release"; fi
     if [ "$FIXTURES" = true ] || [ "$BROWSER" = true ]; then
         [ -n "${SQL_IMAGE:-}" ] || refuse "fixture-config-missing: runner.conf has no SQL_IMAGE"
@@ -443,6 +453,7 @@ write_records() {
         printf '"selection":{"project":%s,"filter":%s,"configuration":%s,"noBuild":%s,"fixtures":%s,"browser":%s,"honesty":%s},' \
             "$(jsn "$PROJECT")" "$([ "$FILTER_SET" = true ] && js "$FILTER" || printf null)" "$(js "$CONFIGURATION")" "$(jb "$NO_BUILD")" \
             "$(jb "$FIXTURES")" "$(jb "$BROWSER")" "$(jb "$HONESTY")"
+        printf '"packageCache":%s,' "$(js "$PACKAGE_CACHE")"
         printf '"source":%s,"images":%s,"fixtures":%s,"steps":%s,"tests":%s,"honesty":%s,' "$source" "$images" "$fixtures" \
             "$(json_join "${STEP_RECORDS[@]}")" "$TESTS_JSON" "$HONESTY_JSON"
         printf '"outputSafety":{"status":%s,"quarantined":%s},' "$(js "$SAFETY_STATUS")" "$(json_strings "${QUARANTINED[@]}")"
@@ -481,6 +492,7 @@ finalize() {
     CURRENT_PHASE=teardown
     teardown_resources
     if [ -n "$CHILD_PID" ]; then kill -TERM "$CHILD_PID" 2>/dev/null || true; wait "$CHILD_PID" 2>/dev/null || true; CHILD_PID=''; fi
+    remove_run_caches
     # 2. Output safety, after the step processes ended (teardown keeps secrets.lst): any file holding a secret leaves the record.
     CURRENT_PHASE=output-safety
     matches=$(scan_for_secrets "$STATE_DIR/secrets.lst" "$LOG_DIR" "$RESULTS_DIR" "$EVID_DIR") || rc=$?
@@ -559,6 +571,7 @@ cmd_teardown() {
     [ ! -d "$RUN_DIR" ] || lock_run
     ATTEMPT=teardown; STATE_DIR="$RUN_DIR/state"
     teardown_resources
+    [ -z "${LOCK_FD:-}" ] || remove_run_caches    # no lock: the run had no folder when this started
     rm -f "$STATE_DIR/secrets.lst" 2>/dev/null || true
     for rec in "${CLEANUP_ACTIONS[@]}"; do say "$rec"; done
     [ ${#CLEANUP_ACTIONS[@]} -gt 0 ] || [ ${#CLEANUP_PROBLEMS[@]} -gt 0 ] || say "nothing of run $RUN_ID to remove"
