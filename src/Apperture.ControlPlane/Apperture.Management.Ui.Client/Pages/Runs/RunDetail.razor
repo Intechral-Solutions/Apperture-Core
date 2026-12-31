@@ -75,6 +75,16 @@
         </ActionFeedback>
     }
 
+    @* Also shown after a refresh that failed, so that a reason someone is typing is not lost. *@
+    @if (_detail?.Hold is { } hold && _unavailable is null or ItemReadStatus.Failed)
+    {
+        @* A new hold is a new question, so nothing typed for the last one stays. *@
+        <HeldRunPanel @key="@($"{RunId}:{hold.StepName}:{hold.Attempt}")"
+                      Hold="@hold"
+                      CanDecide="@CanDecideHeldStep"
+                      OnDecide="DecideHeldStepAsync" />
+    }
+
     @if (_unavailable is { } unavailable)
     {
         <ItemUnavailable Item="run" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
@@ -88,15 +98,6 @@
         @if (!string.IsNullOrEmpty(_anchorNotice))
         {
             <PageMessage Kind="PageMessageKind.Info" Message="@_anchorNotice" />
-        }
-
-        @if (_detail.Hold is { } hold)
-        {
-            @* A new hold is a new question, so nothing typed for the last one stays. *@
-            <HeldRunPanel @key="@($"{RunId}:{hold.StepName}:{hold.Attempt}")"
-                          Hold="@hold"
-                          CanDecide="@(GetAction("execution.held_step.decide")?.AvailabilityState == "available")"
-                          OnDecide="DecideHeldStepAsync" />
         }
 
         <RunSummaryBand Detail="@_detail"
@@ -753,6 +754,9 @@
             ? string.Empty
             : RunScheduleOperatorUiHelpers.BuildRunDetailSubtitle(_detail);
 
+    private bool? CanDecideHeldStep =>
+        GetAction("execution.held_step.decide") is { } action ? action.AvailabilityState == "available" : null;
+
     private bool CanInvoke(string actionKind) =>
         !_loading && string.Equals(GetAction(actionKind)?.AvailabilityState, "available", StringComparison.Ordinal);
 
@@ -930,7 +934,7 @@
     {
         await InvokeActionAsync(
             () => Client.CancelRunAsync(RunId),
-            ok: _ => "Cancel requested. A running step is told to stop within a few seconds, and work it has already done is not undone. Refresh to see the outcome.");
+            ok: _ => "Cancel requested. A running step is told to stop within a few seconds, and work it has already done is not undone. A run that is held or parked ends at once. Refresh to see the outcome.");
     }
 
     private async Task RetryAsync()

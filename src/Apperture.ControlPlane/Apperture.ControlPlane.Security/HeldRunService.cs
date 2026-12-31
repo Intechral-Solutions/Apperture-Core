@@ -18,10 +18,11 @@ public interface IHeldRunService
 }
 
 /// <param name="StepName">The step the operator decided about.</param>
-/// <param name="Attempt">The attempt the operator saw. When the run has moved on since, the decision is refused.</param>
+/// <param name="Attempt">The attempt the operator saw. When the run has moved on since, the decision is refused. Required: an operation's
+/// first attempt is 0, so a missing number must not be read as one.</param>
 /// <param name="Decision">See <see cref="StepDecisionNames"/>.</param>
 /// <param name="Reason">Why. Required to confirm that the step is done, because the run then relies on the operator's word.</param>
-public sealed record HeldStepDecision(string StepName, int Attempt, string Decision, string? Reason)
+public sealed record HeldStepDecision(string StepName, int? Attempt, string Decision, string? Reason)
 {
     public const int ReasonMaxLength = 512;
 
@@ -31,6 +32,7 @@ public sealed record HeldStepDecision(string StepName, int Attempt, string Decis
         { Decision: not (StepDecisionNames.Repeat or StepDecisionNames.Done) } =>
             $"decision must be '{StepDecisionNames.Repeat}' or '{StepDecisionNames.Done}'.",
         { StepName: null or "" } => "stepName is required.",
+        { Attempt: null } => "attempt is required.",
         { Decision: StepDecisionNames.Done } when string.IsNullOrWhiteSpace(Reason) => "A reason is required to confirm that a step is done.",
         { Reason.Length: > ReasonMaxLength } => $"reason exceeds {ReasonMaxLength} characters.",
         _ => null
@@ -103,7 +105,7 @@ public sealed class HeldRunService : IHeldRunService
                 await _db.SaveChangesAsync(ct);
                 await transaction.StageAsync(
                     AuditEvents.HeldStepDecided(
-                        isWorkflow, held.Run.Id, held.Run.WorkflowInstanceId, held.Run.DefinitionId, decision.StepName, decision.Attempt,
+                        isWorkflow, held.Run.Id, held.Run.WorkflowInstanceId, held.Run.DefinitionId, decision.StepName, decision.Attempt!.Value,
                         holdReason, decision.Decision, reason, held.Run.ResourceContextId),
                     ct);
                 return new HeldStepDecisionResult(runId, decision.StepName, decision.Decision);

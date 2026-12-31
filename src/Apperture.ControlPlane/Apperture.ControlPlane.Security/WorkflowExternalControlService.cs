@@ -70,6 +70,8 @@ public sealed class WorkflowExternalControlService : IWorkflowExternalControlSer
         string controlKind,
         CancellationToken cancellationToken)
     {
+        // Without the lock a worker could hold or end the run after its status was read here, and the request would wait for ever.
+        await WaitingRun.LockRequestAsync(_db, runId.Value, cancellationToken);
         var run = await _db.OperationRuns
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == runId.Value, cancellationToken);

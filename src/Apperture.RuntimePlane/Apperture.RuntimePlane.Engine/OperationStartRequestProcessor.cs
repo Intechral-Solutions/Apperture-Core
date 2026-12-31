@@ -125,6 +125,20 @@ public sealed class OperationStartRequestProcessor
             StepTimeLimitSettings.KeyOfOperation(definition.Id.Value),
             _logger,
             cancellationToken);
+
+        // Read before the step begins: a worker that stops while reading has not interrupted anything.
+        IReadOnlyDictionary<string, object?>? parameters = null;
+        Exception? unreadable = null;
+        try
+        {
+            var inputs = await LaunchInputs.ForOperationAsync(_procedures, definition, rows.Request.ProcedureId, cancellationToken);
+            parameters = InputReading.ReadAcceptedRequest(rows.Request.ParametersJson, inputs);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            unreadable = ex;
+        }
+
         var repeats = definition.SafeToRepeat ? definition.RepeatLimit ?? StepRepeats.Default : 0;
         var begin = await _claims.SaveAsync(
             claim, (request, token) => StartStepAsync(request, stepName, repeats, token), cancellationToken);
@@ -137,15 +151,9 @@ public sealed class OperationStartRequestProcessor
         if (begin.Value.Started is not { } step)
             return;
 
-        IReadOnlyDictionary<string, object?>? parameters;
-        try
+        if (unreadable is not null)
         {
-            var inputs = await LaunchInputs.ForOperationAsync(_procedures, definition, step.Rows.Request.ProcedureId, cancellationToken);
-            parameters = InputReading.ReadAcceptedRequest(step.Rows.Request.ParametersJson, inputs);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            await FailAsync(claim, ex, step, events: null, cancellationToken);
+            await FailAsync(claim, unreadable, step, events: null, cancellationToken);
             return;
         }
 
@@ -304,20 +312,21 @@ public sealed class OperationStartRequestProcessor
             return new StepBegin();
         }
 
+        // An operation has one step, named after the operation. Attempts from before the module renamed it are attempts at the same step.
         var attempts = await _db.OperationStepInstances
-            .Where(x => x.OperationInstanceId == rows.Instance.Id && x.StepName == stepName)
+            .Where(x => x.OperationInstanceId == rows.Instance.Id)
             .ToListAsync(cancellationToken);
-        var latest = attempts.Count == 0 ? -1 : attempts.Max(x => x.Attempt); // The first attempt of an operation has always been 0.
+        var latest = attempts.MaxBy(x => x.Attempt);
         switch (InterruptedRuns.Decide(attempts, repeats))
         {
             case StepStart.Skip:
                 return new StepBegin(Confirmed: await FinishAsync(rows, stepName, RunOutputCapture.TryCapture(null), cancellationToken));
             case StepStart.Hold:
                 var reason = repeats > 0 ? RunHoldReasonNames.InterruptedRepeatedly : RunHoldReasonNames.Interrupted;
-                return new StepBegin(Held: ApplyHeld(rows, stepName, latest, reason));
+                return new StepBegin(Held: ApplyHeld(rows, latest!.StepName, latest.Attempt, reason));
         }
 
-        var attempt = latest + 1;
+        var attempt = latest is null ? 0 : latest.Attempt + 1; // The first attempt of an operation has always been 0.
         rows.Instance.CurrentStepName = stepName;
         rows.Instance.Version += 1;
         _db.OperationStepInstances.Add(new OperationStepInstanceEntity

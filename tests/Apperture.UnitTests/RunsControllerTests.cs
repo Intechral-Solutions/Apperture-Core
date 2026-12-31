@@ -243,6 +243,7 @@ public sealed class RunsControllerTests
         (await Decide(new StubHeldRunService(), decision)).Should().BeOfType<AcceptedResult>();
         (await Decide(new StubHeldRunService(), decision with { Decision = "maybe" })).Should().BeOfType<BadRequestObjectResult>();
         (await Decide(new StubHeldRunService(), decision with { Decision = "done" })).Should().BeOfType<BadRequestObjectResult>("a reason is required");
+        (await Decide(new StubHeldRunService(), decision with { Attempt = null })).Should().BeOfType<BadRequestObjectResult>("0 is an attempt of its own");
         (await Decide(new StubHeldRunService(missing: true), decision)).Should().BeOfType<NotFoundResult>();
         (await Decide(new StubHeldRunService(new UnauthorizedAccessException()), decision)).Should().BeOfType<ForbidResult>();
         (await Decide(new StubHeldRunService(new InvalidOperationException("moved on")), decision)).Should().BeOfType<ConflictObjectResult>();

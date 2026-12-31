@@ -181,7 +181,7 @@ An Apperture **module** packages **workflow definitions** and **step implementat
 - Sending email or invoking notification orchestrators
 - Writing operational outcomes to `IAuditService` (audit is for governance actions)
 - Storing or transporting connection secrets in workflow parameters or event payloads
-- Emitting **platform** run lifecycle types (`apperture.execution.run.completed`, `apperture.execution.run.failed`) — the platform owns those
+- Emitting **platform** run lifecycle types (`apperture.execution.run.completed`, `apperture.execution.run.failed`, `apperture.execution.run.held`) — the platform owns those
 - Custom Management UI panels (`.Ui` projects are not loaded by the shell today)
 - Message-bus-style orchestration or implicit handlers
 
@@ -461,6 +461,8 @@ new OperationDefinition(id, "Refresh", ModuleId, OperationCategory.Command, null
   }
   ```
 
+  Do not rely on it to keep an unsafe step from running twice. When the database cannot be reached or the worker lost the run, the report is not saved, and a step marked as safe runs again. After a time limit the run fails and after a cancel it is cancelled, also when the step throws this.
+
 - **After an operator confirms a step as done,** the next step runs. The confirmed one never returned, so nothing it would have [saved for later steps](#data-for-later-steps) is there.
 
 What to watch for in the step itself:
@@ -473,6 +475,8 @@ What to watch for in the step itself:
 - **When a step fails**, its warning and error events are saved. Its other events are not, because they could announce work that did not succeed.
 
 ### Data for later steps
+
+What a workflow step returns is for people: a short summary of it is kept with each completed step and shown on the run's page, so return no secrets. What the next steps need is saved separately.
 
 A step of a workflow can leave a small object for the steps after it:
 
@@ -740,7 +744,7 @@ Payload rules: camelCase keys; required properties per manifest; max serialized 
 
 ### Platform-owned lifecycle events
 
-The platform emits `apperture.execution.run.completed` and `apperture.execution.run.failed` via `ExecutionLifecyclePlatformEventEmitter` **after** terminal run state is committed. Emission is **best-effort** (does not change run status).
+The platform emits `apperture.execution.run.completed`, `apperture.execution.run.failed` and `apperture.execution.run.held` via `ExecutionLifecyclePlatformEventEmitter` **after** the run's state is committed. Emission is **best-effort** (does not change run status).
 
 | Setting | Default | Notes |
 |---------|---------|-------|

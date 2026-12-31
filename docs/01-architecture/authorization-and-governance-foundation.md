@@ -60,7 +60,7 @@ Cancellation reuses the **same executable permission model** as workflow start/r
   - module-owned workflow → `workflow.execute` at `module:{moduleId}`
   - otherwise → `workflow.start` at instance
 
-Control plane persists durable cancel intent (`POST /api/runs/{runId}/cancel`); the instance-plane worker observes intent and transitions run/instance to the terminal `cancelled` state cooperatively at safe execution boundaries.
+Control plane persists durable cancel intent (`POST /api/runs/{runId}/cancel`); the instance-plane worker observes intent and transitions run/instance to the terminal `cancelled` state cooperatively at safe execution boundaries. A parked or held run has no worker, so the control plane ends it itself, in the same transaction.
 
 ### Workflow retry (retry-as-new-run control surface)
 

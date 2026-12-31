@@ -21,11 +21,28 @@ public sealed class ControlCenterScopingTests
         var recent = await harness.SeedOperationRunAsync("canvas-id", now.AddDays(-2), status: "held");
         var oldest = await harness.SeedOperationRunAsync("canvas-id", now.AddDays(-9), status: "held");
         await harness.SeedOperationRunAsync("other-id", now.AddDays(-3), status: "held");
-        await harness.SeedFailedRunAsync("canvas-id", now.AddMinutes(-1));
+        var failed = await harness.SeedFailedRunAsync("canvas-id", now.AddMinutes(-1));
 
-        var items = await harness.AttentionService.ListAttentionAsync(now.AddHours(-24), take: 2, resourceContextId: "canvas-id");
+        (await ListAsync(10)).Should().Equal(("runHeld", oldest.Id), ("runHeld", recent.Id), ("executionFailed", failed.Id));
+        (await ListAsync(2)).Should().Equal([("runHeld", oldest.Id), ("executionFailed", failed.Id)], "held runs must not hide a new failure");
+        (await ListAsync(1)).Should().Equal(("runHeld", oldest.Id));
 
-        items.Select(i => (i.AttentionKind, i.RelatedActivityId)).Should().Equal(("runHeld", oldest.Id), ("runHeld", recent.Id));
+        async Task<IEnumerable<(string, string?)>> ListAsync(int take) =>
+            (await harness.AttentionService.ListAttentionAsync(now.AddHours(-24), take, resourceContextId: "canvas-id"))
+                .Select(i => (i.AttentionKind, i.RelatedActivityId));
+    }
+
+    [Fact]
+    public async Task A_held_run_of_a_schedule_points_to_the_schedule()
+    {
+        await using var harness = await ControlCenterTestHarness.CreateAsync();
+        var run = await harness.SeedOperationRunAsync("canvas-id", status: "held");
+        run.CorrelationKey = "schedule:nightly";
+        await harness.Db.SaveChangesAsync();
+
+        var items = await harness.AttentionService.ListAttentionAsync(DateTimeOffset.MinValue, take: 10, resourceContextId: "canvas-id");
+
+        items.Select(i => (i.TargetKind, i.TargetId)).Should().Equal(("schedule", "nightly"));
     }
 
     [Fact]

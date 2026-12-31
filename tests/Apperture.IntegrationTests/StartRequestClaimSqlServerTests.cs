@@ -1009,6 +1009,11 @@ public sealed partial class StartRequestClaimSqlServerTests
         /// <summary>How often the module lets every step repeat. Null for the platform's default.</summary>
         public int? RepeatLimit { get; set; }
 
+        /// <summary>What the module calls the operation, and so its one step.</summary>
+        public string OperationName { get; set; } = "Act";
+
+        private Definitions Module => new(TimeLimit, SafeToRepeat, RepeatLimit, OperationName);
+
         /// <summary>The integration the seeded run belongs to.</summary>
         public string? Integration { get; set; }
 
@@ -1028,7 +1033,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         }
 
         /// <summary>A workflow of two steps, or the one step an operation has.</summary>
-        public string[] StepNames => _workflow ? ["one", "two"] : ["Act"];
+        public string[] StepNames => _workflow ? ["one", "two"] : [OperationName];
 
         public string FirstStep => StepNames[0];
 
@@ -1103,10 +1108,10 @@ public sealed partial class StartRequestClaimSqlServerTests
             services.AddClaimedStepExecution();
             services.AddSingleton(code);
             services.AddScoped<IWorkflowExecutor, StepExecutor>();
-            services.AddSingleton<IWorkflowDefinitionResolver>(new Definitions(TimeLimit, SafeToRepeat, RepeatLimit));
-            services.AddSingleton<IOperationRegistryService>(new Definitions(TimeLimit, SafeToRepeat, RepeatLimit));
+            services.AddSingleton<IWorkflowDefinitionResolver>(Module);
+            services.AddSingleton<IOperationRegistryService>(Module);
             services.AddSingleton<IIntegrationSettingDefinitionRegistry>(new CompositeIntegrationSettingDefinitionRegistry(
-                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [new Definitions(TimeLimit, SafeToRepeat, RepeatLimit)]));
+                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [Module]));
             services.AddScoped<IPlatformSettingValueRepository, SqlPlatformSettingValueRepository>();
             services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
             services.AddSingleton(Unused<IModuleRegistryService>.Create());
@@ -1131,7 +1136,7 @@ public sealed partial class StartRequestClaimSqlServerTests
             _owned.Add(services);
             var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
             var executor = new ScopedStepExecutor(services.GetRequiredService<IServiceScopeFactory>());
-            var definitions = new Definitions(TimeLimit, SafeToRepeat, RepeatLimit);
+            var definitions = Module;
             var settings = scope.ServiceProvider.GetRequiredService<IIntegrationSettingsResolver>();
             if (_workflow)
             {
@@ -1260,10 +1265,10 @@ public sealed partial class StartRequestClaimSqlServerTests
         }
     }
 
-    private sealed class Definitions(TimeSpan? timeLimit, bool safeToRepeat, int? repeatLimit) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
+    private sealed class Definitions(TimeSpan? timeLimit, bool safeToRepeat, int? repeatLimit, string operationName) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
     {
         private OperationDefinition Act { get; } =
-            new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit, SafeToRepeat = safeToRepeat, RepeatLimit = repeatLimit };
+            new(new OperationId("Test.Act"), operationName, "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit, SafeToRepeat = safeToRepeat, RepeatLimit = repeatLimit };
 
         private WorkflowDefinition Flow { get; } = new(new WorkflowDefinitionId("Test.Flow"), "Flow", "Test", ["one", "two"])
         {

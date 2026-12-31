@@ -1,5 +1,6 @@
 using System.Net;
 using Apperture.Management.Client;
+using Apperture.Management.Ui.Client.Molecules;
 using Apperture.Management.Ui.Client.Pages.Runs;
 using Apperture.Management.Ui.Client.Services;
 using Bunit;
@@ -26,6 +27,7 @@ public sealed class HeldRunPageTests : BunitContext
         Services.AddSingleton(capabilities.Object);
         Services.AddSingleton<IToastService>(new ToastService());
         Services.AddSingleton<ShellOrientationService>();
+        Services.AddItemUnavailable();
         _client.Setup(c => c.GetResourceContextsAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         var session = new SessionStateService(_client.Object);
         Services.AddSingleton(session);
@@ -114,6 +116,41 @@ public sealed class HeldRunPageTests : BunitContext
 
         page.FindAll("[data-testid=held-repeat], [data-testid=held-done]").Should().BeEmpty();
         page.Find("[data-testid=held-run]").TextContent.Should().Contain("You do not have permission to decide about this run.");
+    }
+
+    [Fact]
+    public void A_refresh_that_fails_keeps_the_open_question_and_what_was_typed()
+    {
+        var page = Open();
+        page.Find("[data-testid=held-done]").Click();
+        page.Find("[data-testid=held-reason]").Input("Batch 7 is at the bank.");
+        _client.Setup(c => c.GetRunAsync("r1", It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Failed<RunDetailDto>());
+
+        page.FindAll("button").First(b => b.TextContent.Trim() == "Refresh").Click();
+
+        page.WaitForAssertion(() => page.FindComponents<ItemUnavailable>().Should().ContainSingle());
+        page.Find("[data-testid=held-reason]").GetAttribute("value").Should().Be("Batch 7 is at the bank.");
+        page.Find("[data-testid=held-run]").TextContent.Should().NotContain("You do not have permission", "the page does not know that");
+    }
+
+    [Fact]
+    public void A_run_that_may_no_longer_be_read_leaves_nothing_on_the_page()
+    {
+        var page = Open();
+        _client.Setup(c => c.GetRunAsync("r1", It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Forbidden<RunDetailDto>());
+
+        page.FindAll("button").First(b => b.TextContent.Trim() == "Refresh").Click();
+
+        page.WaitForAssertion(() => page.FindAll("[data-testid=held-run]").Should().BeEmpty());
+    }
+
+    /// <summary>The dialog gives the focus back to the button that opened it, which it finds by id.</summary>
+    [Fact]
+    public void The_choices_can_get_the_focus_back()
+    {
+        var page = Open();
+
+        page.FindAll("[data-testid=held-repeat], [data-testid=held-done]").Select(b => b.Id).Should().Equal("held-repeat", "held-done");
     }
 
     private void Allow(string state) =>

@@ -172,7 +172,7 @@ Optional fields: `durationMs`, `failedStepName`, `exceptionType`. No stack trace
 
 What the step itself reported is not in the event. It is on the run's page.
 
-**Template allowlist:** `event.*`, `event.data.executionKind`, `event.data.definitionId`, `event.data.stepName`, `event.data.holdReason`, `event.data.holdMessage`, `run.id`, `run.definitionId`, `integration.*`, `module.*`, `instance.baseUrl`
+**Template allowlist:** `event.*`, `event.data.executionKind`, `event.data.definitionId`, `event.data.status`, `event.data.stepName`, `event.data.holdReason`, `event.data.holdMessage`, `run.id`, `run.definitionId`, `integration.*`, `module.*`, `instance.baseUrl`
 
 ---
 

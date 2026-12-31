@@ -164,6 +164,90 @@ public sealed partial class StartRequestClaimSqlServerTests
         (await bench.Scratch.ScalarAsync<int>($"SELECT COUNT(*) FROM AuditLogs WHERE TargetId = N'{Run}'")).Should().Be(1, "a refused decision changes nothing");
     }
 
+    /// <summary>An operation's step is named after the operation. A module that renames it must not make an interrupted attempt look like another step's.</summary>
+    [Theory]
+    [InlineData(StepDecisionNames.Repeat, false)]
+    [InlineData(StepDecisionNames.Repeat, true)]
+    [InlineData(StepDecisionNames.Done, false)]
+    [InlineData(StepDecisionNames.Done, true)]
+    public async Task An_operation_that_was_renamed_after_the_interruption_is_held(string decision, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow: false, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, "Act");
+        bench.OperationName = "Act now";
+        var calls = new List<string>();
+
+        await ContinueAsync(bench, calls);
+
+        calls.Should().BeEmpty();
+        (await bench.ReadAsync()).Statuses.Should().AllBe("held");
+        (await bench.Scratch.ScalarAsync<string>("SELECT CurrentStepName FROM OperationInstances")).Should().Be("Act", "the operator decides about the attempt there was");
+
+        await DecideAsync(bench, new HeldStepDecision("Act", 0, decision, "Checked."));
+        await ContinueAsync(bench, calls);
+
+        var repeated = decision == StepDecisionNames.Repeat;
+        calls.Should().Equal(repeated ? ["Act now"] : Array.Empty<string>());
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Steps.Should().Equal(repeated ? ["Act:interrupted:0", "Act now:completed:1"] : ["Act:interrupted:0"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_operation_that_was_renamed_after_the_decision_keeps_it(bool rcsi)
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow: false, rcsi);
+        await DecideAsync(bench, new HeldStepDecision("Act", 0, StepDecisionNames.Done, "Checked."));
+        bench.OperationName = "Act now";
+        var calls = new List<string>();
+
+        await ContinueAsync(bench, calls);
+
+        calls.Should().BeEmpty("a confirmed step does not run again");
+        (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
+    }
+
+    /// <summary>
+    /// A worker has written that the run is held and has not committed yet. A park that arrives now must wait for it: no worker takes a held run,
+    /// so the request would stay open.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_park_that_arrives_while_the_run_is_being_held_is_refused(bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow: true, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, bench.FirstStep);
+        Task<Exception?>? park = null;
+        var commit = new BeforeCommit(async () =>
+        {
+            park = Task.Run(() => Record.ExceptionAsync(() => ParkAsync(bench)));
+            await Task.WhenAny(park, Task.Delay(TimeSpan.FromSeconds(2)));
+        });
+        BeforeSaving saving = null!;
+        saving = new BeforeSaving(db =>
+        {
+            commit.Armed = db.ChangeTracker.Entries<OperationRunEntity>().Any(x => x.Entity.Status == WorkflowLifecycleStatusNames.Held);
+            saving.Armed = !commit.Armed;
+            return Task.CompletedTask;
+        }) { Armed = true };
+        var worker = bench.Worker("B", (_, _) => Task.CompletedTask, saving, commit);
+
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await worker.ProcessAsync();
+
+        commit.Fired.Should().Be(1);
+        (await park!).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("not eligible for park from status 'held'");
+        (await bench.ReadAsync()).Statuses.Should().AllBe("held");
+        (await bench.Scratch.ScalarAsync<int>("SELECT COUNT(*) FROM WorkflowExternalControlRequests")).Should().Be(0);
+    }
+
     /// <summary>Two people choose differently, each on a connection of their own. One counts, and the other is told.</summary>
     [Theory]
     [MemberData(nameof(Cases))]
@@ -342,6 +426,14 @@ public sealed partial class StartRequestClaimSqlServerTests
             .DecideAsync(new OperationRunId(Run), decision);
         decided.Should().NotBeNull();
         return user;
+    }
+
+    private static async Task ParkAsync(Bench bench)
+    {
+        var user = NewUserId();
+        await bench.Scratch.AddUserAsync(user, NewUsername("parker"));
+        await using var db = bench.Scratch.NewDb();
+        await new WorkflowExternalControlService(db, new Rights(allowed: true), NewUnit(db, new Principal(user))).RequestParkAsync(new OperationRunId(Run));
     }
 
     private static async Task CancelAsync(Bench bench, bool workflow)

@@ -12,15 +12,15 @@
         {
             <div class="mt-1 text-sm text-muted" data-testid="held-step-message">@Hold.StepMessage</div>
         }
-        @if (CanDecide)
+        @if (CanDecide == true)
         {
             <div class="mt-3 flex flex-wrap gap-2">
-                <button type="button" class="ui-toolbar-btn" data-testid="held-repeat" @onclick="() => Open(Repeat)">Run the step again</button>
-                <button type="button" class="ui-toolbar-btn" data-testid="held-done" @onclick="() => Open(Done)">The step is done, go on</button>
+                <button type="button" id="held-repeat" class="ui-toolbar-btn" data-testid="held-repeat" @onclick="() => Open(Repeat)">Run the step again</button>
+                <button type="button" id="held-done" class="ui-toolbar-btn" data-testid="held-done" @onclick="() => Open(Done)">The step is done, go on</button>
             </div>
             <div class="mt-2 text-xs text-muted">To end the run instead, use Cancel at the top of the page.</div>
         }
-        else
+        else if (CanDecide == false)
         {
             <div class="mt-2 text-xs text-muted">You do not have permission to decide about this run.</div>
         }
@@ -65,7 +65,8 @@
 
     [Parameter, EditorRequired] public RunHoldDto Hold { get; set; } = null!;
 
-    [Parameter] public bool CanDecide { get; set; }
+    /// <summary>Null while the server has not said.</summary>
+    [Parameter] public bool? CanDecide { get; set; }
 
     /// <summary>Sends the decision. Throw to keep the dialog open and show the failure.</summary>
     [Parameter, EditorRequired] public Func<HeldStepDecisionRequest, Task> OnDecide { get; set; } = null!;

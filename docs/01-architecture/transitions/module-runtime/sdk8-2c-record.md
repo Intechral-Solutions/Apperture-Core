@@ -24,7 +24,7 @@ When a worker stops, crashes or loses the database in the middle of a step, nobo
 | C6 | A decision needs permission to control the run, is audited with its reason, and counts only for the attempt the operator saw. Of two at the same time, one counts |
 | C7 | A cancel ends a held or parked run at once. A cancel that was asked for first wins over a hold |
 | C8 | A later step on another worker reads what an earlier step saved. Nothing is kept from an attempt that did not complete |
-| C9 | A held run is on Control Center however old it is, in the run list, and in a platform event |
+| C9 | A held run is on Control Center however old it is, in the run list, and in a platform event when the installation has turned lifecycle events on |
 | C10 | The worker does not start when a rule names a step that does not exist, or gives a number that cannot apply |
 
 `StartRequestClaimSqlServerTests` shows C1 to C8 on SQL Server.
@@ -35,7 +35,7 @@ When a worker stops, crashes or loses the database in the middle of a step, nobo
 - **For steps:** `StepOutcomeUnknownException`, `Attempt`, `SaveStepData` and `ReadStepDataAsync` on the step context.
 - **Database:** one migration, `Sdk82c_HeldRuns`. It adds columns that may be empty and changes no data.
 - **API:** `POST /api/runs/{id}/held-step`. The run's details say why it is held.
-- **Platform event:** `apperture.execution.run.held`.
+- **Platform event:** `apperture.execution.run.held`. Off by default, like the other lifecycle events: it needs `PlatformEvents:Enabled` and `PlatformEvents:ExecutionLifecycle:Enabled`.
 - **Fixed on the way:** a cancel of a parked run was recorded but never applied, because no worker takes a parked run. H07 below shows it.
 
 **Rules of the shipped modules**
@@ -59,6 +59,11 @@ The two samples keep their batch in the worker's memory. After a worker was lost
 
 Stop the workers, start the Management Host, then start the workers. An earlier worker repeats every interrupted step and does not know a confirmed one. A run that was interrupted before the upgrade follows the new rules. Going back is described in the migration.
 
+**Known limits**
+
+- A step that reports that it cannot tell is held only when the report can be saved. When the database is away or the run was lost, a step that is marked as safe runs again. The guide for module authors says so.
+- A renamed step of a workflow fails its run, as before. A renamed operation keeps its interrupted attempts.
+
 ## 4. Mutation evidence
 
 Each mistake was made in a disposable clone at `22893f09` and made at least one SQL Server test fail. Without a mistake, the same clone passed. Row versioning was off, except for H04, H13 and half of H10.
@@ -80,3 +85,20 @@ Each mistake was made in a disposable clone at `22893f09` and made at least one 
 | H13 | Anyone may decide | 2 of 2 |
 | H14 | The run is not locked for a decision. The database still lets only one count, but the other person gets an unclear error | 2 of 2 |
 
+## 5. Review
+
+An independent reviewer read the code at `7ebbce3b` first.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| F1 | Medium | After a module renamed an operation, its interrupted or confirmed step ran again | Fixed. An operation's attempts count whatever they were called |
+| F2 | Low | A park could be recorded for a run that was being held at that moment, and would stay open | Fixed. A park or resume locks the start request first |
+| F3 | Low | The guide promised more for `StepOutcomeUnknownException` than holds | Guide and section 3 say when it is not held |
+| F4 | Low | A decision without an attempt was read as attempt 0 | Fixed. It is refused |
+| F5 | Low | The platform event is off by default, and that was not said | Said in C9, section 2 and the guide |
+| F6 | Low | Many held runs could hide new failures on Control Center | Fixed. Up to half of the places stay free for them |
+| F7 | Low | ADR-0019 said that nothing of a step's return value is kept | ADR amended, guide extended |
+| F8 | Low | An operation whose worker stopped while reading the inputs was held, although its step had not begun | Fixed |
+| F9 | Low | The dialog on the run page lost the focus and, after a failed refresh, what was typed | Fixed |
+
+Five smaller remarks were followed too: the signal catalog, the authorization document, the message after a cancel, held runs of a schedule on Control Center, and a comment in the polling sample.

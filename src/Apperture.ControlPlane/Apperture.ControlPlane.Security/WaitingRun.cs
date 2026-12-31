@@ -46,15 +46,7 @@ internal sealed class WaitingRun
     /// </summary>
     public static async Task<WaitingRun?> LockAsync(AppertureDbContext db, string runId, CancellationToken cancellationToken)
     {
-        var relational = db.Database.IsRelational();
-        IClaimableStartRequest? request = await (relational
-                ? db.WorkflowStartRequests.FromSqlInterpolated($"SELECT * FROM [WorkflowStartRequests] WITH (UPDLOCK, ROWLOCK) WHERE [RunId] = {runId}")
-                : db.WorkflowStartRequests.Where(x => x.RunId == runId))
-            .SingleOrDefaultAsync(cancellationToken);
-        request ??= await (relational
-                ? db.OperationStartRequests.FromSqlInterpolated($"SELECT * FROM [OperationStartRequests] WITH (UPDLOCK, ROWLOCK) WHERE [RunId] = {runId}")
-                : db.OperationStartRequests.Where(x => x.RunId == runId))
-            .SingleOrDefaultAsync(cancellationToken);
+        var request = await LockRequestAsync(db, runId, cancellationToken);
         if (request is not { Status: WorkflowLifecycleStatusNames.Parked or WorkflowLifecycleStatusNames.Held })
             return null;
 
@@ -64,11 +56,28 @@ internal sealed class WaitingRun
             : new WaitingRun(db, request, run, null, await db.OperationInstances.SingleAsync(x => x.Id == run.WorkflowInstanceId, cancellationToken));
     }
 
-    /// <summary>The attempts at the step that the run is held at.</summary>
+    /// <summary>
+    /// Locks the run's start request until the current transaction ends, in whatever state it is. What is read of the run after this stays true
+    /// until then, because a worker locks the same row before it changes the run.
+    /// </summary>
+    public static async Task<IClaimableStartRequest?> LockRequestAsync(AppertureDbContext db, string runId, CancellationToken cancellationToken)
+    {
+        var relational = db.Database.IsRelational();
+        IClaimableStartRequest? request = await (relational
+                ? db.WorkflowStartRequests.FromSqlInterpolated($"SELECT * FROM [WorkflowStartRequests] WITH (UPDLOCK, ROWLOCK) WHERE [RunId] = {runId}")
+                : db.WorkflowStartRequests.Where(x => x.RunId == runId))
+            .SingleOrDefaultAsync(cancellationToken);
+        return request ?? await (relational
+                ? db.OperationStartRequests.FromSqlInterpolated($"SELECT * FROM [OperationStartRequests] WITH (UPDLOCK, ROWLOCK) WHERE [RunId] = {runId}")
+                : db.OperationStartRequests.Where(x => x.RunId == runId))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>The attempts at the step that the run is held at. An operation has one step, whatever it was called at each attempt.</summary>
     public async Task<IReadOnlyList<IStepAttempt>> ReadAttemptsAsync(CancellationToken cancellationToken) =>
         _workflow is null
             ? await _db.OperationStepInstances
-                .Where(x => x.OperationInstanceId == _operation!.Id && x.StepName == _operation.CurrentStepName).ToListAsync(cancellationToken)
+                .Where(x => x.OperationInstanceId == _operation!.Id).ToListAsync(cancellationToken)
             : await _db.WorkflowStepInstances
                 .Where(x => x.WorkflowInstanceId == _workflow.Id && x.StepName == _workflow.CurrentStepName).ToListAsync(cancellationToken);
 
