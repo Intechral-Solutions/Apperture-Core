@@ -128,7 +128,7 @@ public sealed class ConnectionWorkspaceRenderTests
     {
         var page = await RenderAsync(Connection(), Definition());
 
-        page.Html.Should().Contain("href=\"/components/connector/Apperture.Platform.Sql\"");
+        page.Html.Should().Contain("href=\"/components/connector/Apperture.Platform.Sql?trail=connection~conn-0001\"");
         page.Html.Should().Contain(">Platform SQL</a>");
     }
 
@@ -159,6 +159,7 @@ public sealed class ConnectionWorkspaceRenderTests
         var technical = page.Html[page.Html.IndexOf("ui-technical-details", StringComparison.Ordinal)..];
         technical.Should().Contain("conn-0001").And.Contain(SqlId);
         page.Html[..page.Html.IndexOf("ui-technical-details", StringComparison.Ordinal)]
+            .Replace("?trail=connection~conn-0001", "", StringComparison.Ordinal)
             .Should().NotContain("conn-0001", "the opaque connection id is not part of the headline content");
     }
 

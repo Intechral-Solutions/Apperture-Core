@@ -21,7 +21,6 @@
             <OwnershipChip ResourceContextId="@_detail?.ResourceContextId" />
         </ChildContent>
         <Toolbar>
-            <a href="/schedules" class="ui-toolbar-btn">Back to list</a>
             @if (_capabilities?.CanManageSchedules == true && !_editing)
             {
                 <button type="button"
@@ -86,7 +85,7 @@
                             title="This schedule moves with its integration.">
                         Move to another context…
                     </button>
-                    <a href="@($"/integrations/{Uri.EscapeDataString(attachedIntegrationId)}")">Go to integration</a>
+                    <TrailLink Href="@($"/integrations/{Uri.EscapeDataString(attachedIntegrationId)}")">Go to integration</TrailLink>
                 }
                 else
                 {
@@ -739,7 +738,7 @@
 
         Toasts.Show(ToastSeverity.Success, "Schedule deleted.");
         _confirmDeleteOpen = false;
-        Nav.NavigateTo("/schedules");
+        Nav.FollowTo("/schedules");
     }
 
     private async Task TriggerRunCycleAsync()

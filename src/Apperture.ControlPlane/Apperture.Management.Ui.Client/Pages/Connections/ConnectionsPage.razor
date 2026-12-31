@@ -14,7 +14,7 @@
         <Toolbar>
             @if (_capabilities?.CanViewConnections == true && _capabilities?.CanCreateConnections == true)
             {
-                <a href="/connections/new" class="btn btn-primary">Add connection</a>
+                <TrailLink Href="/connections/new" class="btn btn-primary">Add connection</TrailLink>
                 <button type="button"
                         class="ui-toolbar-btn"
                         disabled="@_loading"
@@ -41,7 +41,7 @@
                 Each connection is built from a connector.
                 @if (_capabilities?.CanViewConnectorDefinitions == true)
                 {
-                    <a href="@ComponentCatalogPresentation.ConnectorCatalogHref" class="ui-link">Browse the connector catalog</a>
+                    <TrailLink Href="@ComponentCatalogPresentation.ConnectorCatalogHref" class="ui-link">Browse the connector catalog</TrailLink>
                 }
             </p>
 
@@ -50,7 +50,7 @@
             {
                 <PageMessage Kind="PageMessageKind.Info">
                     Integrations in @ViewState.DescribeContext(_context.ApiFilter!) can also use
-                    <a href="/connections?context=shared" class="ui-link">@_sharedConnectionCount Shared connections</a>.
+                    <TrailLink Href="/connections?context=shared" class="ui-link">@_sharedConnectionCount Shared connections</TrailLink>.
                 </PageMessage>
             }
 
@@ -89,7 +89,7 @@
                             @foreach (var c in _connections)
                             {
                                 <tr class="cursor-pointer"
-                                    @onclick="@(() => Nav.NavigateTo("/connections/" + Uri.EscapeDataString(c.Id)))">
+                                    @onclick="@(() => Nav.FollowTo("/connections/" + Uri.EscapeDataString(c.Id)))">
                                     <td class="font-medium">@c.Name</td>
                                     @if (!string.IsNullOrWhiteSpace(c.ConnectorDisplayName))
                                     {
@@ -107,11 +107,11 @@
                                             <div class="flex flex-wrap gap-x-2 gap-y-1">
                                                 @foreach (var u in c.UsedIn)
                                                 {
-                                                    <a href="@("/modules/" + Uri.EscapeDataString(u.ModuleId))"
-                                                       class="underline text-xs hover:text-heading"
-                                                       @onclick:stopPropagation>
+                                                    <TrailLink Href="@("/modules/" + Uri.EscapeDataString(u.ModuleId))"
+                                                               class="underline text-xs hover:text-heading"
+                                                               StopClickPropagation="true">
                                                         @u.ModuleId, @u.SlotName
-                                                    </a>
+                                                    </TrailLink>
                                                 }
                                             </div>
                                         }
@@ -121,7 +121,7 @@
                                         }
                                     </td>
                                     <td>
-                                        <a href="@("/connections/" + Uri.EscapeDataString(c.Id))" class="underline text-sm" @onclick:stopPropagation>Open</a>
+                                        <TrailLink Href="@("/connections/" + Uri.EscapeDataString(c.Id))" class="underline text-sm" StopClickPropagation="true">Open</TrailLink>
                                     </td>
                                 </tr>
                             }

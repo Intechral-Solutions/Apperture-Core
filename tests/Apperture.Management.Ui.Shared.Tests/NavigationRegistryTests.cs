@@ -67,21 +67,35 @@ public sealed class NavigationRegistryTests
     [Fact]
     public void Breadcrumb_parents_agree_with_the_trail_shown()
     {
-        // "Attention", "Services" and "Config" are headings that link to a page below them, so on that page the trail's nearest
-        // link is the page itself. The page list names the real container instead.
-        string[] headings = ["config", PageKeys.Connections, "attention.teams", "legacy.attention.contact-groups"];
-
-        foreach (var page in NavigationRegistry.Pages.Where(p => !headings.Contains(p.Key)))
+        foreach (var page in NavigationRegistry.Pages.Where(p => p.HasTrail && p.BreadcrumbParent is not null))
         {
-            var path = SamplePath(page.RoutePattern);
-            var parents = ManagementBreadcrumbResolver.ResolveOrientation(path).Parents;
-            if (parents.Count == 0)
-                continue;
+            var parents = ManagementBreadcrumbResolver.ResolveOrientation(SamplePath(page.RoutePattern)).Parents;
+            var shown = NavigationRegistry.Find(page.AliasOf) ?? page;
 
-            var nearest = parents[^1].Href!.Split('?')[0];
-            var owner = NavigationRegistry.Match(nearest);
-            owner.Should().NotBeNull("'{0}' links to '{1}'", page.Key, nearest);
-            owner!.Key.Should().Be(page.BreadcrumbParent, page.Key);
+            // A heading such as "Attention" is not a page. It sits between the page and its container.
+            var container = shown.BreadcrumbHeading is null ? parents[^1] : parents[^2];
+            NavigationRegistry.Match(container.Href!)!.Key.Should().Be(shown.BreadcrumbParent, page.Key);
+        }
+    }
+
+    [Fact]
+    public void Only_these_pages_stand_at_the_top_of_a_trail() =>
+        NavigationRegistry.Pages.Where(p => p.HasTrail && p.AliasOf is null && p.BreadcrumbParent is null).Select(p => p.Key)
+            .Should().BeEquivalentTo(
+                [
+                    PageKeys.ControlCenter, PageKeys.Integrations, PageKeys.Connections, "business-data", "config",
+                    "account", "account.verify-email", "account.setup-password", "account.reset-password",
+                    "account.forgot-password", "my-notifications", "access-request",
+                ],
+                "a new page needs a BreadcrumbParent, unless nothing contains it");
+
+    [Fact]
+    public void A_heading_in_the_trail_is_the_one_in_the_menu()
+    {
+        foreach (var page in NavigationRegistry.Pages.Where(p => p.BreadcrumbHeading is not null))
+        {
+            NavigationRegistry.FindGroup(page.BreadcrumbHeading).Should().NotBeNull(page.Key);
+            page.Menu!.Parent.Should().Be(page.BreadcrumbHeading, page.Key);
         }
     }
 

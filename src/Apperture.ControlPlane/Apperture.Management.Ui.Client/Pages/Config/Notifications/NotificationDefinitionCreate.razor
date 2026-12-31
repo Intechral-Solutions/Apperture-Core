@@ -11,11 +11,7 @@
 <div class="p-4 ui-page-stack">
     <PageHeader Eyebrow="Notifications"
                 Title="Create notification definition"
-                Subtitle="Integration-scoped, platform-event rule and template authoring.">
-        <Toolbar>
-            <DrillInLink Href="/config/notifications/definitions">Back to definitions</DrillInLink>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="Integration-scoped, platform-event rule and template authoring." />
 
     @if (!_capabilitiesLoaded)
     {
@@ -63,7 +59,7 @@
 
     private Task OnSavedAsync(string definitionId)
     {
-        Nav.NavigateTo(NotificationPostCreateNavigation.DefinitionDetailAfterCreate(definitionId, IntegrationId));
+        Nav.FollowTo(NotificationPostCreateNavigation.DefinitionDetailAfterCreate(definitionId, IntegrationId));
         return Task.CompletedTask;
     }
 }

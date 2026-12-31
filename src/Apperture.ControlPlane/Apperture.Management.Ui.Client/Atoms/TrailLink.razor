@@ -1,0 +1,47 @@
+@using Apperture.Management.Ui.Shared.Navigation
+@implements IDisposable
+@inject NavigationManager Nav
+
+@* The shared link inside pages. It knows the current trail, so pages never build one. Menus, search and the
+   notification bell use a plain anchor, which starts a fresh trail. *@
+<a href="@_address"
+   @attributes="AdditionalAttributes"
+   @onclick:stopPropagation="StopClickPropagation">@ChildContent</a>
+
+@code {
+    /// <summary>The page's own address, without a trail.</summary>
+    [Parameter, EditorRequired] public string? Href { get; set; }
+
+    /// <summary>For a link inside a row that is clickable itself.</summary>
+    [Parameter] public bool StopClickPropagation { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? _address;
+    private string _path = "";
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+
+    protected override void OnParametersSet()
+    {
+        _path = EntityShellTitles.NormalizePath(new Uri(Nav.Uri).AbsolutePath);
+        _address = Address();
+    }
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+
+    private string? Address() => string.IsNullOrWhiteSpace(Href) ? Href : NavigationTrail.Follow(Nav.Uri, Href);
+
+    // The same page can be shown again with another trail, and the page itself is then not drawn again.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (EntityShellTitles.NormalizePath(new Uri(e.Location).AbsolutePath) != _path || Address() is not { } address || address == _address)
+            return;
+
+        _address = address;
+        _ = InvokeAsync(StateHasChanged);
+    }
+}

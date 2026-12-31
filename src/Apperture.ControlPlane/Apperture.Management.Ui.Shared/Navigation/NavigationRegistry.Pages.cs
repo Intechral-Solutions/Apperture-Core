@@ -36,7 +36,7 @@ public static partial class NavigationRegistry
         // --- Control Center ---
         new("home", "/", "Control Center", NavIcon.ControlCenter)
         {
-            Domain = ControlCenter, AliasOf = PageKeys.ControlCenter,
+            Domain = ControlCenter, AliasOf = PageKeys.ControlCenter, HasTrail = false,
         },
         new(PageKeys.ControlCenter, ShellSectionRoutes.ControlCenterHome, "Control Center", NavIcon.ControlCenter)
         {
@@ -48,17 +48,17 @@ public static partial class NavigationRegistry
         },
         new("execute", "/execute", "Execute", NavIcon.Execute)
         {
-            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
+            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter, IsAction = true,
             Menu = new(30, MenuPlacement.SignedInOnly),
         },
         new(PageKeys.StartOperation, "/operations/start", "Start operation", NavIcon.Execute)
         {
-            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
+            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter, IsAction = true,
             LinkFilters = ["operationDefinitionId"],
         },
         new(PageKeys.StartWorkflow, "/workflows/start", "Start workflow", NavIcon.Execute)
         {
-            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter,
+            Domain = ControlCenter, BreadcrumbParent = PageKeys.ControlCenter, IsAction = true,
             LinkFilters = ["moduleId", "workflowId"],
         },
         new(PageKeys.Audit, "/control/audit", "Audit", NavIcon.Audit)
@@ -84,7 +84,7 @@ public static partial class NavigationRegistry
         },
         new("integrations.new", "/integrations/new", "New", NavIcon.Integration)
         {
-            Domain = Integrations, BreadcrumbParent = PageKeys.Integrations,
+            Domain = Integrations, BreadcrumbParent = PageKeys.Integrations, IsAction = true,
         },
         new("integrations.detail", "/integrations/{IntegrationId}", "Integration", NavIcon.Integration)
         {
@@ -117,7 +117,7 @@ public static partial class NavigationRegistry
         },
         new("integrations.notifications.new", "/integrations/{IntegrationId}/notifications/definitions/new", "New definition", NavIcon.Notification)
         {
-            Domain = Integrations, BreadcrumbParent = "integrations.notifications",
+            Domain = Integrations, BreadcrumbParent = "integrations.notifications", IsAction = true,
         },
         new("integrations.schedule-diagnostics", "/integrations/{IntegrationId}/schedule-diagnostics", "Schedule diagnostics", NavIcon.Diagnostics)
         {
@@ -145,7 +145,7 @@ public static partial class NavigationRegistry
         },
         new("schedules.new", "/schedules/new", "New", NavIcon.Schedule)
         {
-            Domain = Integrations, BreadcrumbParent = PageKeys.Schedules,
+            Domain = Integrations, BreadcrumbParent = PageKeys.Schedules, IsAction = true,
         },
         new("schedules.detail", "/schedules/{ScheduleId}", "Schedule", NavIcon.Schedule)
         {
@@ -160,7 +160,7 @@ public static partial class NavigationRegistry
         },
         new("connections.new", "/connections/new", "New", NavIcon.Connection)
         {
-            Domain = Services, BreadcrumbParent = PageKeys.Connections,
+            Domain = Services, BreadcrumbParent = PageKeys.Connections, IsAction = true,
         },
         new("connections.detail", "/connections/{ConnectionId}", "Connection", NavIcon.Connection)
         {
@@ -202,7 +202,7 @@ public static partial class NavigationRegistry
         // --- Config ---
         new("config", ShellSectionRoutes.ConfigHome, "Overview", NavIcon.Overview)
         {
-            Domain = Config, DomainDefaultOrder = 1, Menu = new(10, MenuPlacement.SignedInOnly),
+            Domain = Config, IsAreaHome = true, DomainDefaultOrder = 1, Menu = new(10, MenuPlacement.SignedInOnly),
         },
         new("inventory", ShellSectionRoutes.Inventory, "Inventory", NavIcon.Inventory)
         {
@@ -214,7 +214,7 @@ public static partial class NavigationRegistry
         },
         new("applications.new", "/config/applications/new", "New", NavIcon.Application)
         {
-            Domain = Config, BreadcrumbParent = "applications",
+            Domain = Config, BreadcrumbParent = "applications", IsAction = true,
         },
         new("applications.detail", "/config/applications/{Id}", "Application", NavIcon.Application)
         {
@@ -239,7 +239,7 @@ public static partial class NavigationRegistry
         },
         new("governance.roles.new", "/config/governance/roles/new", "New", NavIcon.Role)
         {
-            Domain = Config, BreadcrumbParent = PageKeys.Roles,
+            Domain = Config, BreadcrumbParent = PageKeys.Roles, IsAction = true,
         },
         new("governance.roles.detail", "/config/governance/roles/{RoleId}", "Role", NavIcon.Role)
         {
@@ -252,11 +252,11 @@ public static partial class NavigationRegistry
         },
         new("governance.users.new", "/config/governance/users/new", "New", NavIcon.User)
         {
-            Domain = Config, BreadcrumbParent = "governance.users",
+            Domain = Config, BreadcrumbParent = "governance.users", IsAction = true,
         },
         new("governance.users.from-entra", "/config/governance/users/from-entra", "Add from Microsoft Entra", NavIcon.User)
         {
-            Domain = Config, BreadcrumbParent = "governance.users",
+            Domain = Config, BreadcrumbParent = "governance.users", IsAction = true,
         },
         new("governance.users.requests", "/config/governance/users/requests", "Requests", NavIcon.User)
         {
@@ -301,7 +301,7 @@ public static partial class NavigationRegistry
         // --- Config: attention ---
         new("attention.teams", "/attention/operational-teams", "Operational teams", NavIcon.Team)
         {
-            Domain = Config, BreadcrumbParent = "config",
+            Domain = Config, BreadcrumbParent = "config", BreadcrumbHeading = AttentionGroup,
             Menu = new(10, MenuPlacement.SignedInOnly, AttentionGroup),
         },
         new("attention.teams.detail", "/attention/operational-teams/{Id}", "Team", NavIcon.Team)
@@ -318,12 +318,12 @@ public static partial class NavigationRegistry
         },
         new("attention.routing-defaults", "/attention/routing-defaults", "Routing defaults", NavIcon.Settings)
         {
-            Domain = Config, BreadcrumbParent = "attention.teams",
+            Domain = Config, BreadcrumbParent = "config", BreadcrumbHeading = AttentionGroup,
             Menu = new(20, MenuPlacement.SignedInOnly, AttentionGroup),
         },
         new("contacts", "/config/contacts", "Managed contacts", NavIcon.Contact)
         {
-            Domain = Config, BreadcrumbParent = "attention.teams",
+            Domain = Config, BreadcrumbParent = "config", BreadcrumbHeading = AttentionGroup,
             Menu = new(30, DomainMenuCapabilityTokens.ViewManagedContacts, AttentionGroup),
         },
         new("contacts.detail", "/config/contacts/{Id?}", "Contact", NavIcon.Contact)
@@ -334,7 +334,7 @@ public static partial class NavigationRegistry
         // --- Config: notifications ---
         new("notifications", "/config/notifications", "Notifications", NavIcon.Notification)
         {
-            Domain = Config, BreadcrumbParent = "attention.teams",
+            Domain = Config, BreadcrumbParent = "config", BreadcrumbHeading = AttentionGroup,
             Menu = new(40, DomainMenuCapabilityTokens.ViewNotificationDefinitions, AttentionGroup),
         },
         new("notifications.definitions", "/config/notifications/definitions", "Definitions", NavIcon.Notification)
@@ -344,7 +344,7 @@ public static partial class NavigationRegistry
         },
         new("notifications.definitions.new", "/config/notifications/definitions/new", "New", NavIcon.Notification)
         {
-            Domain = Config, BreadcrumbParent = "notifications.definitions",
+            Domain = Config, BreadcrumbParent = "notifications.definitions", IsAction = true,
         },
         new("notifications.definitions.detail", "/config/notifications/definitions/{DefinitionId}", "Definition", NavIcon.Notification)
         {
@@ -352,7 +352,7 @@ public static partial class NavigationRegistry
         },
         new("notifications.definitions.edit", "/config/notifications/definitions/{DefinitionId}/edit", "Edit", NavIcon.Notification)
         {
-            Domain = Config, BreadcrumbParent = "notifications.definitions.detail",
+            Domain = Config, BreadcrumbParent = "notifications.definitions.detail", IsAction = true,
         },
         new("notifications.instances", "/config/notifications/instances", "Instances", NavIcon.Notification)
         {
@@ -419,11 +419,11 @@ public static partial class NavigationRegistry
         },
         new("auth.entra.users", "/config/auth/entra/{RegistrationId}/users", "Directory users", NavIcon.User)
         {
-            Domain = Config, BreadcrumbParent = PageKeys.Authentication,
+            Domain = Config, BreadcrumbParent = "auth.tenants",
         },
         new("auth.entra.groups", "/config/auth/entra/{RegistrationId}/groups", "Directory groups", NavIcon.Team)
         {
-            Domain = Config, BreadcrumbParent = PageKeys.Authentication,
+            Domain = Config, BreadcrumbParent = "auth.tenants",
         },
         new("developer", ShellSectionRoutes.DeveloperTasks, "Developer & internal", NavIcon.Developer)
         {
@@ -432,19 +432,19 @@ public static partial class NavigationRegistry
         },
         new("dashboard.layout", "/dashboard/layout", "Edit layout", NavIcon.Developer)
         {
-            Domain = Config, BreadcrumbParent = "dashboard",
+            Domain = Config, BreadcrumbParent = "developer",
         },
         new("dashboard.add", "/dashboard/add", "Add page", NavIcon.Developer)
         {
-            Domain = Config, BreadcrumbParent = "dashboard",
+            Domain = Config, BreadcrumbParent = "developer",
         },
         new("dashboard.manage", "/dashboard/manage", "Manage", NavIcon.Developer)
         {
-            Domain = Config, BreadcrumbParent = "dashboard",
+            Domain = Config, BreadcrumbParent = "developer",
         },
         new("dashboard.delete", "/dashboard/delete", "Delete page", NavIcon.Developer)
         {
-            Domain = Config, BreadcrumbParent = "dashboard",
+            Domain = Config, BreadcrumbParent = "developer",
         },
 
         // --- The person's own pages: outside every area ---
@@ -464,13 +464,13 @@ public static partial class NavigationRegistry
         new("my-notifications", "/me/notifications", "My notifications", NavIcon.Notification),
 
         // --- Before sign-in, and the internal nested-menu sample ---
-        new("login", "/login", "Sign in", NavIcon.Security),
-        new("login.local", "/login/local", "Sign in", NavIcon.Security),
+        new("login", "/login", "Sign in", NavIcon.Security) { HasTrail = false },
+        new("login.local", "/login/local", "Sign in", NavIcon.Security) { HasTrail = false },
         new("access-request", "/access-request", "Request access", NavIcon.Security),
-        new("demo.nested-nav", "/demo/nested-nav", "Nested navigation", NavIcon.Developer),
+        new("demo.nested-nav", "/demo/nested-nav", "Nested navigation", NavIcon.Developer) { HasTrail = false },
         new("demo.nested-nav.item", "/demo/nested-nav/{*Slugs}", "Nested navigation", NavIcon.Developer)
         {
-            BreadcrumbParent = "demo.nested-nav",
+            BreadcrumbParent = "demo.nested-nav", HasTrail = false,
         },
     ];
 }

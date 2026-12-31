@@ -4,23 +4,19 @@ using Apperture.Management.Ui.Shared.Models;
 namespace Apperture.Management.Ui.Shared;
 
 /// <summary>
-/// UIX-3 — centralized affected-record URL contract (group/item/q/from/fromKey).
-/// Return destinations are application-owned; query strings never carry arbitrary routes.
+/// UIX-3 — centralized affected-record URL contract (group/item/q).
 /// </summary>
 public static class AffectedRecordNavigation
 {
     public const string GroupParam = "group";
     public const string ItemParam = "item";
     public const string SearchParam = "q";
-    public const string FromParam = "from";
-    public const string FromKeyParam = "fromKey";
 
     public static string BuildAffectedRunUrl(
         string runId,
         string? operationGroupId = null,
         string? operationItemId = null,
-        string? searchQuery = null,
-        ManagementNavigationReturnContext? returnContext = null)
+        string? searchQuery = null)
     {
         if (string.IsNullOrWhiteSpace(runId))
             return "/runs";
@@ -35,23 +31,14 @@ public static class AffectedRecordNavigation
         if (!string.IsNullOrWhiteSpace(searchQuery))
             pairs.Add((SearchParam, searchQuery.Trim()));
 
-        if (returnContext is not null
-            && IsSupportedReturnContext(returnContext.Type, returnContext.Key))
-        {
-            pairs.Add((FromParam, returnContext.Type.Trim()));
-            pairs.Add((FromKeyParam, returnContext.Key.Trim()));
-        }
-
         return AppendQuery(path, pairs);
     }
 
     public static bool TryParseAffectedRecordNavigation(
         string? navigationUri,
-        out AffectedRecordAnchor anchor,
-        out ManagementNavigationReturnContext? returnContext)
+        out AffectedRecordAnchor anchor)
     {
         anchor = AffectedRecordAnchor.Empty;
-        returnContext = null;
 
         if (string.IsNullOrWhiteSpace(navigationUri))
             return false;
@@ -62,85 +49,14 @@ public static class AffectedRecordNavigation
         var group = GetQueryValue(query, GroupParam);
         var item = GetQueryValue(query, ItemParam);
         var q = GetQueryValue(query, SearchParam);
-        var from = GetQueryValue(query, FromParam);
-        var fromKey = GetQueryValue(query, FromKeyParam);
 
         anchor = new AffectedRecordAnchor(
             OperationGroupId: NullIfWhiteSpace(group),
             OperationItemId: NullIfWhiteSpace(item),
             SearchQuery: NullIfWhiteSpace(q));
 
-        if (IsSupportedReturnContext(from, fromKey))
-            returnContext = new ManagementNavigationReturnContext(from!.Trim(), fromKey!.Trim());
-
-        return !anchor.IsEmpty || returnContext is not null;
+        return !anchor.IsEmpty;
     }
-
-    public static bool TryResolveReturnAffordance(
-        ManagementNavigationReturnContext? context,
-        out ManagementNavigationReturnAffordance? affordance)
-    {
-        affordance = null;
-        if (context is null
-            || !ManagementNavigationContextCatalog.TryResolve(context.Type, context.Key, out var resolved))
-            return false;
-
-        affordance = new ManagementNavigationReturnAffordance(
-            resolved.ReturnLabel,
-            resolved.ReturnHref,
-            resolved.ReturnLabel);
-        return true;
-    }
-
-    public static bool IsSupportedReturnContext(string? type, string? key) =>
-        ManagementNavigationContextCatalog.TryResolve(type, key, out _);
-
-    /// <summary>Shared key validation for typed context definitions.</summary>
-    public static bool IsSafeContextKey(string? key) => IsSafeBusinessKey(key);
-
-    /// <summary>
-    /// Attach validated return context to a destination href (replaces any existing from/fromKey).
-    /// </summary>
-    public static string WithContext(string destinationHref, ManagementNavigationReturnContext? context)
-    {
-        if (string.IsNullOrWhiteSpace(destinationHref))
-            return destinationHref;
-
-        if (context is null || !IsSupportedReturnContext(context.Type, context.Key))
-            return WithoutContext(destinationHref);
-
-        if (!TryGetPathAndQuery(destinationHref, out var path, out var query))
-            return destinationHref;
-
-        query.Remove(FromParam);
-        query.Remove(FromKeyParam);
-        query[FromParam] = context.Type.Trim();
-        query[FromKeyParam] = context.Key.Trim();
-        return AppendQuery(path, query.Select(kv => (kv.Key, kv.Value)));
-    }
-
-    /// <summary>Remove <c>from</c> and <c>fromKey</c> while preserving other destination query parameters.</summary>
-    public static string WithoutContext(string destinationHref)
-    {
-        if (string.IsNullOrWhiteSpace(destinationHref))
-            return destinationHref;
-
-        if (!TryGetPathAndQuery(destinationHref, out var path, out var query))
-            return destinationHref;
-
-        if (!query.ContainsKey(FromParam) && !query.ContainsKey(FromKeyParam))
-            return destinationHref;
-
-        query.Remove(FromParam);
-        query.Remove(FromKeyParam);
-        return AppendQuery(path, query.Select(kv => (kv.Key, kv.Value)));
-    }
-
-    /// <summary>Replace any existing context with a new validated context.</summary>
-    public static string ReplaceContext(
-        string destinationHref,
-        ManagementNavigationReturnContext newContext) =>
-        WithContext(destinationHref, newContext);
 
     /// <summary>
     /// Operator-facing link label for a Demo Customer source based on available identifiers.
@@ -162,66 +78,17 @@ public static class AffectedRecordNavigation
         return "Open run";
     }
 
+    /// <summary>The run a customer's record came from, opened at that record. Null without a run.</summary>
     public static string? BuildDemoCustomerSourceHref(
-        string businessKey,
         string? runId,
         string? operationGroupId,
-        string? operationItemId)
-    {
-        if (string.IsNullOrWhiteSpace(runId) || string.IsNullOrWhiteSpace(businessKey))
-            return null;
-
-        var ctx = new ManagementNavigationReturnContext(
-            ManagementNavigationReturnContext.DemoCustomerType,
-            businessKey.Trim());
-
-        return BuildAffectedRunUrl(
-            runId.Trim(),
-            operationGroupId: NullIfWhiteSpace(operationGroupId),
-            operationItemId: NullIfWhiteSpace(operationItemId),
-            searchQuery: null,
-            returnContext: ctx);
-    }
-
-    /// <summary>
-    /// When continuing deeper within the same run investigation, re-apply validated return context.
-    /// </summary>
-    public static string PreserveReturnContextOnRunHref(
-        string runHref,
-        ManagementNavigationReturnContext? returnContext)
-    {
-        if (!TryGetPathAndQuery(runHref, out var path, out _))
-            return runHref;
-
-        // Only preserve on run-detail paths.
-        if (!path.StartsWith("/runs/", StringComparison.OrdinalIgnoreCase))
-            return runHref;
-
-        if (returnContext is null || !IsSupportedReturnContext(returnContext.Type, returnContext.Key))
-            return runHref;
-
-        return WithContext(runHref, returnContext);
-    }
+        string? operationItemId) =>
+        string.IsNullOrWhiteSpace(runId)
+            ? null
+            : BuildAffectedRunUrl(runId, NullIfWhiteSpace(operationGroupId), NullIfWhiteSpace(operationItemId));
 
     public static string FormatOperationItemElementId(string operationItemId) =>
         "operation-item-" + Uri.EscapeDataString(operationItemId.Trim());
-
-    private static bool IsSafeBusinessKey(string? key)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-            return false;
-
-        var value = key.Trim();
-        if (value.Length is < 1 or > 128)
-            return false;
-
-        // Reject path injection / absolute URLs.
-        if (value.Contains('/') || value.Contains('\\') || value.Contains('?') || value.Contains('#')
-            || value.Contains(':') || value.Contains("..", StringComparison.Ordinal))
-            return false;
-
-        return true;
-    }
 
     private static string? NullIfWhiteSpace(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

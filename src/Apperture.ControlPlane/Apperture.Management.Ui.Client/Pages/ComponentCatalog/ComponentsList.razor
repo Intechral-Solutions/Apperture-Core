@@ -139,7 +139,7 @@
                         {
                             <tr @key="@(item.Kind + ":" + item.NativeId)" class="align-top">
                                 <td class="font-medium text-heading break-words">
-                                    <a class="ui-link" href="@ComponentCatalogPresentation.DetailHref(item.Kind, item.NativeId)">@item.DisplayName</a>
+                                    <TrailLink class="ui-link" Href="@ComponentCatalogPresentation.DetailHref(item.Kind, item.NativeId)">@item.DisplayName</TrailLink>
                                 </td>
                                 <td>@ComponentCatalogPresentation.KindLabel(item.Kind)</td>
                                 <td>@ComponentCatalogPresentation.OriginLabel(item.Origin)</td>

@@ -11,13 +11,13 @@
     @foreach (var tab in _visibleSections)
     {
         var isCurrent = IsCurrent(tab);
-        <a href="@tab.Href"
-           aria-current="@(isCurrent ? "page" : null)"
-           title="@tab.Description"
-           data-state="@(isCurrent ? "active" : "inactive")"
-           class="ui-tabs__link">
+        <TrailLink Href="@tab.Href"
+                   aria-current="@(isCurrent ? "page" : null)"
+                   title="@tab.Description"
+                   data-state="@(isCurrent ? "active" : "inactive")"
+                   class="ui-tabs__link">
             @tab.Label
-        </a>
+        </TrailLink>
     }
 </nav>
 

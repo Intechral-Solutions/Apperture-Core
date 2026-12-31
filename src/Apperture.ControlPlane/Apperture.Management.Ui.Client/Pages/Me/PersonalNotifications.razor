@@ -15,7 +15,7 @@
 
     <p class="mt-2 text-sm text-muted">
         Choose which notifications reach you, and how, in
-        <a class="underline hover:text-heading" href="@AccountUiRoutes.Notifications">Account → Notifications</a>.
+        <TrailLink class="underline hover:text-heading" Href="@AccountUiRoutes.Notifications">Account → Notifications</TrailLink>.
     </p>
 
     <div class="ui-inbox-toolbar mt-4">
@@ -204,7 +204,7 @@
         await MarkReadAsync(item);
         var target = PersonalNotificationUiRoutes.ResolveOpenTarget(item, _canOpenAdmin);
         if (!string.IsNullOrWhiteSpace(target))
-            Nav.NavigateTo(target);
+            Nav.FollowTo(target);
     }
 
     private async Task MarkReadAsync(PersonalNotificationInboxItemDto item)

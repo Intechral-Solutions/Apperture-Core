@@ -1,4 +1,5 @@
 using Apperture.Management.Ui.Shared.Models;
+using Apperture.Management.Ui.Shared.Navigation;
 
 namespace Apperture.Management.Ui.Shared;
 
@@ -7,7 +8,7 @@ namespace Apperture.Management.Ui.Shared;
 /// Owns re-resolution on URI changes without requiring a Blazor <c>@key</c> remount.
 /// Does not subscribe to <c>NavigationManager</c> itself — the host wires location events.
 /// </summary>
-public sealed class ManagementBreadcrumbLocationState : IDisposable
+public sealed class ManagementBreadcrumbLocationState(Func<TrailSubject, ItemName?>? nameOf = null) : IDisposable
 {
     private readonly ManagementShellOrientationTracker _tracker = new();
     private bool _disposed;
@@ -65,12 +66,12 @@ public sealed class ManagementBreadcrumbLocationState : IDisposable
     {
         if (force)
         {
-            Orientation = _tracker.ForceApply(navigationUri);
+            Orientation = _tracker.ForceApply(navigationUri, nameOf);
             CurrentPath = EntityShellTitles.NormalizePath(_tracker.ObservedPathAndQuery ?? "/");
             return true;
         }
 
-        var changed = _tracker.TryApply(navigationUri, out var orientation);
+        var changed = _tracker.TryApply(navigationUri, out var orientation, nameOf);
         Orientation = orientation;
         CurrentPath = EntityShellTitles.NormalizePath(_tracker.ObservedPathAndQuery ?? "/");
         return changed;

@@ -213,7 +213,7 @@ public sealed class RoleLifecycleUiRenderTests
 
         rig.Html.Should().Contain("Assigned to 1 person.");
         rig.Html.Should().Contain("Ada Lovelace");
-        rig.Html.Should().Contain("href=\"/config/governance/users/user-ada\"");
+        rig.Html.Should().Contain("href=\"/config/governance/users/user-ada?trail=role~role-abc\"");
         rig.Html.Should().NotContain("id=\"role-delete-trigger\"");
     }
 

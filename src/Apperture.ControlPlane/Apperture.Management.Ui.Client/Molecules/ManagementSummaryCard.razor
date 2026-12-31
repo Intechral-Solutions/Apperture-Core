@@ -63,7 +63,7 @@ else
         {
             await Task.Delay(1);
             if (!string.IsNullOrWhiteSpace(href))
-                Nav.NavigateTo(href);
+                Nav.FollowTo(href);
         });
     }
 }

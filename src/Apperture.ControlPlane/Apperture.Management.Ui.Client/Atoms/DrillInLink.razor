@@ -1,8 +1,8 @@
-<a href="@Href"
-   class="ui-drill-in-link @Class"
-   title="@Title"
-   @attributes="AdditionalAttributes"
-   @onclick:stopPropagation="true">@ChildContent</a>
+<TrailLink Href="@Href"
+           class="@($"ui-drill-in-link {Class}")"
+           title="@Title"
+           StopClickPropagation="true"
+           @attributes="AdditionalAttributes">@ChildContent</TrailLink>
 
 @code {
     [Parameter] public string Href { get; set; } = "";

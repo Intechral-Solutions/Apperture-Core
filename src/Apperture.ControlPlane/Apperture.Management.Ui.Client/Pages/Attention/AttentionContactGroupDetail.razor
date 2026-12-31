@@ -17,9 +17,6 @@
         <ChildContent>
             <div class="mt-1 font-mono text-xs text-muted break-all">@Id</div>
         </ChildContent>
-        <Toolbar>
-            <a href="/attention/operational-teams" class="ui-toolbar-btn">All teams</a>
-        </Toolbar>
     </PageHeader>
 
     @if (_unavailable is { } unavailable)
@@ -54,7 +51,7 @@
             <ManagementSection Title="Members (one row per line)" Layer="ManagementSection.UiLayer.Detail">
                 <textarea class="ui-input mt-1 min-h-[160px] font-mono" @bind="_membersRaw"></textarea>
                 <div class="mt-2 text-xs text-muted">Accepted formats: <span class="font-mono">user_123</span> (principal), <span class="font-mono">mcontact_…</span> (managed contact id), email for external, or <span class="font-mono">managed,mcontact_…[,Display]</span>, <span class="font-mono">principal,…</span>, <span class="font-mono">external,…</span>.</div>
-                <div class="text-xs text-muted">Manage users at <a class="underline" href="/config/governance/users">/config/governance/users</a>.</div>
+                <div class="text-xs text-muted">Manage users at <TrailLink class="underline" Href="/config/governance/users">/config/governance/users</TrailLink>.</div>
                 <button type="button" class="btn btn-primary mt-3" disabled="@_savingMembers" @onclick="SaveMembersAsync">Replace members</button>
             </ManagementSection>
             </div>

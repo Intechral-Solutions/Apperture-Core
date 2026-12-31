@@ -49,7 +49,7 @@
                     @foreach (var m in _modules)
                     {
                         <tr class="cursor-pointer"
-                            @onclick="@(() => Nav.NavigateTo("/modules/" + Uri.EscapeDataString(m.Id)))">
+                            @onclick="@(() => Nav.FollowTo("/modules/" + Uri.EscapeDataString(m.Id)))">
                             <td class="font-mono text-xs">@m.Id</td>
                             <td>@m.Name</td>
                             <td>@m.State</td>
@@ -57,7 +57,7 @@
                             <td>@(m.EffectivelyActive ? "Yes" : "No")</td>
                             <td>@(m.ValidationIssues?.Count ?? 0)</td>
                             <td>
-                                <a href="@("/modules/" + Uri.EscapeDataString(m.Id))" class="underline text-sm" @onclick:stopPropagation>Open</a>
+                                <TrailLink Href="@("/modules/" + Uri.EscapeDataString(m.Id))" class="underline text-sm" StopClickPropagation="true">Open</TrailLink>
                             </td>
                         </tr>
                     }

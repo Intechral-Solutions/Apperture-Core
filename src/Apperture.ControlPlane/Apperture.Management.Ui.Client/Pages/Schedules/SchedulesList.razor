@@ -20,7 +20,7 @@
             </label>
             @if (_capabilities?.CanManageSchedules == true)
             {
-                <a href="/schedules/new" class="ui-toolbar-btn">Create schedule</a>
+                <TrailLink Href="/schedules/new" class="ui-toolbar-btn">Create schedule</TrailLink>
             }
             <button type="button"
                     class="ui-toolbar-btn"
@@ -50,7 +50,7 @@
                     Message="Schedules trigger workflows or operations on a recurrence. Create one from an integration or here.">
             @if (_capabilities?.CanManageSchedules == true)
             {
-                <a href="/schedules/new" class="mt-3 inline-block ui-toolbar-btn">Create schedule</a>
+                <TrailLink Href="/schedules/new" class="mt-3 inline-block ui-toolbar-btn">Create schedule</TrailLink>
             }
         </EmptyState>
     }
@@ -120,7 +120,7 @@
                             var integrationRunnable = GetIntegrationRunnable(s.IntegrationId);
                             var executionPill = IntegrationConfigurationOperatorUiHelpers.BuildScheduleExecutionPill(s.Enabled, integrationRunnable, s.IntegrationId);
                             <tr class="border-b border-default hover:bg-row-hover cursor-pointer"
-                                @onclick="@(() => Nav.NavigateTo("/schedules/" + Uri.EscapeDataString(s.Id)))">
+                                @onclick="@(() => Nav.FollowTo("/schedules/" + Uri.EscapeDataString(s.Id)))">
                                 <td class="px-3 py-2">
                                     <div class="text-sm font-medium text-body">@s.Name</div>
                                     @if (!string.IsNullOrWhiteSpace(primaryReason))
@@ -181,9 +181,9 @@
                                     </div>
                                 </td>
                                 <td class="px-3 py-2">
-                                    <a href="@($"/schedules/{Uri.EscapeDataString(s.Id)}")"
-                                       class="ui-drill-in-link text-sm"
-                                       @onclick:stopPropagation>Open</a>
+                                    <TrailLink Href="@($"/schedules/{Uri.EscapeDataString(s.Id)}")"
+                                               class="ui-drill-in-link text-sm"
+                                               StopClickPropagation="true">Open</TrailLink>
                                 </td>
                             </tr>
                         }

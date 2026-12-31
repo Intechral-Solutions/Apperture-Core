@@ -1,11 +1,12 @@
 using Apperture.Management.Ui.Shared.Models;
+using Apperture.Management.Ui.Shared.Navigation;
 
 namespace Apperture.Management.Ui.Shared;
 
 /// <summary>
 /// Tracks the observed navigation URI for shell orientation and resolves breadcrumbs.
 /// Observation includes path + query so contextual query changes reevaluate (UIX-2/4).
-/// Path drives destination-local rules; query supplies typed navigation context only.
+/// Path drives destination-local rules; the query supplies the places the page was opened from.
 /// </summary>
 public sealed class ManagementShellOrientationTracker
 {
@@ -44,10 +45,13 @@ public sealed class ManagementShellOrientationTracker
     /// Applies a navigation URI. Returns <c>false</c> when the observation key is unchanged
     /// (caller should skip re-render). Always refreshes <paramref name="orientation"/> from the resolver.
     /// </summary>
-    public bool TryApply(string navigationUri, out ManagementShellOrientation orientation)
+    public bool TryApply(
+        string navigationUri,
+        out ManagementShellOrientation orientation,
+        Func<TrailSubject, ItemName?>? nameOf = null)
     {
         var key = GetObservationKey(navigationUri);
-        orientation = ManagementBreadcrumbResolver.ResolveOrientationFromNavigationUri(navigationUri);
+        orientation = ManagementBreadcrumbResolver.ResolveOrientationFromNavigationUri(navigationUri, nameOf);
 
         if (string.Equals(key, _observedPathAndQuery, StringComparison.Ordinal))
             return false;
@@ -57,10 +61,10 @@ public sealed class ManagementShellOrientationTracker
     }
 
     /// <summary>Forces observation + resolve (initial load or title-override refresh).</summary>
-    public ManagementShellOrientation ForceApply(string navigationUri)
+    public ManagementShellOrientation ForceApply(string navigationUri, Func<TrailSubject, ItemName?>? nameOf = null)
     {
         var key = GetObservationKey(navigationUri);
         _observedPathAndQuery = key;
-        return ManagementBreadcrumbResolver.ResolveOrientationFromNavigationUri(navigationUri);
+        return ManagementBreadcrumbResolver.ResolveOrientationFromNavigationUri(navigationUri, nameOf);
     }
 }

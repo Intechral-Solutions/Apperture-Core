@@ -30,7 +30,7 @@
                     <option value="parked">Parked</option>
                 </select>
             </label>
-            <a class="ui-toolbar-btn" href="@Epic33UiDisplayHelpers.GetRunsListIntegrationFilterHref(IntegrationId)">Open in global Runs</a>
+            <TrailLink class="ui-toolbar-btn" Href="@Epic33UiDisplayHelpers.GetRunsListIntegrationFilterHref(IntegrationId)">Open in global Runs</TrailLink>
             <button type="button" class="ui-toolbar-btn" disabled="@_loading" @onclick="LoadPageAsync">Refresh</button>
         </Toolbar>
     </PageHeader>
@@ -191,7 +191,7 @@
         }
     }
 
-    private void Open(string runId) => Nav.NavigateTo($"/runs/{runId}");
+    private void Open(string runId) => Nav.FollowTo($"/runs/{runId}");
 
     public void Dispose() => DisplayTimeZone.Changed -= OnDisplayZoneChanged;
 }

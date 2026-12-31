@@ -42,9 +42,8 @@ public static class SharedRecordLinkCatalog
 
         if (string.Equals(recordType, CustomerRecordType, StringComparison.OrdinalIgnoreCase))
         {
-            var detail = DemoCustomerUiRoutes.Detail(businessKey);
             link = new SharedRecordLink(
-                Href: AffectedRecordNavigation.WithoutContext(detail),
+                Href: DemoCustomerUiRoutes.Detail(businessKey),
                 Label: CustomerLinkLabel,
                 RecordType: CustomerRecordType,
                 BusinessKey: businessKey);

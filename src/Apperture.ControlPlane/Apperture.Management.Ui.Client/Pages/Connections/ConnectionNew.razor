@@ -12,11 +12,7 @@
 @using Microsoft.AspNetCore.Components.Web
 
 <div class="p-4 ui-page-stack">
-    <PageHeader Title="Add connection" Subtitle="Create a new connection">
-        <Toolbar>
-            <a href="/connections" class="ui-toolbar-btn">Back to list</a>
-        </Toolbar>
-    </PageHeader>
+    <PageHeader Title="Add connection" Subtitle="Create a new connection" />
 
     @if (!_capabilitiesLoaded)
     {
@@ -96,7 +92,7 @@
                               ErrorText="Create failed"
                               IsInactive="@(!CanCreate)"
                               OnClick="HandleCreateClick" />
-                <a href="/connections" class="btn btn-secondary">Cancel</a>
+                <TrailLink Href="/connections" class="btn btn-secondary">Cancel</TrailLink>
             </div>
             </div>
         </ManagementSection>
@@ -255,7 +251,7 @@
             Toasts.Show(ToastSeverity.Success, "Connection created.");
             if (_createButton is not null)
                 await _createButton.SetStateAsync(ActionButtonState.Success);
-            Nav.NavigateTo("/connections/" + Uri.EscapeDataString(created.Id));
+            Nav.FollowTo("/connections/" + Uri.EscapeDataString(created.Id));
         }
         catch (HttpRequestException ex)
         {

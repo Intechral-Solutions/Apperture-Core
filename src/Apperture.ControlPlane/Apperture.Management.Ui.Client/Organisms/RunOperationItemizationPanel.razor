@@ -329,11 +329,11 @@
                                                         @if (sharedRecordLink is not null)
                                                         {
                                                             <div class="mb-2">
-                                                                <a class="text-link text-xs"
-                                                                   href="@sharedRecordLink.Href"
-                                                                   data-testid="shared-record-link">
+                                                                <TrailLink class="text-link text-xs"
+                                                                           Href="@sharedRecordLink.Href"
+                                                                           data-testid="shared-record-link">
                                                                     @sharedRecordLink.Label
-                                                                </a>
+                                                                </TrailLink>
                                                             </div>
                                                         }
                                                         @if (showRetry)
@@ -405,7 +405,7 @@
                                                                 @if (!string.IsNullOrWhiteSpace(childRunId))
                                                                 {
                                                                     <div class="mt-1">
-                                                                        <DrillInLink Href="@PreserveRunHref($"/runs/{Uri.EscapeDataString(childRunId)}")">
+                                                                        <DrillInLink Href="@($"/runs/{Uri.EscapeDataString(childRunId)}")">
                                                                             Open child run
                                                                         </DrillInLink>
                                                                     </div>
@@ -496,7 +496,7 @@
                                                                                     {
                                                                                         <div class="mt-1">
                                                                                             Child run:
-                                                                                            <DrillInLink Href="@PreserveRunHref($"/runs/{Uri.EscapeDataString(attempt.ChildRunId)}")">
+                                                                                            <DrillInLink Href="@($"/runs/{Uri.EscapeDataString(attempt.ChildRunId)}")">
                                                                                                 @attempt.ChildRunId
                                                                                             </DrillInLink>
                                                                                         </div>
@@ -642,10 +642,6 @@
     [Parameter]
     public AffectedRecordAnchor? Anchor { get; set; }
 
-    /// <summary>UIX-3 typed return context preserved on deeper run links within this panel.</summary>
-    [Parameter]
-    public ManagementNavigationReturnContext? ReturnContext { get; set; }
-
     /// <summary>SDK-4C — notify parent (Run Detail) to refresh summary after a successful retry.</summary>
     [Parameter]
     public EventCallback OnRetryCompleted { get; set; }
@@ -720,9 +716,6 @@
         string.IsNullOrEmpty(_itemStatusFilter)
             ? OperationItemizationUiHelpers.OrderItemsFailedFirst(_items)
             : _items.OrderBy(i => i.Sequence).ToArray();
-
-    private string PreserveRunHref(string href) =>
-        AffectedRecordNavigation.PreserveReturnContextOnRunHref(href, ReturnContext);
 
     protected override async Task OnParametersSetAsync()
     {

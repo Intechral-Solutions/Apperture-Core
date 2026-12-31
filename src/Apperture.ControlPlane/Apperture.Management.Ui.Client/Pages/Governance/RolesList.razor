@@ -15,7 +15,7 @@
         <Toolbar>
             @if (_capabilities?.CanManageRoles == true)
             {
-                <a href="/config/governance/roles/new" class="ui-toolbar-btn">Create role</a>
+                <TrailLink Href="/config/governance/roles/new" class="ui-toolbar-btn">Create role</TrailLink>
             }
             <button type="button"
                     class="ui-toolbar-btn"
@@ -67,13 +67,13 @@
                     @foreach (var r in _roles)
                     {
                         <tr class="cursor-pointer"
-                            @onclick="@(() => Nav.NavigateTo("/config/governance/roles/" + Uri.EscapeDataString(r.Id)))">
+                            @onclick="@(() => Nav.FollowTo("/config/governance/roles/" + Uri.EscapeDataString(r.Id)))">
                             <td class="font-mono text-xs">@r.Id</td>
                             <td>@r.Name</td>
                             <td>@(r.Description ?? "-")</td>
                             <td>@(r.IsSystemRole ? "Yes" : "No")</td>
                             <td>
-                                <a href="@("/config/governance/roles/" + Uri.EscapeDataString(r.Id))" class="underline text-sm" @onclick:stopPropagation>View</a>
+                                <TrailLink Href="@("/config/governance/roles/" + Uri.EscapeDataString(r.Id))" class="underline text-sm" StopClickPropagation="true">View</TrailLink>
                             </td>
                         </tr>
                     }

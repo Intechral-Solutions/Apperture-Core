@@ -16,7 +16,7 @@
             {
                 <div class="ui-detail-block mt-2 text-xs text-body">
                     <span class="text-muted">Run filter:</span>
-                    <a class="ml-1 font-mono underline" href="@($"/runs/{QueryRunId.Trim()}")">Open run @QueryRunId.Trim()</a>
+                    <TrailLink class="ml-1 font-mono underline" Href="@($"/runs/{QueryRunId.Trim()}")">Open run @QueryRunId.Trim()</TrailLink>
                 </div>
             }
         </ChildContent>
@@ -196,7 +196,7 @@
                                                     <div class="mt-1 flex flex-wrap gap-2">
                                                         @foreach (var r in e.RelatedReferences)
                                                         {
-                                                            <a href="@Epic33UiDisplayHelpers.GetAuditRefLink(r)" class="font-mono underline">@r.Kind:@r.Id</a>
+                                                            <TrailLink Href="@Epic33UiDisplayHelpers.GetAuditRefLink(r)" class="font-mono underline">@r.Kind:@r.Id</TrailLink>
                                                         }
                                                     </div>
                                                 </div>
