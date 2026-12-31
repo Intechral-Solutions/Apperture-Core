@@ -2,6 +2,7 @@ using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.RuntimeHealth;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.ControlPlane.Security;
@@ -57,7 +58,7 @@ public sealed class SchedulesDashboardCardProvider : IDashboardCardProvider
             Type: "summary",
             Title: "Schedules",
             Order: Order,
-            NavigationHref: "/schedules",
+            NavigationLink: LinkTarget.ToPage(PageKeys.Schedules),
             Attention: attention,
             Summary: total == 0
                 ? "No schedule definitions"

@@ -59,11 +59,16 @@
     }
     else if (_capabilities?.CanViewIntegrations != true)
     {
-        <ForbiddenState Message="You do not have permission to view integration details." />
+        <ItemUnavailable Item="integration" Status="ItemReadStatus.Forbidden" OnRetry="RefreshAsync" />
     }
-    else if (!string.IsNullOrEmpty(_error))
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        @if (!string.IsNullOrEmpty(_actionMessage))
+        {
+            <ActionFeedback Kind="@_actionFeedbackKind" Message="@_actionMessage" />
+        }
+
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="ReloadAfterActionAsync" />
     }
     else if (_loading)
     {
@@ -71,7 +76,7 @@
     }
     else if (_integration is null)
     {
-        <EmptyState Title="Integration not found" Message="The requested integration could not be loaded." />
+        <LoadingState Message="Loading integration…" />
     }
     else
     {
@@ -398,7 +403,7 @@
     private bool _capabilitiesLoaded;
     private bool _loading;
     private bool _deleting;
-    private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private PageMessageKind _actionFeedbackKind = PageMessageKind.Info;
 
@@ -553,7 +558,7 @@
             return;
 
         _loading = true;
-        _error = null;
+        _unavailable = null;
         if (!preserveActionFeedback)
             _actionMessage = null;
         try
@@ -561,11 +566,12 @@
             if (!_loadGuard.IsCurrent(generation))
                 return;
 
-            var detail = await Client.GetIntegrationOperatorDetailAsync(integrationId, cancellationToken);
+            var read = await Client.GetIntegrationOperatorDetailAsync(integrationId, cancellationToken);
             if (!_loadGuard.IsCurrent(generation))
                 return;
 
-            if (detail is null)
+            _unavailable = read.IsFound ? null : read.Status;
+            if (read.Item is not { } detail)
             {
                 _integration = null;
                 _bindings = null;
@@ -622,10 +628,10 @@
             }
         }
         catch (OperationCanceledException) { }
-        catch (HttpRequestException ex)
+        catch (HttpRequestException)
         {
             if (_loadGuard.IsCurrent(generation))
-                _error = ex.Message;
+                _unavailable = ItemReadStatus.Failed;
         }
         finally
         {

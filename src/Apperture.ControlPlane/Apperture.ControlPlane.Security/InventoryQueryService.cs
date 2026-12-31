@@ -4,6 +4,7 @@ using Apperture.Core.Application.Notifications;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Connector;
 using Apperture.Core.Domain.Integration;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Notifications;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.Core.Domain.Scheduling;
@@ -416,7 +417,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             string.IsNullOrWhiteSpace(row.Descriptor.DisplayName) ? id : row.Descriptor.DisplayName,
             status,
             label,
-            $"/modules/{id}",
+            LinkTarget.ToItem(ItemTypes.Module, id),
             UpdatedAtUtc: row.UpdatedAtUtc,
             InventoryItemModes.Resource,
             ResourceContextId: null,
@@ -435,7 +436,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             row.DisplayName,
             status,
             status,
-            $"/integrations/{id}",
+            LinkTarget.ToItem(ItemTypes.Integration, id),
             row.UpdatedAt,
             InventoryItemModes.Resource,
             contextId,
@@ -454,7 +455,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             row.Name,
             status,
             status,
-            $"/connections/{id}",
+            LinkTarget.ToItem(ItemTypes.Connection, id),
             row.LastVerificationAtUtc,
             InventoryItemModes.Resource,
             contextId,
@@ -479,7 +480,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             row.Name,
             status,
             status,
-            $"/schedules/{id}",
+            LinkTarget.ToItem(ItemTypes.Schedule, id),
             updated,
             InventoryItemModes.Resource,
             contextId,
@@ -500,7 +501,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             row.DisplayName,
             status,
             status,
-            $"/config/notifications/definitions/{id}",
+            LinkTarget.ToItem(ItemTypes.NotificationDefinition, id),
             row.UpdatedAtUtc,
             InventoryItemModes.Resource,
             contextId,
@@ -520,7 +521,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             name,
             row.Status,
             row.Status,
-            $"/runs/{row.RunId}",
+            LinkTarget.ToItem(ItemTypes.Run, row.RunId),
             row.CompletedAt ?? row.CreatedAt,
             InventoryItemModes.Activity,
             contextId,
@@ -533,9 +534,9 @@ public sealed class InventoryQueryService : IInventoryQueryService
         var status = string.IsNullOrWhiteSpace(row.Outcome) ? null : row.Outcome;
         var runId = row.RelatedReferences.FirstOrDefault(r =>
             string.Equals(r.Kind, "run", StringComparison.OrdinalIgnoreCase))?.Id;
-        var href = string.IsNullOrWhiteSpace(runId)
-            ? "/control/audit"
-            : $"/control/audit?runId={Uri.EscapeDataString(runId)}";
+        var link = string.IsNullOrWhiteSpace(runId)
+            ? LinkTarget.ToPage(PageKeys.Audit)
+            : LinkTarget.ToPage(PageKeys.Audit, new PageLinkFilter("runId", runId));
         var (contextId, classification) = ClassifyAudit(row.ResourceContextId, row.Action);
         return new InventoryItemDto(
             row.Id,
@@ -544,7 +545,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             name,
             status,
             status,
-            href,
+            link,
             row.Timestamp,
             InventoryItemModes.Activity,
             contextId,

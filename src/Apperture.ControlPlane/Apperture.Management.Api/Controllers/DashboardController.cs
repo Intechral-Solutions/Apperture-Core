@@ -42,7 +42,7 @@ public sealed class DashboardController : ControllerBase
                     Type = c.Type,
                     Title = c.Title,
                     Order = c.Order,
-                    NavigationHref = c.NavigationHref,
+                    NavigationLink = c.NavigationLink,
                     NavigationLabel = c.NavigationLabel,
                     Attention = c.Attention.ToString(),
                     Summary = c.Summary,

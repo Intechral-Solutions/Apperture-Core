@@ -74,7 +74,7 @@ Paths: `UI` is `src/Apperture.ControlPlane/Apperture.Management.Ui.Client/`, `US
 **Contract.**
 
 - The records live in `Apperture.Core.Domain`, which both the server and the browser client already reference. They contain no route text.
-- **Types** reuse the names in `AuditTargetTypes` where one exists. First set: `integration`, `connection`, `schedule`, `run`, `application`, `user`, `role`. `run` covers both workflow and operation runs. `application` maps to `resource_context`. NAV-2.7 adds the types that today's server results need: `module`, `notification_definition`, `shutdown_request`. INP-1 adds settings, requests and run items.
+- **Types** reuse the names in `AuditTargetTypes` where one exists. First set: `integration`, `connection`, `schedule`, `run`, `application`, `user`, `role`. `run` covers both workflow and operation runs. `application` maps to `resource_context`. NAV-2.7 adds the types that today's server results need: `module`, `notification_definition`, `shutdown_request`, and `runtime_instance` for the page that lists one runtime's shutdown requests. A shutdown request is only known within its runtime, so its link id is both ids joined with `~`, the runtime first. INP-1 adds settings, requests and run items.
 - **Ids** use the existing safe-key rule: at most 128 characters, and none of `/ \ ? # :` or `..`.
 - **Views** are declared per type. An unknown view opens the item's main page.
 - **Compact form** is `type~id`, or `type~id~view`, with each part escaped. NAV-3.1 uses it for the trail. The query stays free of names and addresses.

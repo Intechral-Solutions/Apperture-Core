@@ -118,7 +118,16 @@
                              OnMoved="OnMovedAsync" />
     }
 
-    @if (!string.IsNullOrEmpty(_error))
+    @if (_unavailable is { } unavailable)
+    {
+        @if (!string.IsNullOrEmpty(_actionMessage))
+        {
+            <ActionFeedback Message="@_actionMessage" />
+        }
+
+        <ItemUnavailable Item="schedule" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
+    }
+    else if (!string.IsNullOrEmpty(_error))
     {
         <ErrorState Message="@_error">
             @if (_validationErrors is { Count: > 0 })
@@ -134,19 +143,7 @@
     }
     else if (_detail is null)
     {
-        @if (!string.IsNullOrEmpty(_actionMessage))
-        {
-            <ActionFeedback Message="@_actionMessage" />
-        }
-        else if (_loading)
-        {
-            <LoadingState />
-        }
-        else
-        {
-            <EmptyState Title="Schedule not found"
-                        Message="The requested schedule could not be loaded." />
-        }
+        <LoadingState />
     }
     else
     {
@@ -429,6 +426,7 @@
     private bool? _integrationRunnable;
     private bool _loading;
     private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private IReadOnlyList<string>? _validationErrors;
 
@@ -546,11 +544,19 @@
 
         _loading = true;
         _error = null;
+        _unavailable = null;
         if (!preserveActionFeedback)
             _actionMessage = null;
         try
         {
-            _detail = await Client.GetScheduleAsync(ScheduleId);
+            var read = await Client.GetScheduleAsync(ScheduleId);
+            _unavailable = read.IsFound ? null : read.Status;
+            // A failed refresh keeps the schedule it had. The other outcomes leave nothing of it on the page.
+            if (read.Status != ItemReadStatus.Failed)
+                _detail = read.Item;
+            if (!read.IsFound)
+                return;
+
             _integrationRunnable = null;
             if (!string.IsNullOrWhiteSpace(_detail?.IntegrationId))
             {
@@ -577,9 +583,9 @@
                 }
             }
         }
-        catch (HttpRequestException ex)
+        catch (HttpRequestException)
         {
-            _error = ex.Message;
+            _unavailable = ItemReadStatus.Failed;
         }
         finally
         {
@@ -655,14 +661,10 @@
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
         {
-            try
-            {
-                await LoadAsync(preserveActionFeedback: true);
-            }
-            catch (HttpRequestException)
-            {
-                // A failed refresh must not drop the schedule already on screen.
-            }
+            await LoadAsync(preserveActionFeedback: true);
+            // A failed refresh must not drop the schedule already on screen.
+            if (_unavailable == ItemReadStatus.Failed && _detail is not null)
+                _unavailable = null;
 
             await InvokeAsync(StateHasChanged);
             throw;
@@ -671,6 +673,7 @@
         {
             _confirmDeleteOpen = false;
             _detail = null;
+            _unavailable = ItemReadStatus.Missing;
             _editing = false;
             _error = null;
             _actionMessage = null;

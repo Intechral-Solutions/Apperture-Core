@@ -21,7 +21,7 @@ public sealed class IntegrationSettingProblemUiTests : GovernancePageTestBase
     {
         Grant(Caps() with { CanViewIntegrations = true, CanUpdateIntegrations = true });
         Client.Setup(c => c.GetIntegrationAsync("int-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new IntegrationDto("int-1", "Import", "Test.One", null, "Active", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+            .ReturnsAsync(ItemRead.Found(new IntegrationDto("int-1", "Import", "Test.One", null, "Active", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow)));
         Client.Setup(c => c.ListIntegrationSettingsAsync("int-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync([new PlatformSettingResolvedDto(
                 "test.rows", "Most rows", "", "Integrations", valueType, inputKind, null, null, "many", "Database", true, false, "AQ==", null, null, null,
@@ -42,7 +42,7 @@ public sealed class IntegrationSettingProblemUiTests : GovernancePageTestBase
     {
         Grant(Caps() with { CanViewIntegrations = true, CanUpdateIntegrations = true });
         Client.Setup(c => c.GetIntegrationAsync("int-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new IntegrationDto("int-1", "Import", "Test.One", null, "Active", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+            .ReturnsAsync(ItemRead.Found(new IntegrationDto("int-1", "Import", "Test.One", null, "Active", null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow)));
         var row = new PlatformSettingResolvedDto(
             "test.on", "On", "", "Integrations", "Boolean", "Toggle", null, null, "perhaps", "Database", true, false, "AQ==", null, null, null,
             HasPlatformOverride: true, Problem: "On is not usable.");

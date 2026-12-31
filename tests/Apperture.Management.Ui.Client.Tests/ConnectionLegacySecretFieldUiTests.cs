@@ -46,7 +46,7 @@ public sealed class ConnectionLegacySecretFieldUiTests : BunitContext
 
     private IRenderedComponent<ConnectionDetail> RenderPage(ConnectionDto connection, bool canUpdate)
     {
-        _client.Setup(c => c.GetConnectionAsync("conn-0001", It.IsAny<CancellationToken>())).ReturnsAsync(connection);
+        _client.Setup(c => c.GetConnectionAsync("conn-0001", It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(connection));
         _client.Setup(c => c.GetConnectorDefinitionAsync(SqlId, It.IsAny<CancellationToken>())).ReturnsAsync(Definition());
         _client.Setup(c => c.GetConnectionToolsAsync("conn-0001", It.IsAny<CancellationToken>())).ReturnsAsync((ConnectionToolsDto?)null);
         _client.Setup(c => c.GetResourceContextsAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))

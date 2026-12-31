@@ -22,7 +22,7 @@
 
     @if (!_canView)
     {
-        <ForbiddenState Message="You do not have permission." />
+        <ItemUnavailable Item="contact" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
     else if (_loading)
     {
@@ -48,9 +48,13 @@
             </div>
         </ManagementSection>
     }
+    else if (_unavailable is { } unavailable)
+    {
+        <ItemUnavailable Item="contact" Status="unavailable" OnRetry="LoadAsync" />
+    }
     else if (_detail is null)
     {
-        <EmptyState Message="Contact not found." />
+        <LoadingState Message="Loading…" />
     }
     else
     {
@@ -145,6 +149,7 @@
     private bool _editEnabled = true;
     private string _linkUserId = "";
     private string? _error;
+    private ItemReadStatus? _unavailable;
     private string? _dataLoadKey;
 
     protected override async Task OnParametersSetAsync()
@@ -177,19 +182,18 @@
     {
         _loading = true;
         _error = null;
+        _unavailable = null;
         try
         {
-            _detail = await Client.GetManagedContactAsync(Id!);
+            var read = await Client.GetManagedContactAsync(Id!);
+            _unavailable = read.IsFound ? null : read.Status;
+            _detail = read.Item;
             if (_detail is not null)
             {
                 _editName = _detail.DisplayName;
                 _editEmail = _detail.EmailAddress;
                 _editEnabled = _detail.IsEnabled;
             }
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
         }
         finally
         {

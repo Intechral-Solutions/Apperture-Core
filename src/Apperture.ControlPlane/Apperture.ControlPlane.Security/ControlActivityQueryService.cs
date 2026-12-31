@@ -1,6 +1,7 @@
 using Apperture.Core.Application.ControlFacade;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Core.Security.Trust;
 using Apperture.Persistence.SqlServer;
@@ -132,7 +133,7 @@ public sealed class ControlActivityQueryService : IControlActivityQueryService
                 Outcome: outcome,
                 OutcomeSummary: summary,
                 ActivitySource: activitySource,
-                DetailLink: $"/runs/{run.RunId}",
+                DetailLink: LinkTarget.ToItem(ItemTypes.Run, run.RunId),
                 AvailableActions: availableActions);
 
             activities.Add((run.CreatedAt, dto));
@@ -178,7 +179,9 @@ public sealed class ControlActivityQueryService : IControlActivityQueryService
                     Outcome: outcome,
                     OutcomeSummary: summary,
                     ActivitySource: ControlFacade.ActivitySourceDirect,
-                    DetailLink: $"/runtimes/{runtime.Id}/controls/shutdown/requests/{r.Id}",
+                    DetailLink: LinkTarget.ToItem(
+                        ItemTypes.ShutdownRequest,
+                        ItemLink.NestedId(runtime.Id, r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))),
                     AvailableActions: Array.Empty<ControlActionAvailabilityDto>());
 
                 activities.Add((r.RequestedAt, dto));

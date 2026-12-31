@@ -201,7 +201,7 @@ public sealed class ManagementClientDemoBusinessRecordTests
         var handler = new CaptureHandler(HttpStatusCode.OK, payload);
         var client = new ManagementClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.example/") });
 
-        var dto = await client.GetDemoCustomerRecordAsync("C-001");
+        var dto = (await client.GetDemoCustomerRecordAsync("C-001")).Item;
 
         dto.Should().NotBeNull();
         dto!.BusinessKey.Should().Be("C-001");
@@ -218,19 +218,19 @@ public sealed class ManagementClientDemoBusinessRecordTests
         var handler = new CaptureHandler(HttpStatusCode.NotFound, new { });
         var client = new ManagementClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.example/") });
 
-        var dto = await client.GetDemoCustomerRecordAsync("C 100/odd");
+        var read = await client.GetDemoCustomerRecordAsync("C 100/odd");
 
-        dto.Should().BeNull();
+        read.Status.Should().Be(ItemReadStatus.Missing);
         handler.LastRequestUri!.AbsolutePath.Should().Contain(Uri.EscapeDataString("C 100/odd"));
     }
 
     [Fact]
-    public async Task GetDemoCustomerRecordAsync_ReturnsNull_On404()
+    public async Task GetDemoCustomerRecordAsync_IsMissing_On404()
     {
         var handler = new CaptureHandler(HttpStatusCode.NotFound, new { });
         var client = new ManagementClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.example/") });
 
-        (await client.GetDemoCustomerRecordAsync("missing")).Should().BeNull();
+        (await client.GetDemoCustomerRecordAsync("missing")).Status.Should().Be(ItemReadStatus.Missing);
     }
 
     [Fact]
@@ -243,12 +243,12 @@ public sealed class ManagementClientDemoBusinessRecordTests
     }
 
     [Fact]
-    public async Task GetDemoCustomerRecordAsync_ReturnsNull_On403()
+    public async Task GetDemoCustomerRecordAsync_IsForbidden_On403()
     {
         var handler = new CaptureHandler(HttpStatusCode.Forbidden, new { });
         var client = new ManagementClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.example/") });
 
-        (await client.GetDemoCustomerRecordAsync("C-001")).Should().BeNull();
+        (await client.GetDemoCustomerRecordAsync("C-001")).Status.Should().Be(ItemReadStatus.Forbidden);
     }
 
     private sealed class CaptureHandler : HttpMessageHandler

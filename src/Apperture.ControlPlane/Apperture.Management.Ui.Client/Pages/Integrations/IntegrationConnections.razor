@@ -30,15 +30,15 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Message="You do not have permission to view integration connections." />
+        <ItemUnavailable Item="integration" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
     else if (_loading)
     {
         <LoadingState Message="Loading connections…" />
     }
-    else if (_integration is null)
+    else if (_unavailable is { } unavailable)
     {
-        <EmptyState Title="Integration not found" Message="The requested integration could not be loaded." />
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadAsync" />
     }
     else
     {
@@ -277,6 +277,7 @@
     private bool _canCreateConnections;
     private bool _showNotificationsTab;
     private bool _loading = true;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private PageMessageKind _actionFeedbackKind = PageMessageKind.Info;
 
@@ -320,11 +321,13 @@
     private async Task LoadAsync()
     {
         _loading = true;
+        _unavailable = null;
         try
         {
-            var detail = await Client.GetIntegrationOperatorDetailAsync(IntegrationId);
-            if (detail is null)
+            var read = await Client.GetIntegrationOperatorDetailAsync(IntegrationId);
+            if (read.Item is not { } detail)
             {
+                _unavailable = read.Status;
                 _integration = null;
                 return;
             }

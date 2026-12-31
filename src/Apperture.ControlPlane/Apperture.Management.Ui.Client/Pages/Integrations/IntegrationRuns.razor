@@ -31,7 +31,7 @@
                 </select>
             </label>
             <a class="ui-toolbar-btn" href="@Epic33UiDisplayHelpers.GetRunsListIntegrationFilterHref(IntegrationId)">Open in global Runs</a>
-            <button type="button" class="ui-toolbar-btn" disabled="@_loading" @onclick="LoadAsync">Refresh</button>
+            <button type="button" class="ui-toolbar-btn" disabled="@_loading" @onclick="LoadPageAsync">Refresh</button>
         </Toolbar>
     </PageHeader>
     <IntegrationHubNav IntegrationId="@IntegrationId" ShowNotificationsTab="@_showNotificationsTab" />
@@ -43,7 +43,11 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Message="You do not have permission to view integration runs." />
+        <ItemUnavailable Item="integration" Status="ItemReadStatus.Forbidden" OnRetry="LoadPageAsync" />
+    }
+    else if (_unavailable is { } unavailable)
+    {
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadPageAsync" />
     }
     else if (RunStatusFacets.IsBlockedFacet(_status))
     {
@@ -51,7 +55,7 @@
                      Message="Blocked is a derived run facet: failed runs waiting on deferred work. Open a run to retry eligible workflows." />
     }
 
-    @if (_capabilitiesLoaded && _canView)
+    @if (_capabilitiesLoaded && _canView && _unavailable is null)
     {
         @if (_error is not null)
         {
@@ -112,6 +116,7 @@
     private bool _canView;
     private bool _showNotificationsTab;
     private bool _loading = true;
+    private ItemReadStatus? _unavailable;
     private string? _error;
 
     protected override async Task OnInitializedAsync()
@@ -126,13 +131,24 @@
 
         if (_canView)
         {
-            _integration = await Client.GetIntegrationAsync(IntegrationId);
-            await LoadAsync();
+            await LoadPageAsync();
         }
         else
         {
             _loading = false;
         }
+    }
+
+    private async Task LoadPageAsync()
+    {
+        _loading = true;
+        var read = await Client.GetIntegrationAsync(IntegrationId);
+        _integration = read.Item;
+        _unavailable = read.IsFound ? null : read.Status;
+        if (read.IsFound)
+            await LoadAsync();
+        else
+            _loading = false;
     }
 
     private void OnDisplayZoneChanged() => _ = InvokeAsync(StateHasChanged);

@@ -21,8 +21,8 @@ public sealed class Epic40GovernanceNoticeUiTests : GovernancePageTestBase
     private IRenderedComponent<RoleDetail> RenderEditableRole()
     {
         Client.Setup(c => c.GetRoleAsync(RoleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new RoleDetailDto(RoleId, "Day shift", "Handles operations", false,
-                [new RolePermissionEntryDto("user.read", "User", "instance"), new RolePermissionEntryDto("audit.read", "AuditPolicy", "instance")], 0));
+            .ReturnsAsync(ItemRead.Found(new RoleDetailDto(RoleId, "Day shift", "Handles operations", false,
+                [new RolePermissionEntryDto("user.read", "User", "instance"), new RolePermissionEntryDto("audit.read", "AuditPolicy", "instance")], 0)));
         Client.Setup(c => c.GetRoleAssignmentsAsync(RoleId, It.IsAny<CancellationToken>())).ReturnsAsync(new RoleAssignmentsDto(0, []));
         Client.Setup(c => c.GetGovernanceDescriptorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GovernanceDescriptorResponse(
@@ -80,9 +80,9 @@ public sealed class Epic40GovernanceNoticeUiTests : GovernancePageTestBase
     [Fact]
     public void Role_derived_access_states_what_it_covers_and_what_it_excludes()
     {
-        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(Alice());
+        Client.Setup(c => c.GetUserAsync(AliceId, It.IsAny<CancellationToken>())).ReturnsAsync(ItemRead.Found(Alice()));
         Client.Setup(c => c.GetEffectiveAccessAsync(AliceId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PrincipalEffectiveAccessDto(AliceId, ["role-ops"], [new RolePermissionEntryDto("user.read", "User", "instance")]));
+            .ReturnsAsync(ItemRead.Found(new PrincipalEffectiveAccessDto(AliceId, ["role-ops"], [new RolePermissionEntryDto("user.read", "User", "instance")])));
         Grant(Caps());
 
         var cut = Render<UserEffectiveAccess>(p => p.Add(c => c.UserId, AliceId));

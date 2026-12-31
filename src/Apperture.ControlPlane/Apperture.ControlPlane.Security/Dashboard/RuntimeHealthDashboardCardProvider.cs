@@ -2,22 +2,23 @@ using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.RuntimeHealth;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.ControlPlane.Security;
 
 internal static class RuntimeHealthDashboardNavigation
 {
-    public static (string Href, string Label) Resolve(RuntimeHealthSnapshot snapshot)
+    public static (LinkTarget Link, string Label) Resolve(RuntimeHealthSnapshot snapshot)
     {
         if (snapshot.BlockedDeferredWork.Count > 0)
-            return ("/runs?status=blocked", "Open blocked runs");
+            return (LinkTarget.ToPage(PageKeys.Runs, new PageLinkFilter("status", "blocked")), "Open blocked runs");
 
         var scheduleAttention = snapshot.ScheduleDiagnostics.Any(s =>
             string.Equals(s.ScheduleHealthStatus, ScheduleHealthStatus.Blocked, StringComparison.OrdinalIgnoreCase)
             || string.Equals(s.ScheduleHealthStatus, ScheduleHealthStatus.Degraded, StringComparison.OrdinalIgnoreCase));
         if (scheduleAttention)
-            return ("/schedules", "View schedules");
+            return (LinkTarget.ToPage(PageKeys.Schedules), "View schedules");
 
         var runIds = snapshot.Anomalies
             .Select(a => a.RunId)
@@ -27,10 +28,10 @@ internal static class RuntimeHealthDashboardNavigation
         if (runIds.Count == 1)
         {
             var id = runIds[0]!.Trim();
-            return ($"/runs/{Uri.EscapeDataString(id)}", "Open related run");
+            return (LinkTarget.ToItem(ItemTypes.Run, id), "Open related run");
         }
 
-        return ("/control/center", "Open control center");
+        return (LinkTarget.ToPage(PageKeys.ControlCenter), "Open control center");
     }
 }
 
@@ -65,14 +66,14 @@ public sealed class RuntimeHealthDashboardCardProvider : IDashboardCardProvider
 
         var snapshot = await _health.GetSnapshotAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var attention = DashboardCardAttentionConvention.FromRuntimeHealthOverallStatus(snapshot.OverallStatus);
-        var (href, label) = RuntimeHealthDashboardNavigation.Resolve(snapshot);
+        var (link, label) = RuntimeHealthDashboardNavigation.Resolve(snapshot);
 
         return new DashboardCard(
             Id: "runtime-health",
             Type: "summary",
             Title: "Runtime Health",
             Order: Order,
-            NavigationHref: href,
+            NavigationLink: link,
             Attention: attention,
             Summary: snapshot.OverallStatus,
             Facts:

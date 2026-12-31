@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Navigation;
 using Apperture.Management.Client;
 using Apperture.Management.Ui.Shared;
 using FluentAssertions;
@@ -63,7 +64,7 @@ public sealed class S4OperatorAttentionSurfaceTests
             "failed",
             "Execution failed.",
             "direct",
-            "/runs/a1",
+            LinkTarget.ToItem("run", "a1"),
             []);
 
         OperatorAttentionUiHelpers.IsProblematicActivity(activity).Should().BeTrue();

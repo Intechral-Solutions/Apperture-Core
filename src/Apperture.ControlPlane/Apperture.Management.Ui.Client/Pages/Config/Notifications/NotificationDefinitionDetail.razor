@@ -44,21 +44,19 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Title="Not authorized"
-                        Message="You do not have permission to view this definition." />
+        <ItemUnavailable Item="notification definition" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
     else if (_loading)
     {
         <LoadingState />
     }
-    else if (!string.IsNullOrEmpty(_error) && _detail is null)
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Message="@_error" />
+        <ItemUnavailable Item="notification definition" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_detail is null)
     {
-        <EmptyState Title="Definition not found"
-                    Message="The requested notification definition could not be loaded." />
+        <LoadingState />
     }
     else
     {
@@ -471,6 +469,7 @@
     private bool _busy;
     private bool _confirmDeleteOpen;
     private string? _error;
+    private ItemReadStatus? _unavailable;
     private NotificationDefinitionDetailDto? _detail;
     private IReadOnlyList<NotificationSubscriptionDto>? _subscriptions;
     private IReadOnlyList<NotificationInstanceSummaryDto>? _recentInstances;
@@ -566,12 +565,11 @@
     {
         await base.OnParametersSetAsync();
         var key = DefinitionId ?? "";
-        if (key == _dataLoadKey)
+        // The first load waits for the capabilities, which OnInitializedAsync reads just before this runs.
+        if (key == _dataLoadKey || !_capabilitiesLoaded)
             return;
         _dataLoadKey = key;
         _detail = null;
-        if (!_capabilitiesLoaded)
-            return;
         if (!_canView)
             return;
         await LoadAsync();
@@ -588,9 +586,7 @@
         if (!_canView)
         {
             _loading = false;
-            return;
         }
-        await LoadAsync();
     }
 
     private async Task LoadAsync()
@@ -598,10 +594,13 @@
         _busy = true;
         _loading = true;
         _error = null;
+        _unavailable = null;
         _detail = null;
         try
         {
-            _detail = await Client.GetNotificationDefinitionAsync(DefinitionId);
+            var read = await Client.GetNotificationDefinitionAsync(DefinitionId);
+            _unavailable = read.IsFound ? null : read.Status;
+            _detail = read.Item;
             if (_detail is null)
                 return;
 
@@ -609,16 +608,13 @@
                 && (string.IsNullOrWhiteSpace(_detail.IntegrationId) || _canUpdateIntegrations);
 
             _resolveIntegrationId = _detail.IntegrationId ?? _resolveIntegrationId;
+            _subscriptions = null;
+            _recentInstances = null;
             _subscriptions = await Client.ListNotificationSubscriptionsByDefinitionAsync(DefinitionId);
             _recentInstances = await Client.ListNotificationInstancesAsync(definitionId: DefinitionId, take: 10);
 
             if (_canManage)
-            {
-                var userPage = await Client.GetUserPageAsync(0, 200);
-                _users = userPage.Items;
-                _teams = await Client.ListOperationalTeamsAsync(includeDisabled: false);
-                _contacts = await Client.ListManagedContactsAsync(null, 200) ?? [];
-            }
+                await LoadRecipientChoicesAsync();
 
             if (!string.IsNullOrWhiteSpace(_detail.IntegrationId))
             {
@@ -632,9 +628,10 @@
                 }
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _error = ex.Message;
+            // The definition itself was read, so the page stays.
+            _error = "Some of this page could not be loaded.";
         }
         finally
         {
@@ -644,6 +641,20 @@
         }
 
         await ApplyPostCreateContextAsync();
+    }
+
+    // Each list needs its own permission, so one that is refused leaves the others and the rest of the page alone.
+    private async Task LoadRecipientChoicesAsync()
+    {
+        _users = [];
+        _teams = [];
+        _contacts = [];
+        var failed = false;
+        try { _users = (await Client.GetUserPageAsync(0, 200)).Items; } catch (Exception) { failed = true; }
+        try { _teams = await Client.ListOperationalTeamsAsync(includeDisabled: false); } catch (Exception) { failed = true; }
+        try { _contacts = await Client.ListManagedContactsAsync(null, 200) ?? []; } catch (Exception) { failed = true; }
+        if (failed)
+            _error = "Some of the people, teams or contacts to choose from could not be loaded.";
     }
 
     private async Task ApplyPostCreateContextAsync()

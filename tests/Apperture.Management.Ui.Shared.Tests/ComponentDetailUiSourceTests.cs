@@ -105,14 +105,10 @@ public sealed class ComponentDetailUiSourceTests
     {
         var content = ReadRepoFile(Page);
 
-        content.Should().Contain("Component not found");
-        content.Should().Contain("or you do not have access to it");
-        content.Should().Contain("<LoadingState").And.Contain("<ErrorState");
-        var error = content.IndexOf("<ErrorState", StringComparison.Ordinal);
-        var loading = content.IndexOf("else if (_loading && _detail is null)", StringComparison.Ordinal);
-        var notFound = content.IndexOf("Component not found", StringComparison.Ordinal);
-        (error < loading && loading < notFound).Should().BeTrue(
-            "error, then loading, then not-found: not-found must never flash while a load is in flight");
+        content.Should().Contain("<ItemUnavailable Item=\"component\"");
+        content.Should().Contain("<LoadingState").And.NotContain("Component not found");
+        content.Should().Contain("_unavailable = read.IsFound ? null : read.Status;",
+            "the message appears only once a read has answered, so it never flashes while a load is in flight");
     }
 
     [Fact]
@@ -122,9 +118,6 @@ public sealed class ComponentDetailUiSourceTests
 
         content.Should().Contain("@implements IDisposable");
         content.Should().Contain("if (!_disposed)");
-        content.Should().Contain("catch (Exception ex) when (ex is not OperationCanceledException)",
-            "an unexpected failure (for example a malformed payload) is reported as an error, never as an unhandled render fault");
-        content.Should().Contain("The component could not be loaded.");
         var setParameters = content.IndexOf("protected override async Task OnParametersSetAsync()", StringComparison.Ordinal);
         var firstAwait = content.IndexOf("await LoadCapabilitiesAsync();", setParameters, StringComparison.Ordinal);
         var loadingSet = content.IndexOf("_loading = true;", setParameters, StringComparison.Ordinal);

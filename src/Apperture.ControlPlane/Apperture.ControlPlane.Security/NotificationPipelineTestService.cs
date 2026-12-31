@@ -125,7 +125,7 @@ public sealed class NotificationPipelineTestService : INotificationPipelineTestS
                           + "<p>If you received this email, SMTP host, credentials, and multipart HTML/plain delivery are working.</p>"
                           + $"<p>Generated at (UTC): {WebUtility.HtmlEncode(now.ToString("u"))}</p>",
                 ActionText: "Open Apperture",
-                ActionUrl: string.IsNullOrWhiteSpace(_managementHostBaseUrl) ? "/config/notifications/diagnostics" : $"{_managementHostBaseUrl}/config/notifications/diagnostics",
+                ActionUrl: string.IsNullOrWhiteSpace(_managementHostBaseUrl) ? null : _managementHostBaseUrl,
                 InstanceBaseUrl: string.IsNullOrWhiteSpace(_managementHostBaseUrl) ? null : _managementHostBaseUrl));
 
         // The send is made here, outside any transaction, and recorded after the observation: acceptance is not delivery.

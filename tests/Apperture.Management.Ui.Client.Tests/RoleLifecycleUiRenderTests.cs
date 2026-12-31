@@ -287,7 +287,7 @@ public sealed class RoleLifecycleUiRenderTests
         rig.Client.Setup(c => c.DeleteRoleAsync(RoleId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new RoleLifecycleConflictException(RoleLifecycleConflictException.AssignmentsRemain, "still assigned", 2));
         rig.Client.Setup(c => c.GetRoleAsync(RoleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(DetailDto(RoleId, RoleName, system: false, assignmentCount: 2));
+            .ReturnsAsync(ItemRead.Found(DetailDto(RoleId, RoleName, system: false, assignmentCount: 2)));
         rig.Client.Setup(c => c.GetRoleAssignmentsAsync(RoleId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoleAssignmentsDto(2,
             [
@@ -333,7 +333,7 @@ public sealed class RoleLifecycleUiRenderTests
         rig.Client.Setup(c => c.DeleteRoleAsync(RoleId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new RoleLifecycleConflictException(RoleLifecycleConflictException.SystemRole, "built-in"));
         rig.Client.Setup(c => c.GetRoleAsync(RoleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(DetailDto(RoleId, "Platform Administrator", system: true, assignmentCount: 1));
+            .ReturnsAsync(ItemRead.Found(DetailDto(RoleId, "Platform Administrator", system: true, assignmentCount: 1)));
         await rig.Do(rig.Page.OpenDeleteConfirmAsync);
 
         await rig.Do(rig.Page.ConfirmDeleteAsync);
@@ -355,7 +355,7 @@ public sealed class RoleLifecycleUiRenderTests
 
         await rig.Do(rig.Page.ConfirmDeleteAsync);
 
-        rig.Html.Should().Contain("Role not found.");
+        rig.Html.Should().Contain("This role is no longer available.");
         rig.Html.Should().NotContain($"Role {RoleId} not found.");
         rig.Html.Should().NotContain("Delete role?");
         rig.Toasts.Toasts.Should().Contain(t => t.Severity == ToastSeverity.Warning && t.Message == "This role no longer exists.");
@@ -431,7 +431,7 @@ public sealed class RoleLifecycleUiRenderTests
     {
         var client = new Mock<IManagementClient>(MockBehavior.Loose);
         client.Setup(c => c.GetRoleAsync(RoleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(DetailDto(RoleId, system ? "Platform Administrator" : RoleName, system, assignmentCount));
+            .ReturnsAsync(ItemRead.Found(DetailDto(RoleId, system ? "Platform Administrator" : RoleName, system, assignmentCount)));
         client.Setup(c => c.GetRoleAssignmentsAsync(RoleId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoleAssignmentsDto(assignmentCount, holders ?? []));
         var (renderer, nav, toasts, _) = await StartRendererAsync(
@@ -465,6 +465,7 @@ public sealed class RoleLifecycleUiRenderTests
             .AddSingleton<Microsoft.JSInterop.IJSRuntime>(new FakeJsRuntime())
             .AddSingleton(new ShellOrientationService())
             .AddSingleton<IToastService>(toasts)
+            .AddItemUnavailable()
             .BuildServiceProvider();
         var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return Task.FromResult((renderer, nav, toasts, (Func<string>)(() => "")));

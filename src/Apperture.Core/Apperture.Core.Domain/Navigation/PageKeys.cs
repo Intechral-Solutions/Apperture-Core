@@ -14,4 +14,6 @@ public static class PageKeys
     public const string Connections = "connections";
     public const string Roles = "governance.roles";
     public const string Authentication = "auth";
+    public const string StartOperation = "execute.operation";
+    public const string StartWorkflow = "execute.workflow";
 }

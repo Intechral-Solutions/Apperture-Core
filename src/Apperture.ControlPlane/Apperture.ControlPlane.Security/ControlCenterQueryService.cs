@@ -1,6 +1,7 @@
 using Apperture.Core.Application.ControlFacade;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Security.Trust;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.RuntimePlane.Abstractions;
@@ -65,7 +66,9 @@ public sealed class ControlCenterQueryService : IControlCenterQueryService
                 TargetId: op.OperationDefinitionId,
                 DisplayName: op.DisplayName,
                 GroupKey: op.ModuleId,
-                DetailLink: $"/operations/start?operationDefinitionId={System.Uri.EscapeDataString(op.OperationDefinitionId)}",
+                DetailLink: LinkTarget.ToPage(
+                    PageKeys.StartOperation,
+                    new PageLinkFilter("operationDefinitionId", op.OperationDefinitionId)),
                 AvailableActions: actions));
         }
 
@@ -82,7 +85,10 @@ public sealed class ControlCenterQueryService : IControlCenterQueryService
                     TargetId: wf.Id.Value,
                     DisplayName: wf.Name,
                     GroupKey: wf.ModuleId,
-                        DetailLink: $"/workflows/start?moduleId={System.Uri.EscapeDataString(wf.ModuleId)}&workflowId={System.Uri.EscapeDataString(wf.Id.Value)}",
+                    DetailLink: LinkTarget.ToPage(
+                        PageKeys.StartWorkflow,
+                        new PageLinkFilter("moduleId", wf.ModuleId),
+                        new PageLinkFilter("workflowId", wf.Id.Value)),
                     AvailableActions: startActions));
             }
         }
@@ -110,7 +116,7 @@ public sealed class ControlCenterQueryService : IControlCenterQueryService
                 TargetId: runtime.Id,
                 DisplayName: runtime.DisplayName,
                 GroupKey: null,
-                DetailLink: $"/runtimes/{System.Uri.EscapeDataString(runtime.Id)}/controls/shutdown/requests",
+                DetailLink: LinkTarget.ToItem(ItemTypes.RuntimeInstance, runtime.Id),
                 AvailableActions: rtActions));
         }
 

@@ -1,5 +1,6 @@
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Notifications;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.Management.Api.Controllers;
@@ -48,7 +49,7 @@ public sealed class ResourceContextResourcesControllerTests
             ("A schedule", "Schedule", "Disabled")
         ]);
         result.TotalMatching.Should().Be(3);
-        result.Items.Should().OnlyContain(i => i.Href.StartsWith("/integrations/") || i.Href.StartsWith("/connections/") || i.Href.StartsWith("/schedules/"));
+        result.Items.Should().OnlyContain(i => i.Link == new ItemLink(i.Type, i.Id, null));
     }
 
     [Fact]

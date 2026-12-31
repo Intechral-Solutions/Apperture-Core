@@ -8,6 +8,8 @@
 @inject NavigationManager NavManager
 @inject SessionStateService SessionState
 @inject TopBarMenuCoordinator TopBarMenus
+@* Only created here, so that it sees every navigation. Pages read it through ItemUnavailable. *@
+@inject PreviousPageService PreviousPage
 
 <div id="main" class="flex h-screen bg-shell" @onclick="CloseTopBarMenus">
     <NavRail IsControlPanelOpen="@isControlPanelOpen"

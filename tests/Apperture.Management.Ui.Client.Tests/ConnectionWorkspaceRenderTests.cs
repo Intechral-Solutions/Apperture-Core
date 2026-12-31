@@ -71,7 +71,7 @@ public sealed class ConnectionWorkspaceRenderTests
             with { CanViewConnections = true, CanViewConnectorDefinitions = true };
 
         var client = new Mock<IManagementClient>(MockBehavior.Loose);
-        client.Setup(c => c.GetConnectionAsync("conn-0001", It.IsAny<CancellationToken>())).ReturnsAsync(connection);
+        client.Setup(c => c.GetConnectionAsync("conn-0001", It.IsAny<CancellationToken>())).ReturnsAsync(connection is null ? ItemRead.Missing<ConnectionDto>() : ItemRead.Found(connection));
         if (definitionFailure is not null)
             client.Setup(c => c.GetConnectorDefinitionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(definitionFailure);
         else
@@ -109,6 +109,7 @@ public sealed class ConnectionWorkspaceRenderTests
             .AddSingleton(new ShellOrientationService())
             .AddSingleton<IToastService>(new ToastService())
             .AddSingleton(viewState)
+            .AddItemUnavailable()
             .BuildServiceProvider();
 
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
@@ -219,7 +220,7 @@ public sealed class ConnectionWorkspaceRenderTests
     {
         var page = await RenderAsync(Connection(), Definition(), new OperatorCapabilitiesDto(false, false, false, false, false));
 
-        page.Html.Should().Contain("You do not have permission to view connection details.");
+        page.Html.Should().Contain("You do not have permission to view this connection.");
         page.Client.Verify(c => c.GetConnectionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

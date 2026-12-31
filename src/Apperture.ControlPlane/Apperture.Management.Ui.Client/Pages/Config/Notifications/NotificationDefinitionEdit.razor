@@ -39,15 +39,13 @@
     {
         <LoadingState />
     }
-    else if (!string.IsNullOrEmpty(_loadError))
+    else if (_unavailable is { } unavailable)
     {
-        <ErrorState Title="Could not load definition"
-                    Message="@_loadError" />
+        <ItemUnavailable Item="notification definition" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_detail is null)
     {
-        <EmptyState Title="Definition not found"
-                    Message="The definition was not found or is unavailable." />
+        <LoadingState />
     }
     else if (!string.Equals(_detail.Mutability, "fullyEditable", StringComparison.Ordinal))
     {
@@ -85,7 +83,7 @@
     private bool _capabilitiesLoaded;
     private bool _canSave;
     private bool _loading = true;
-    private string? _loadError;
+    private ItemReadStatus? _unavailable;
     private NotificationDefinitionDetailDto? _detail;
 
     private string DetailHref => NotificationUiRoutes.DefinitionDetail(DefinitionId);
@@ -119,27 +117,18 @@
 
         _dataLoadKey = key;
         _detail = null;
-        _loadError = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _unavailable = null;
         _loading = true;
-        try
-        {
-            _detail = await Client.GetNotificationDefinitionAsync(DefinitionId);
-        }
-        catch (HttpRequestException ex)
-        {
-            _loadError = ex.Message;
-            _detail = null;
-        }
-        catch (Exception)
-        {
-            _loadError = "Could not load notification definition.";
-            _detail = null;
-        }
-        finally
-        {
-            _loading = false;
-            ShellOrientation.PublishForCurrentUri(Nav, EditTitle, EditSubtitle);
-        }
+        var read = await Client.GetNotificationDefinitionAsync(DefinitionId);
+        _detail = read.Item;
+        _unavailable = read.IsFound ? null : read.Status;
+        _loading = false;
+        ShellOrientation.PublishForCurrentUri(Nav, EditTitle, EditSubtitle);
     }
 
     private Task OnSavedAsync(string definitionId)

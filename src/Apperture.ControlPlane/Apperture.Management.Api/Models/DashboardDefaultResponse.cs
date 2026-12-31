@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Navigation;
 using System.Text.Json.Serialization;
 
 namespace Apperture.Management.Api.Models;
@@ -32,8 +33,8 @@ public sealed class DashboardCardResponse
     [JsonPropertyName("order")]
     public int Order { get; init; }
 
-    [JsonPropertyName("navigationHref")]
-    public string? NavigationHref { get; init; }
+    [JsonPropertyName("navigationLink")]
+    public LinkTarget? NavigationLink { get; init; }
 
     [JsonPropertyName("navigationLabel")]
     public string? NavigationLabel { get; init; }

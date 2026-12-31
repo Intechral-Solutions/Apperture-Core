@@ -41,9 +41,20 @@
     {
         <LoadingState Message="Loading…" />
     }
+    else if (_unavailable is { } unavailable)
+    {
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadAsync" />
+    }
     else
     {
         <p class="mt-4 text-xs text-muted">Notification definitions, subscriptions, instances, and outbox diagnostics for this integration. Nothing on this page sends mail.</p>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="mt-4">
+                <PageMessage Kind="PageMessageKind.Error" Message="@_error" />
+            </div>
+        }
 
         <NotificationDefinitionPostCreatePrompt Visible="@_showPostCreatePrompt"
                                                 CanManageSubscriptions="@_canManageSubscriptions"
@@ -66,7 +77,7 @@
             </div>
             @if (_definitions.Count == 0)
             {
-                <p class="text-xs text-muted">No definitions apply to this integration.</p>
+                <p class="text-xs text-muted">@EmptyText("No definitions apply to this integration.")</p>
             }
             else
             {
@@ -125,7 +136,7 @@
             <p class="text-xs text-muted mb-2">Attention routing recipients — not platform notification subscriptions.</p>
             @if (_attentionRouting is null)
             {
-                <p class="text-xs text-muted">No routing data.</p>
+                <p class="text-xs text-muted">@EmptyText("No routing data.")</p>
             }
             else
             {
@@ -195,7 +206,7 @@
                     <button type="button" class="btn btn-secondary" disabled="@_busy" @onclick="AddSubscriptionAsync">Add</button>
                 </div>
             }
-            @if (!string.IsNullOrWhiteSpace(_addDefinitionId) && !HasExplicitSubscriptions(_addDefinitionId))
+            @if (!_partsMissing && !string.IsNullOrWhiteSpace(_addDefinitionId) && !HasExplicitSubscriptions(_addDefinitionId))
             {
                 <div class="ui-detail-block text-xs">
                     <p class="font-medium text-heading">No explicit subscriptions yet</p>
@@ -204,7 +215,7 @@
             }
             @if (_explicitSubscriptions.Count == 0)
             {
-                <p class="text-xs text-muted">No explicit subscriptions for this integration.</p>
+                <p class="text-xs text-muted">@EmptyText("No explicit subscriptions for this integration.")</p>
             }
             else
             {
@@ -292,7 +303,7 @@
             <h2 class="text-sm font-semibold text-heading mb-2">Recent platform instances</h2>
             @if (_instances.Count == 0)
             {
-                <p class="text-xs text-muted">None in window.</p>
+                <p class="text-xs text-muted">@EmptyText("None in window.")</p>
             }
             else
             {
@@ -330,7 +341,7 @@
             <h2 class="text-sm font-semibold text-heading mb-2">Recent delivery outbox</h2>
             @if (_outboxRows.Count == 0)
             {
-                <p class="text-xs text-muted">None in window.</p>
+                <p class="text-xs text-muted">@EmptyText("None in window.")</p>
             }
             else
             {
@@ -359,13 +370,6 @@
                 </table>
             }
         </section>
-
-        @if (!string.IsNullOrEmpty(_error))
-        {
-            <div class="mt-4">
-                <PageMessage Kind="PageMessageKind.Error" Message="@_error" />
-            </div>
-        }
     }
 </div>
 
@@ -384,6 +388,8 @@
     private bool _loading = true;
     private bool _busy;
     private string? _error;
+    private ItemReadStatus? _unavailable;
+    private bool _partsMissing;
     private string? _integrationName;
     private string? _integrationResourceContextId;
     private List<DefinitionRow> _definitions = [];
@@ -404,6 +410,9 @@
     private IReadOnlyList<UserListDto> _users = [];
     private IReadOnlyList<OperationalTeamSummaryDto> _teams = [];
     private IReadOnlyList<ManagedContactSummaryDto> _contacts = [];
+
+    // An empty list says nothing after a failed read.
+    private string EmptyText(string whenRead) => _partsMissing ? "Could not be loaded." : whenRead;
 
     private string ConfigDiagnosticsHref => NotificationUiRoutes.DiagnosticsForIntegration(IntegrationId);
 
@@ -443,7 +452,15 @@
             return;
 
         _dataLoadKey = key;
+        _loading = true;
+        _unavailable = null;
         _integrationName = null;
+        _definitions = [];
+        _explicitSubscriptions = [];
+        _instances = [];
+        _outboxRows = [];
+        _attentionRouting = null;
+        _resolution = null;
         await LoadAsync();
     }
 
@@ -451,14 +468,18 @@
     {
         _busy = true;
         _error = null;
+        _partsMissing = false;
         try
         {
             var integration = await Client.GetIntegrationAsync(IntegrationId);
-            _integrationName = integration?.DisplayName;
-            _integrationResourceContextId = integration?.ResourceContextId;
+            _unavailable = integration.IsFound ? null : integration.Status;
+            _integrationName = integration.Item?.DisplayName;
+            _integrationResourceContextId = integration.Item?.ResourceContextId;
+            if (!integration.IsFound)
+                return;
 
             var scoped = await Client.ListNotificationDefinitionsAsync(integrationId: IntegrationId, take: 100);
-            var builtIn = await Client.GetNotificationDefinitionAsync(BuiltInExpectedRunMissingDefinitionId);
+            var builtIn = (await Client.GetNotificationDefinitionAsync(BuiltInExpectedRunMissingDefinitionId)).Item;
             var merged = new Dictionary<string, NotificationDefinitionSummaryDto>(StringComparer.Ordinal);
             foreach (var d in scoped)
                 merged[d.Id] = d;
@@ -493,7 +514,7 @@
                 if (mutabilityById.ContainsKey(d.Id))
                     continue;
                 var detail = await Client.GetNotificationDefinitionAsync(d.Id);
-                mutabilityById[d.Id] = detail?.Mutability ?? "—";
+                mutabilityById[d.Id] = detail.Item?.Mutability ?? "—";
             }
 
             _definitions = merged.Values
@@ -516,18 +537,15 @@
                 .ToList();
 
             if (_canManageSubscriptions)
-            {
-                var userPage = await Client.GetUserPageAsync(0, 200);
-                _users = userPage.Items;
-                _teams = await Client.ListOperationalTeamsAsync(includeDisabled: false);
-                _contacts = await Client.ListManagedContactsAsync(null, 200) ?? [];
-            }
+                await LoadRecipientChoicesAsync();
 
             await ApplyPostCreateContextAsync();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _error = ex.Message;
+            // The integration itself was read, so the page stays.
+            _error = "Some of this page could not be loaded.";
+            _partsMissing = true;
         }
         finally
         {
@@ -538,6 +556,20 @@
                 EntityShellTitles.Detail(_integrationName, "Integration"),
                 "Notifications");
         }
+    }
+
+    // Each list needs its own permission, so one that is refused leaves the others and the rest of the page alone.
+    private async Task LoadRecipientChoicesAsync()
+    {
+        _users = [];
+        _teams = [];
+        _contacts = [];
+        var failed = false;
+        try { _users = (await Client.GetUserPageAsync(0, 200)).Items; } catch (Exception) { failed = true; }
+        try { _teams = await Client.ListOperationalTeamsAsync(includeDisabled: false); } catch (Exception) { failed = true; }
+        try { _contacts = await Client.ListManagedContactsAsync(null, 200) ?? []; } catch (Exception) { failed = true; }
+        if (failed)
+            _error = "Some of the people, teams or contacts to choose from could not be loaded.";
     }
 
     private async Task ApplyPostCreateContextAsync()

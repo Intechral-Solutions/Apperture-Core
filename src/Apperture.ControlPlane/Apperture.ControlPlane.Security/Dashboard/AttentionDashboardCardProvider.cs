@@ -1,4 +1,5 @@
 using Apperture.ControlPlane.Dashboard;
+using Apperture.Core.Domain.Navigation;
 
 namespace Apperture.ControlPlane.Security;
 
@@ -21,7 +22,7 @@ public sealed class AttentionDashboardCardProvider : IDashboardCardProvider
             Type: "summary",
             Title: "Needs Attention",
             Order: Order,
-            NavigationHref: "/control/center",
+            NavigationLink: LinkTarget.ToPage(PageKeys.ControlCenter),
             Attention: attention,
             Summary: items.Count == 0 ? "No urgent items" : $"{items.Count} item(s) need review",
             Facts:

@@ -1,6 +1,7 @@
 using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.ControlPlane.Security;
@@ -44,7 +45,7 @@ public sealed class GovernanceDashboardCardProvider : IDashboardCardProvider
             Type: "summary",
             Title: "Governance",
             Order: Order,
-            NavigationHref: "/config/governance/roles",
+            NavigationLink: LinkTarget.ToPage(PageKeys.Roles),
             Attention: attention,
             Summary: total == 0
                 ? "No roles defined"

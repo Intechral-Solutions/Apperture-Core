@@ -53,7 +53,7 @@ public sealed class DashboardDefaultViewService : IDashboardDefaultViewService
                 Type: "system",
                 Title: "Partial summary load",
                 Order: 999,
-                NavigationHref: null,
+                NavigationLink: null,
                 Attention: DashboardCardAttention.Warning,
                 Summary: "One or more summary cards failed to load. The cards above are still valid.",
                 Facts: [new DashboardCardFact("Sources that failed", failureCount.ToString())],

@@ -29,15 +29,15 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Message="You do not have permission to view integration schedules." />
+        <ItemUnavailable Item="integration" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
     else if (_loading)
     {
         <LoadingState Message="Loading schedules…" />
     }
-    else if (_integration is null)
+    else if (_unavailable is { } unavailable)
     {
-        <EmptyState Title="Integration not found" Message="The requested integration could not be loaded." />
+        <ItemUnavailable Item="integration" Status="unavailable" OnRetry="LoadAsync" />
     }
     else
     {
@@ -75,6 +75,12 @@
                 <div class="mt-2">
                     <DrillInLink Href="@IntegrationUiRoutes.ScheduleDiagnostics(IntegrationId)">Schedule diagnostics</DrillInLink>
                 </div>
+            }
+            else if (_schedulesFailed)
+            {
+                <ErrorState Message="The schedules could not be loaded.">
+                    <button type="button" class="mt-3 ui-toolbar-btn" @onclick="LoadAsync">Retry</button>
+                </ErrorState>
             }
             else
             {
@@ -140,6 +146,7 @@
 
     private IntegrationDto? _integration;
     private IReadOnlyList<ScheduleDto>? _schedules;
+    private bool _schedulesFailed;
     private IReadOnlyList<WorkflowDto>? _workflows;
 
     private bool _capabilitiesLoaded;
@@ -147,6 +154,7 @@
     private bool _canManage;
     private bool _showNotificationsTab;
     private bool _loading = true;
+    private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private PageMessageKind _actionFeedbackKind = PageMessageKind.Info;
 
@@ -174,19 +182,26 @@
     private async Task LoadAsync()
     {
         _loading = true;
+        _unavailable = null;
         try
         {
-            _integration = await Client.GetIntegrationAsync(IntegrationId);
-            if (_integration is null)
+            var read = await Client.GetIntegrationAsync(IntegrationId);
+            _integration = read.Item;
+            if (!read.IsFound)
+            {
+                _unavailable = read.Status;
                 return;
+            }
 
+            _schedulesFailed = false;
             try { _schedules = await Client.GetIntegrationSchedulesAsync(IntegrationId); }
             catch (HttpRequestException)
             {
                 // Fall back to the operator-detail's embedded schedule summaries if the dedicated
                 // endpoint is unavailable, matching Overview's existing degrade-gracefully pattern.
                 var detail = await Client.GetIntegrationOperatorDetailAsync(IntegrationId);
-                _schedules = detail?.Schedules.Select(s => new ScheduleDto(
+                _schedulesFailed = !detail.IsFound;
+                _schedules = detail.Item?.Schedules.Select(s => new ScheduleDto(
                     s.Id, s.Name, s.RecurrenceExpression, "UTC", s.Enabled, 0, null, 1, s.IntegrationId)).ToList();
             }
         }

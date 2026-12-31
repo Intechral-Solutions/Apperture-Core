@@ -2,16 +2,17 @@ using Apperture.ControlPlane.Dashboard;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Governance;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Shared.Kernel;
 
 namespace Apperture.ControlPlane.Security;
 
 internal static class IntegrationFleetDashboardNavigation
 {
-    public static (string Href, string Label) Resolve(IReadOnlyList<IntegrationFleetRowProjection> fleet)
+    public static (LinkTarget Link, string Label) Resolve(IReadOnlyList<IntegrationFleetRowProjection> fleet)
     {
         if (fleet.Count == 0)
-            return ("/integrations", "Open integrations");
+            return (LinkTarget.ToPage(PageKeys.Integrations), "Open integrations");
 
         var needsReview = fleet
             .Where(r =>
@@ -25,13 +26,13 @@ internal static class IntegrationFleetDashboardNavigation
         if (needsReview.Count == 1)
         {
             var id = needsReview[0].Id;
-            return ($"/integrations/{Uri.EscapeDataString(id)}", "Open integration");
+            return (LinkTarget.ToItem(ItemTypes.Integration, id), "Open integration");
         }
 
         if (needsReview.Count > 1)
-            return ("/integrations", "Review integrations");
+            return (LinkTarget.ToPage(PageKeys.Integrations), "Review integrations");
 
-        return ("/integrations", "View integrations");
+        return (LinkTarget.ToPage(PageKeys.Integrations), "View integrations");
     }
 }
 
@@ -76,14 +77,14 @@ public sealed class IntegrationsDashboardCardProvider : IDashboardCardProvider
             opFailures,
             silence,
             notRunnable);
-        var (href, label) = IntegrationFleetDashboardNavigation.Resolve(fleet);
+        var (link, label) = IntegrationFleetDashboardNavigation.Resolve(fleet);
 
         return new DashboardCard(
             Id: "integrations-fleet",
             Type: "summary",
             Title: "Integrations",
             Order: Order,
-            NavigationHref: href,
+            NavigationLink: link,
             Attention: attention,
             Summary: total == 0
                 ? "No integrations configured yet"

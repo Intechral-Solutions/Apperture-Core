@@ -27,23 +27,15 @@
     }
     else if (!_canView)
     {
-        <ForbiddenState Message="@DemoCustomerUiHelpers.ForbiddenMessage" />
-    }
-    else if (!string.IsNullOrEmpty(_loadError))
-    {
-        <ErrorState Message="@_loadError">
-            <button type="button" class="mt-3 ui-toolbar-btn" @onclick="LoadAsync">Try again</button>
-        </ErrorState>
+        <ItemUnavailable Item="customer" Status="ItemReadStatus.Forbidden" OnRetry="LoadAsync" />
     }
     else if (_loading)
     {
         <LoadingState Message="Loading demo customer…" />
     }
-    else if (_notFound)
+    else if (_unavailable is { } unavailable)
     {
-        <EmptyState Title="Customer not found" Message="@DemoCustomerUiHelpers.NotFoundMessage">
-            <a href="@DemoCustomerUiRoutes.List" class="mt-3 inline-block ui-toolbar-btn">Back to list</a>
-        </EmptyState>
+        <ItemUnavailable Item="customer" Status="unavailable" OnRetry="LoadAsync" />
     }
     else if (_record is not null)
     {
@@ -250,8 +242,7 @@
     private bool _capabilitiesLoaded;
     private bool _canView;
     private bool _loading = true;
-    private bool _notFound;
-    private string? _loadError;
+    private ItemReadStatus? _unavailable;
     private DemoCustomerRecordDto? _record;
     private DemoCustomerActivitySummaryDto? _activitySummary;
     private string? _activitySummaryError;
@@ -261,8 +252,7 @@
     private async Task LoadAsync()
     {
         _loading = true;
-        _loadError = null;
-        _notFound = false;
+        _unavailable = null;
         _record = null;
         _activitySummary = null;
         _activitySummaryError = null;
@@ -278,18 +268,17 @@
 
         if (string.IsNullOrWhiteSpace(BusinessKey))
         {
-            _notFound = true;
+            _unavailable = ItemReadStatus.Missing;
             _loading = false;
             return;
         }
 
         try
         {
-            var dto = await Client.GetDemoCustomerRecordAsync(BusinessKey);
-            if (dto is null)
+            var read = await Client.GetDemoCustomerRecordAsync(BusinessKey);
+            if (read.Item is not { } dto)
             {
-                // Client maps 401/403/404 to null; with CanViewIntegrations treat as not found.
-                _notFound = true;
+                _unavailable = read.Status;
             }
             else
             {
@@ -303,16 +292,6 @@
                     _activitySummaryError = DemoCustomerActivityUiHelpers.LoadErrorMessage;
                 }
             }
-        }
-        catch (HttpRequestException ex)
-        {
-            _loadError = string.IsNullOrWhiteSpace(ex.Message)
-                ? DemoCustomerUiHelpers.LoadErrorMessage
-                : ex.Message;
-        }
-        catch (Exception)
-        {
-            _loadError = DemoCustomerUiHelpers.LoadErrorMessage;
         }
         finally
         {
