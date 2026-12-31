@@ -193,7 +193,7 @@ public sealed class NavigationBaselineTests
     [InlineData("/account/reset-password", "Reset password")]
     [InlineData("/account/forgot-password", "Forgot password")]
     [InlineData("/me/notifications", "My notifications")]
-    [InlineData("/open/run/r1", "Open")]
+    [InlineData("/open/run/r1", null)]
     [InlineData("/login", null)]
     [InlineData("/demo/nested-nav/a", null)]
     [InlineData("/not-a-page", null)]

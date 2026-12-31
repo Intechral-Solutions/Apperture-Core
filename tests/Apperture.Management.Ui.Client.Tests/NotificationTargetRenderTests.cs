@@ -30,6 +30,7 @@ public sealed class NotificationTargetRenderTests : BunitContext
             .AddSingleton(_client.Object)
             .AddSingleton(new SessionStateService(_client.Object))
             .AddSingleton(new TopBarMenuCoordinator())
+            .AddSingleton(new ShellOrientationService())
             .AddSingleton(Mock.Of<INotificationToastWatcher>())
             .AddSingleton(Mock.Of<IOperatorCapabilitiesService>());
     }
