@@ -106,17 +106,26 @@ public sealed class SettingAuditValuePolicyTests
     [InlineData(InputType.Time, false)]
     [InlineData(InputType.DateTime, false)]
     [InlineData(InputType.Secret, false)]
+    [InlineData(InputType.EmailAddress, false)]
+    [InlineData(InputType.Money, false)]
+    [InlineData(InputType.List, false)]
+    [InlineData(InputType.Rows, false)]
     [InlineData(InputType.YesNo, true)]
     [InlineData(InputType.WholeNumber, true)]
     [InlineData(InputType.Duration, true)]
     [InlineData(InputType.Choice, true)]
+    [InlineData(InputType.SeveralChoices, true)]
     public void A_module_declared_setting_records_its_values_only_when_its_type_bounds_them(InputType type, bool records)
     {
         var declared = new InputField
         {
             Name = "Module.Setting",
             Type = type,
-            Choices = type == InputType.Choice ? [new InputChoice("a", "A")] : [],
+            Choices = type is InputType.Choice or InputType.SeveralChoices ? [new InputChoice("a", "A")] : [],
+            Currency = type == InputType.Money ? "USD" : null,
+            Decimals = type == InputType.Money ? 2 : null,
+            ItemType = type == InputType.List ? InputType.EmailAddress : null,
+            Columns = type == InputType.Rows ? [new InputField { Name = "a", Type = InputType.Text }] : [],
         };
 
         var mapped = ModuleSettingDefinitions.For("module-1", new InputSpecification("test", 1, [declared])).Single();
