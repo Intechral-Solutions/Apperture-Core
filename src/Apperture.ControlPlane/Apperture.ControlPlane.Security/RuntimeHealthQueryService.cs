@@ -177,7 +177,7 @@ public sealed class RuntimeHealthQueryService : IRuntimeHealthQueryService
         var runs = await _db.ScheduleRuns.AsNoTracking()
             .Where(r =>
                 r.CompletedAtUtc >= from &&
-                (r.Outcome == "BlockedByLifecycle" || r.Outcome == "Failed"))
+                (r.Outcome == "BlockedByLifecycle" || r.Outcome == "BlockedByInputs" || r.Outcome == "Failed"))
             .Select(r => new { r.ScheduleId, r.Outcome })
             .ToListAsync(ct).ConfigureAwait(false);
         var scheduleToDefId = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -279,6 +279,8 @@ public sealed class RuntimeHealthQueryService : IRuntimeHealthQueryService
         var outcome = state?.LastOutcome;
         if (outcome == "BlockedByLifecycle")
             return (ScheduleHealthStatus.Blocked, state?.LastOutcomeReason ?? "Module disabled or definition not executable");
+        if (outcome == "BlockedByInputs")
+            return (ScheduleHealthStatus.Blocked, state?.LastOutcomeReason ?? "The schedule's inputs need correcting");
         if (outcome == "Failed")
             return (ScheduleHealthStatus.Degraded, state?.LastOutcomeReason ?? "Last dispatch failed");
         if (outcome == "Dispatched")

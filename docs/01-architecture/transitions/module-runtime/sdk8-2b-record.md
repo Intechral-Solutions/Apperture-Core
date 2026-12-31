@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in review`, not merged. The independent review accepted it |
+| Status | `merged`: checks on the merge commit are recorded in section 7 |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.7. The owner added the limit per integration on 2026-12-29 |
 | How it works | [Start request claims](../../current-architecture-tracking.md#start-request-claims-current-baseline). For module authors: [Time limits](../../../05-modules/module-authoring-guide.md#time-limits) |
@@ -135,4 +135,9 @@ Only the browser suite ran as a formal verification of the exact commit. The oth
 
 ## 7. Pull request and closure
 
-The pull request, its checks and the merge are recorded here after the merge.
+| | |
+|---|---|
+| PR | #59, head `c42e852fa6f69f01f5e30d916e1ad1f04e632184`, base `98f7f454` |
+| Required checks at the PR head (run 52819085048) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `59ee224c10810c31955807a44c455ff52df39a49` (2026-12-31) |
+| Post-merge CI on the merge commit (run 52872652366) | `build-and-test`: success. `browser-security`: success |

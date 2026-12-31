@@ -896,7 +896,11 @@ internal static class AuditDetailSchemas
     internal static readonly string[] IntegrationChangeFields = ["displayName", "settings"];
 
     /// <summary>The schedule fields an update can change, other than the enabled flag (named, never valued).</summary>
-    internal static readonly string[] ScheduleChangeFields = ["name", "recurrence", "timeZone"];
+    internal static readonly string[] ScheduleChangeFields = ["name", "recurrence", "timeZone", "procedure", "inputs"];
+
+    /// <summary>The names of the inputs entered or changed on a schedule. A value may hold personal data, so it is never recorded.</summary>
+    private static AuditFieldDefinition ScheduleInputNamesField =>
+        new("inputNames", AuditFieldKind.IdList, Required: false, MaxLength: MaxParameterNameLength, MaxItems: MaxParameterNames);
 
     private static readonly string[] IntegrationStateValues = ["active", "inactive", "retired"];
 
@@ -939,20 +943,24 @@ internal static class AuditDetailSchemas
         FlagField("enabled"),
         IdField("runtimePlaneId", required: false),
         CountField("assignmentsCreated"),
+        IdField("procedureId", required: false),
+        ScheduleInputNamesField,
     ]);
 
     internal static readonly AuditDetailSchema ScheduleUpdated = new(
     [
         NameField("name"),
         IdField("integrationId", required: false),
-        new AuditFieldDefinition("changed", AuditFieldKind.IdList, Required: true, MaxItems: 4),
+        new AuditFieldDefinition("changed", AuditFieldKind.IdList, Required: true, MaxItems: 8),
+        ScheduleInputNamesField,
     ]);
 
     internal static readonly AuditDetailSchema ScheduleEnabledChanged = new(
     [
         NameField("name"),
         IdField("integrationId", required: false),
-        new AuditFieldDefinition("changed", AuditFieldKind.IdList, Required: false, MaxItems: 4),
+        new AuditFieldDefinition("changed", AuditFieldKind.IdList, Required: false, MaxItems: 8),
+        ScheduleInputNamesField,
     ]);
 
     internal static readonly AuditDetailSchema ScheduleAssigned = new(

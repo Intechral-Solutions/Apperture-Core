@@ -122,6 +122,7 @@ public sealed record RunForensicContextDto(
 /// </param>
 /// <param name="IntegrationId">Integration from which this run was started when known (procedure launches and integration-scoped starts; ADR-0031).</param>
 /// <param name="ProcedureId">Module procedure id when this run was started via the procedures API; null for direct starts (ADR-0031).</param>
+/// <param name="Inputs">Each value of <paramref name="StartParametersJson"/> with its label and where it came from. Null when there are none.</param>
 public sealed record RunDetailDto(
     string RunId,
     string ExecutionInstanceId,
@@ -148,7 +149,15 @@ public sealed record RunDetailDto(
     string? IntegrationId = null,
     string? ProcedureId = null,
     RunOperationItemizationSummaryDto? OperationItemization = null,
-    string? ResourceContextId = null);
+    string? ResourceContextId = null,
+    IReadOnlyList<RunInputDto>? Inputs = null);
+
+/// <summary>One value that a run was started with.</summary>
+/// <param name="Name">The name the value is saved under.</param>
+/// <param name="Label">What the form calls it. The name again when no procedure of today describes it.</param>
+/// <param name="Value">The value as text.</param>
+/// <param name="Source">One of <c>entered</c>, <c>schedule</c>, <c>setting</c>, <c>default</c>, <c>apperture</c>. Null when it was not saved.</param>
+public sealed record RunInputDto(string Name, string Label, string Value, string? Source);
 
 /// <summary>
 /// Terminal run result projection for <c>GET /runs/{id}</c>. <see cref="Outcome"/> is derived from lifecycle status.

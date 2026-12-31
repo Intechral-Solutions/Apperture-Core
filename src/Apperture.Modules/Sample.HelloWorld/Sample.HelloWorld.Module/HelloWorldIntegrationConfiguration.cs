@@ -11,8 +11,8 @@ public sealed class HelloWorldSettings
 {
     [Input(
         Name = HelloWorldDemoSettingKeys.EmitNotificationOnComplete,
-        Label = "Emit demo notification on complete",
-        Help = "Not used yet. A run uses the value entered when it starts.")]
+        Label = "Emit demo event",
+        Help = "Writes the demo.completed platform event when a Greet run finishes, unless the run says otherwise.")]
     public bool EmitNotificationOnComplete { get; init; } = true;
 
     [Input(

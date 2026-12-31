@@ -249,7 +249,8 @@ public sealed class ScheduleLifecycleAuditTests
             h.IntegrationRepository,
             h.Db,
             Mock.Of<Apperture.Core.Application.ResourceContexts.IResourceOwnershipMutationGate>(),
-            withActor.Object);
+            withActor.Object,
+            new AnyScheduleMayStart());
         var noActor = new SqlScheduleManagementService(
             h.ScheduleRepository,
             Mock.Of<ISchedulerClaimOptions>(),
@@ -259,6 +260,7 @@ public sealed class ScheduleLifecycleAuditTests
             h.Db,
             Mock.Of<Apperture.Core.Application.ResourceContexts.IResourceOwnershipMutationGate>(),
             Mock.Of<IPrincipalContext>(),
+            new AnyScheduleMayStart(),
             new RecordingAuditedUnitOfWork());
 
         foreach (var service in new[] { noUnit })

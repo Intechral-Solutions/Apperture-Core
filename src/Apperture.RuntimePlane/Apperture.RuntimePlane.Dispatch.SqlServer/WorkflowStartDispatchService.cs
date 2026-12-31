@@ -4,6 +4,7 @@ using Apperture.Core.Domain.Workflow;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Apperture.RuntimePlane.Dispatch.SqlServer;
@@ -194,6 +195,7 @@ public sealed class WorkflowStartDispatchService : IWorkflowStartDispatchService
             WorkflowInstanceId = instanceId.Value,
             WorkflowDefinitionId = request.WorkflowDefinitionId.Value,
             ParametersJson = SerializeParameters(request.Parameters),
+            InputSourcesJson = InputSources.ToJson(request.InputSources),
             IdempotencyKey = request.IdempotencyKey,
             CorrelationId = request.CorrelationId,
             IntegrationId = request.IntegrationId,

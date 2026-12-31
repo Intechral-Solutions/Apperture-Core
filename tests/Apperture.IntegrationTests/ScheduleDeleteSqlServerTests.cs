@@ -357,6 +357,7 @@ public sealed class ScheduleDeleteSqlServerTests
                 db,
                 new SqlResourceOwnershipMutationGate(db, gateTimeout),
                 principal,
+                new AnyScheduleMayStart(),
                 AuditRecorderTestSupport.NewUnit(db, principal));
             return new Env { Schedules = schedules, Repository = repository };
         }

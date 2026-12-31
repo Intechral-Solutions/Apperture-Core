@@ -348,6 +348,17 @@ public static class IntegrationConfigurationOperatorUiHelpers
             : $"Last dispatch blocked: {lastOutcomeReason}";
     }
 
+    /// <summary>Why the last firing was held because of its procedure or inputs. Null when it was not.</summary>
+    public static string? FormatBlockedByInputsSummary(string? lastOutcome, string? lastOutcomeReason)
+    {
+        if (!string.Equals(lastOutcome, "BlockedByInputs", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return string.IsNullOrWhiteSpace(lastOutcomeReason)
+            ? "The last run was not started, because the schedule's inputs do not fit its procedure."
+            : $"The last run was not started: {lastOutcomeReason}";
+    }
+
     public static string? BuildRemediationHref(
         string integrationId,
         string code,

@@ -79,3 +79,20 @@ public sealed class InputChoicesAttribute(params string[] values) : Attribute
 {
     public IReadOnlyList<string> Values { get; } = values;
 }
+
+/// <summary>
+/// The input uses this setting of the integration when nothing is given for it. The setting is saved for the integration, so
+/// every run and schedule follows it until a value is given. A setting without a saved value leaves the input's own default.
+/// </summary>
+/// <remarks>
+/// The setting must have the same type, belong to the same module and allow nothing that the input refuses. An input without a
+/// default takes the setting's. Blank text counts as nothing given, so an operator cannot replace a text setting with no text.
+/// </remarks>
+/// <example><code>[FromSetting(typeof(ImportSettings), nameof(ImportSettings.MaxRows))]</code></example>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class FromSettingAttribute(Type settings, string property) : Attribute
+{
+    public Type Settings { get; } = settings;
+
+    public string Property { get; } = property;
+}

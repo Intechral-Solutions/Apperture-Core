@@ -384,6 +384,7 @@ public sealed class Aud14ClosureGuardTests
                 "scheduler.schedule.dispatched",
                 "scheduler.schedule.blocked_by_lifecycle",
                 "scheduler.schedule.blocked_by_readiness",
+                "scheduler.schedule.blocked_by_inputs",
                 "scheduler.schedule.failed",
                 "scheduler.schedule.legacy_without_integration",
                 "scheduler.claim.recovered",

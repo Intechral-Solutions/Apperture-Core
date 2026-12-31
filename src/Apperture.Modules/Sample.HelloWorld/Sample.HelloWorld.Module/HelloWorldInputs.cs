@@ -10,6 +10,7 @@ public sealed class GreetInputs
     public string Name { get; init; } = "";
 
     [Input(Label = "Emit demo event", Help = "Writes the demo.completed platform event when the run finishes.")]
+    [FromSetting(typeof(HelloWorldSettings), nameof(HelloWorldSettings.EmitNotificationOnComplete))]
     public bool EmitDemoPlatformEvent { get; init; } = true;
 
     [Input(Help = "Hides the result of the DoWork step, to show how a withheld result looks.")]

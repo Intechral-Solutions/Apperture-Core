@@ -72,10 +72,51 @@ internal static class InputSpecificationRules
         return null;
     }
 
+    /// <summary>Why <paramref name="input"/> cannot take its value from <paramref name="setting"/>.</summary>
+    public static IEnumerable<string> SettingFaults(InputField input, InputField setting)
+    {
+        if (setting.Type == InputType.Secret)
+        {
+            yield return $"takes its value from the setting '{setting.Name}', which is a secret. A run keeps the values it was started with, so read the secret in the step.";
+            yield break;
+        }
+
+        if (setting.Type != input.Type)
+        {
+            yield return $"takes its value from the setting '{setting.Name}', which has another type.";
+            yield break;
+        }
+
+        // A saved setting must never be refused by the input it fills.
+        if (WiderBelow(input.Min, setting.Min) || WiderAbove(input.Max, setting.Max)
+            || (input.MinLength is { } min && (setting.MinLength ?? 0) < min)
+            || (input.MaxLength is { } max && (setting.MaxLength ?? int.MaxValue) > max))
+        {
+            yield return $"takes its value from the setting '{setting.Name}', which allows values that the input refuses. Give both the same limits.";
+        }
+
+        if (input.Type == InputType.Choice && setting.Choices.FirstOrDefault(c => MatchChoice(input, c.Value) is null) is { } extra)
+            yield return $"takes its value from the setting '{setting.Name}', whose choice '{extra.Value}' the input does not have.";
+
+        if (setting.Default is not null && !Equals(setting.Default, input.Default))
+            yield return $"takes its value from the setting '{setting.Name}', but their defaults differ. Give the input the same default or none.";
+
+        static bool WiderBelow(object? input, object? setting) => input is not null && (setting is null || Compare(setting, input) < 0);
+        static bool WiderAbove(object? input, object? setting) => input is not null && (setting is null || Compare(setting, input) > 0);
+    }
+
     private static IEnumerable<string> FieldFaults(InputField field)
     {
         var valueType = field.Type.ValueType();
         var limitsUsable = true;
+
+        if (field.FromSetting is not null)
+        {
+            if (string.IsNullOrWhiteSpace(field.FromSetting))
+                yield return "takes its value from a setting without a name.";
+            if (field.PlatformSupplied)
+                yield return "takes its value from a setting, but Apperture supplies it. Choose one.";
+        }
 
         if ((field.Min is not null || field.Max is not null) && !field.Type.HasRange())
         {

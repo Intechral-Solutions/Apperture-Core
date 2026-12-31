@@ -10,6 +10,7 @@ using Apperture.RuntimePlane.Abstractions;
 using System;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Sample.HelloWorld;
 using Xunit;
 
 namespace Apperture.UnitTests.ControlPlane;
@@ -57,6 +58,40 @@ public sealed class RunRouteFamilyParityTests
         detail.Should().NotBeNull();
         actions.Should().NotBeNull();
         timeline.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task A_run_shows_each_value_with_its_label_and_where_it_came_from()
+    {
+        const string workflow = "Sample.HelloWorld.HelloWorld";
+        var db = NewDb();
+        db.OperationRuns.Add(new OperationRunEntity
+        {
+            Id = "run-1", WorkflowInstanceId = "i1", DefinitionId = workflow, ProcedureId = "Sample.HelloWorld.procedures.greet",
+            Status = WorkflowLifecycleStatusNames.Running, CreatedAt = DateTimeOffset.UtcNow,
+        });
+        db.WorkflowInstances.Add(new WorkflowInstanceEntity
+        {
+            Id = "i1", DefinitionId = workflow, Status = WorkflowLifecycleStatusNames.Running, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+        });
+        db.WorkflowStartRequests.Add(new WorkflowStartRequestEntity
+        {
+            RunId = "run-1", WorkflowInstanceId = "i1", WorkflowDefinitionId = workflow, Status = WorkflowLifecycleStatusNames.Running, CreatedAt = DateTimeOffset.UtcNow,
+            ParametersJson = """{"gone":7,"emitDemoPlatformEvent":false,"name":"Ada"}""",
+            InputSourcesJson = """{"emitDemoPlatformEvent":"setting","name":"entered"}""",
+        });
+        await db.SaveChangesAsync();
+        var service = new RunQueryService(
+            db, new StubOperationRegistry(), new RunKindResolver(db), new AllowWorkflowReadAuthz(), new AllowOperationReadAuthz(),
+            new StubWorkflowDefinitionResolver(), new StubComposition(), procedures: new ProcedureRegistryService([new HelloWorldModule()]));
+
+        var run = await service.GetRunAsync(new OperationRunId("run-1"));
+
+        run!.Inputs.Should().Equal(
+            new RunInputDto("name", "Name", "Ada", "entered"),
+            new RunInputDto("emitDemoPlatformEvent", run.Inputs![1].Label, "false", "setting"),
+            new RunInputDto("gone", "gone", "7", null));
+        run.Inputs[1].Label.Should().NotBe("emitDemoPlatformEvent");
     }
 
     private static AppertureDbContext NewDb()

@@ -508,7 +508,7 @@ public sealed class OperatorActionAuditSqlServerTests : IAsyncLifetime
                 NewUnit(db, new Principal(user)),
                 NewEvents(user),
                 new Principal(user),
-                new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
+                TestLaunchInputs.For());
             result = await service.RequestRetryAsync(new OperationRunId("run-r4"));
         }
 
@@ -1121,7 +1121,7 @@ public sealed class OperatorActionAuditSqlServerTests : IAsyncLifetime
 
     private WorkflowRetryService RetryService(AppertureDbContext db, string user) =>
         new(db, new AllowRetry(), Workflows(db), NewUnit(db, new Principal(user)), NewEvents(user), new Principal(user),
-            new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
+            TestLaunchInputs.For());
 
     private OperationItemRetryService ItemRetryService(AppertureDbContext db, string user, TestHandler handler)
     {
@@ -1139,7 +1139,7 @@ public sealed class OperatorActionAuditSqlServerTests : IAsyncLifetime
                 new SqlWorkflowPersistence(db),
                 db),
             NewUnit(db, new Principal(user)),
-            new LaunchInputCheckService(new ProcedureRegistryService([]), new OperationRegistryService([])));
+            TestLaunchInputs.For());
     }
 
     private sealed class AllowOperationCancel : IOperationRunCancelAuthorizationService

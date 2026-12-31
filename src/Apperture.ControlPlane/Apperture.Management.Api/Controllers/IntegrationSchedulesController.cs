@@ -96,13 +96,14 @@ public sealed class IntegrationSchedulesController : ControllerBase
                 timeZone,
                 body.Enabled,
                 body.TargetJobType,
-                body.TargetJobConfiguration);
+                body.TargetJobConfiguration,
+                body.ProcedureId);
             if (!validation.IsValid)
                 return BadRequest(new { errors = validation.Errors });
 
             var jobType = (ScheduledJobType)(body.TargetJobType ?? 0);
             var scheduleId = Guid.NewGuid().ToString("N")[..24];
-            var target = new ScheduledTarget(jobType, body.TargetJobConfiguration!);
+            var target = new ScheduledTarget(jobType, body.TargetJobConfiguration);
             var definition = new ScheduleDefinition(
                 new ScheduleId(scheduleId),
                 body.Name,
@@ -118,7 +119,9 @@ public sealed class IntegrationSchedulesController : ControllerBase
                 // applies that rule and rejects an explicit context that disagrees with it.
                 ResourceContextId = string.IsNullOrWhiteSpace(body.ResourceContextId)
                     ? null
-                    : new ResourceContextId(body.ResourceContextId)
+                    : new ResourceContextId(body.ResourceContextId),
+                ProcedureId = string.IsNullOrWhiteSpace(body.ProcedureId) ? null : body.ProcedureId,
+                InputsJson = ScheduleProcedures.ToInputsJson(body.Inputs),
             };
 
             // The definition and its initial assignment are one operation: neither exists without the other.
@@ -126,6 +129,14 @@ public sealed class IntegrationSchedulesController : ControllerBase
             var created = await _scheduleManagement.CreateScheduleWithAssignmentAsync(definition, planeId, null, cancellationToken);
 
             return CreatedAtAction(nameof(List), new { integrationId }, ToDto(created, DateTimeOffset.UtcNow, workerRuntimeStatus: null));
+        }
+        catch (ScheduleStartForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (ScheduleInputException ex)
+        {
+            return BadRequest(new { errors = new[] { ex.Message } });
         }
         catch (UnauthorizedAccessException)
         {
@@ -174,7 +185,8 @@ public sealed class IntegrationSchedulesController : ControllerBase
             clarity.ScheduleTimeZoneId,
             clarity.HealthStatus,
             clarity.StatusReasons.Select(r => new ScheduleStatusReasonDto(r.Code, r.Message)).ToList(),
-            d.ResourceContextId?.Value);
+            d.ResourceContextId?.Value,
+            d.ProcedureId);
     }
 }
 
@@ -182,6 +194,11 @@ public sealed class IntegrationSchedulesController : ControllerBase
 /// Optional. Omitted, the schedule inherits the Integration's ResourceContext. Supplied, it must equal
 /// the Integration's ResourceContext or the request is rejected.
 /// </param>
+/// <param name="ProcedureId">
+/// The procedure to start. It says what is started, so <paramref name="TargetJobConfiguration"/> may be left out. Without it, the
+/// target must have exactly one procedure.
+/// </param>
+/// <param name="Inputs">Values for the procedure's inputs, by name. What is left out comes from a setting or default at each firing.</param>
 public sealed record CreateIntegrationScheduleRequestBody(
     string Name,
     string RecurrenceExpression,
@@ -191,4 +208,6 @@ public sealed record CreateIntegrationScheduleRequestBody(
     string? TargetJobConfiguration = null,
     string? ExecutionPolicyRef = null,
     string? RuntimePlaneId = "local",
-    string? ResourceContextId = null);
+    string? ResourceContextId = null,
+    string? ProcedureId = null,
+    IReadOnlyDictionary<string, object?>? Inputs = null);

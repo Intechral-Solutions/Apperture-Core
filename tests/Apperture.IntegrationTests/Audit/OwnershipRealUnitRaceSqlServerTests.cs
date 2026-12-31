@@ -351,7 +351,7 @@ public sealed class OwnershipRealUnitRaceSqlServerTests : IClassFixture<AuditIso
             principal, new AllowAll(), new SqlIntegrationRepository(db), ContextService, db, Gate, auditedUnitOfWork: Unit);
 
         public SqlScheduleManagementService Schedules => new(
-            new SqlScheduleRepository(db), new StubClaimOptions(), TimeProvider.System, ContextService, new SqlIntegrationRepository(db), db, Gate, principal, Unit);
+            new SqlScheduleRepository(db), new StubClaimOptions(), TimeProvider.System, ContextService, new SqlIntegrationRepository(db), db, Gate, principal, new AnyScheduleMayStart(), Unit);
 
         public ConnectionManagementService Connections => ConnectionSqlHarness.Service(db, principal, Unit);
 

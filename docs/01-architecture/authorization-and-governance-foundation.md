@@ -204,7 +204,7 @@ A new service requires its permissions through the enforcer. Existing services t
 | Recovery (retry, run-cycle POST) | recovery.manage | Action operations |
 | Audit (list, get by id) | audit.read | View audit timeline |
 | Runtime health | runtime.health.read | View platform health snapshot |
-| Schedules (list, detail, enable, disable, run-cycle) | schedule.manage | Unchanged from prior epic |
+| Schedules (list, detail, enable, disable, run-cycle) | schedule.manage | Creating a schedule, changing its procedure or inputs and turning it on also need permission to start the procedure (INP-1.2) |
 | Modules (list, detail, lifecycle) | module.configure | Unchanged from prior epic |
 
 See [Epic34-Management-Authorization-Hardening](../02-decisions/Epic34-Management-Authorization-Hardening.md) for full details.

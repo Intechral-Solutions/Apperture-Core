@@ -66,6 +66,8 @@ public sealed class IntegrationConfiguration
             faults.Add($"The settings are described twice, by '{SettingsType.Name}' and '{typeof(T).Name}'.");
         foreach (var field in settings.Fields.Where(f => f.PlatformSupplied))
             faults.Add($"Setting '{field.Name}' is marked as supplied by Apperture, which only a launch input can be.");
+        foreach (var field in settings.Fields.Where(f => f.FromSetting is not null))
+            faults.Add($"Setting '{field.Name}' takes its value from another setting, which only a launch input can do.");
         return new(settings, Connections, Procedures, faults, typeof(T), ConnectionsType);
     }
 

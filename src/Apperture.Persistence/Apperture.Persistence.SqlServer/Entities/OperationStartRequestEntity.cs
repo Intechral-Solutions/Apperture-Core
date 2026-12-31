@@ -12,6 +12,10 @@ public sealed class OperationStartRequestEntity : IClaimableStartRequest
     public string OperationDefinitionId { get; set; } = "";
 
     public string? ParametersJson { get; set; }
+
+    /// <summary>INP-1.2: where each value came from, by input name. Null for a run from before it was recorded.</summary>
+    public string? InputSourcesJson { get; set; }
+
     public string? IdempotencyKey { get; set; }
     public string? CorrelationId { get; set; }
 

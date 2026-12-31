@@ -874,6 +874,7 @@ public sealed class ResourceOwnershipMoveConcurrencySqlServerTests
                 db,
                 gate,
                 principal,
+                new AnyScheduleMayStart(),
                 new TransactionOnlyUnit(db));
 
             var resourceContextManagement = new ResourceContextManagementService(

@@ -7,6 +7,8 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\TestSupport\Launch\*.cs" Link="TestSupport\Launch\%(Filename)%(Extension)" />
+    <Using Include="Apperture.TestSupport.Launch" />
     <Compile Include="..\TestSupport\*.cs" Link="TestSupport\%(Filename)%(Extension)" />
     <Using Include="Apperture.TestSupport" />
   </ItemGroup>

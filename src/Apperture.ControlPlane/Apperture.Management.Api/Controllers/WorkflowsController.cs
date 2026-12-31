@@ -2,6 +2,7 @@ using Apperture.ControlPlane.Security;
 using Apperture.Core.Application;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Procedures;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Management.Api.Models;
 using Apperture.RuntimePlane.Abstractions;
@@ -18,12 +19,12 @@ public sealed class WorkflowsController : ControllerBase
 {
     private const string DirectStartDeprecationHeader = "299 - \"Direct workflow starts are deprecated; use integration procedure launch APIs where available.\"";
     private readonly IWorkflowStartAuthorizationService _workflowStartAuth;
-    private readonly ILaunchInputCheckService _inputs;
+    private readonly ILaunchInputService _inputs;
     private readonly IAuditedExecutionStartService _starts;
 
     public WorkflowsController(
         IWorkflowStartAuthorizationService workflowStartAuth,
-        ILaunchInputCheckService inputs,
+        ILaunchInputService inputs,
         IAuditedExecutionStartService starts)
     {
         _workflowStartAuth = workflowStartAuth;
@@ -53,7 +54,8 @@ public sealed class WorkflowsController : ControllerBase
         }
 
         var integrationId = body.IntegrationId;
-        var check = await _inputs.CheckWorkflowAsync(workflowId, body.ProcedureId, parameters, InputCheckOptions.Launch, cancellationToken);
+        var check = await _inputs.ResolveAsync(
+            new LaunchTarget(ProcedureLaunchKind.Workflow, workflowId, body.ProcedureId), integrationId, parameters, InputSources.Entered, cancellationToken);
         if (!check.IsValid)
             return BadRequest(new { error = check.Message });
         parameters = check.Values;
@@ -66,7 +68,8 @@ public sealed class WorkflowsController : ControllerBase
             RetryOfRunId: null,
             IntegrationId: integrationId,
             ProcedureId: body?.ProcedureId,
-            ExecutionOrigin: RunExecutionOriginNames.Manual);
+            ExecutionOrigin: RunExecutionOriginNames.Manual,
+            InputSources: check.Sources);
 
         // The start, its request row (which names the requester) and its audit row commit together; a definition that
         // is not executable creates nothing and is recorded as a refused start by the same actor.

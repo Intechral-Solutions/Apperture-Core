@@ -357,6 +357,23 @@
             </div>
         </ManagementAdvancedSection>
 
+        @if (_detail.Inputs is { Count: > 0 } runInputs)
+        {
+            <ManagementSection Title="Inputs"
+                               Layer="ManagementSection.UiLayer.Detail"
+                               Subtitle="What this run was started with, and where each value came from.">
+                <MetadataGrid>
+                    @foreach (var input in runInputs)
+                    {
+                        <MetadataItem Label="@input.Label">
+                            <span class="break-all">@(input.Value.Length == 0 ? "(empty)" : input.Value)</span>
+                            <span class="block text-xs text-muted">@ProcedureLaunchOperatorUiHelpers.DescribeInputSource(input.Source)</span>
+                        </MetadataItem>
+                    }
+                </MetadataGrid>
+            </ManagementSection>
+        }
+
         <ManagementSection Title="Result"
                            Layer="ManagementSection.UiLayer.Detail"
                            Subtitle="Outcome, summary, and captured output from persisted execution.">

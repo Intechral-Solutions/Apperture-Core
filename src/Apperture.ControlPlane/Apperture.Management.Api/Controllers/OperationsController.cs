@@ -1,4 +1,5 @@
 using Apperture.Core.Domain.Operations;
+using Apperture.Core.Domain.Procedures;
 using Apperture.ControlPlane.Security;
 using Apperture.Core.Application;
 using Apperture.Core.Application.Audit;
@@ -20,14 +21,14 @@ public sealed class OperationsController : ControllerBase
         "299 - \"Direct operation starts are deprecated; use integration procedure launch APIs.\"";
     private readonly IOperationDefinitionQueryService _definitions;
     private readonly IOperationStartAuthorizationService _startAuth;
-    private readonly ILaunchInputCheckService _inputs;
+    private readonly ILaunchInputService _inputs;
     private readonly IAuditedExecutionStartService _starts;
     private readonly IRunQueryService _runs;
 
     public OperationsController(
         IOperationDefinitionQueryService definitions,
         IOperationStartAuthorizationService startAuth,
-        ILaunchInputCheckService inputs,
+        ILaunchInputService inputs,
         IAuditedExecutionStartService starts,
         IRunQueryService runs)
     {
@@ -159,14 +160,14 @@ public sealed class OperationsController : ControllerBase
             return Forbid();
         }
 
-        var parameters = body?.Parameters;
+        InputCheckResult check;
         try
         {
-            OrchestrationSafeValidator.ValidateParameters(parameters);
-            var check = await _inputs.CheckOperationAsync(operationDefinitionId, body.ProcedureId, parameters, InputCheckOptions.Launch, cancellationToken);
+            OrchestrationSafeValidator.ValidateParameters(body.Parameters);
+            check = await _inputs.ResolveAsync(
+                new LaunchTarget(ProcedureLaunchKind.Operation, operationDefinitionId, body.ProcedureId), integrationId, body.Parameters, InputSources.Entered, cancellationToken);
             if (!check.IsValid)
                 return BadRequest(new { error = check.Message });
-            parameters = check.Values;
         }
         catch (ArgumentException ex)
         {
@@ -175,12 +176,13 @@ public sealed class OperationsController : ControllerBase
 
         var request = new StartOperationRequest(
             operationDefinitionId,
-            parameters,
+            check.Values,
             body?.IdempotencyKey,
             body?.CorrelationId,
             integrationId,
             body?.ProcedureId,
-            ExecutionOrigin: RunExecutionOriginNames.Manual);
+            ExecutionOrigin: RunExecutionOriginNames.Manual,
+            InputSources: check.Sources);
 
         // The start, its request row (which names the requester) and its audit row commit together; a definition that
         // is not executable creates nothing and is recorded as a refused start by the same actor.

@@ -1,5 +1,6 @@
 @page "/schedules/{ScheduleId}"
 @using System.Net
+@using Apperture.Core.Domain.Scheduling
 @using Apperture.Management.Client
 @using Apperture.Management.Ui.Client.Services
 @using Apperture.Management.Ui.Shared
@@ -120,32 +121,22 @@
 
     @if (_unavailable is { } unavailable)
     {
-        @if (!string.IsNullOrEmpty(_actionMessage))
+        @if (!string.IsNullOrEmpty(_actionMessage) && !KeepsOpenForm)
         {
             <ActionFeedback Message="@_actionMessage" />
         }
 
         <ItemUnavailable Item="schedule" Status="unavailable" OnRetry="() => LoadAsync(preserveActionFeedback: true)" />
     }
-    else if (!string.IsNullOrEmpty(_error))
+
+    @if (_detail is null)
     {
-        <ErrorState Message="@_error">
-            @if (_validationErrors is { Count: > 0 })
-            {
-                <ul class="mt-2 list-disc pl-4 text-muted">
-                    @foreach (var err in _validationErrors)
-                    {
-                        <li>@err</li>
-                    }
-                </ul>
-            }
-        </ErrorState>
+        @if (_unavailable is null)
+        {
+            <LoadingState />
+        }
     }
-    else if (_detail is null)
-    {
-        <LoadingState />
-    }
-    else
+    else if (_unavailable is null || KeepsOpenForm)
     {
         @if (!string.IsNullOrEmpty(_actionMessage))
         {
@@ -201,6 +192,26 @@
                         <div class="mt-2">
                             <DrillInLink Href="@IntegrationConfigurationOperatorUiHelpers.BuildConfigurationOverviewHref(_detail.IntegrationId)">
                                 Fix integration configuration
+                            </DrillInLink>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (IntegrationConfigurationOperatorUiHelpers.FormatBlockedByInputsSummary(_detail.LastOutcome, _detail.LastOutcomeReason) is { } inputsSummary)
+            {
+                <div class="ui-detail-block mt-2 text-sm text-body">
+                    <div class="font-semibold">Inputs need attention</div>
+                    <div class="mt-1 text-xs text-muted">@inputsSummary</div>
+                    @if (_capabilities?.CanManageSchedules == true && !_editing)
+                    {
+                        <button type="button" class="ui-toolbar-btn mt-2" @onclick="StartEdit">Correct the inputs</button>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_detail.IntegrationId))
+                    {
+                        <div class="mt-2">
+                            <DrillInLink Href="@IntegrationConfigurationOperatorUiHelpers.BuildConfigurationOverviewHref(_detail.IntegrationId)">
+                                Open the integration's settings
                             </DrillInLink>
                         </div>
                     }
@@ -291,7 +302,21 @@
             <ManagementSection Title="Edit schedule"
                                Layer="ManagementSection.UiLayer.Detail"
                                Help="@Epic33UiDisplayHelpers.ScheduleActionExplanatoryText">
-                <div class="text-xs text-muted mb-3">Target cannot be changed after creation.</div>
+                <div class="text-xs text-muted mb-3">What a schedule starts cannot be changed after creation. Its inputs can.</div>
+                @if (!string.IsNullOrEmpty(_saveError))
+                {
+                    <ErrorState Message="@_saveError">
+                        @if (_validationErrors is { Count: > 0 })
+                        {
+                            <ul class="mt-2 list-disc pl-4 text-muted">
+                                @foreach (var err in _validationErrors)
+                                {
+                                    <li>@err</li>
+                                }
+                            </ul>
+                        }
+                    </ErrorState>
+                }
                 <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <div>
                         <label class="block text-xs text-muted">Name</label>
@@ -324,6 +349,16 @@
                                @bind="_editTimeZone" />
                         <div class="mt-1 text-xs text-muted">Cron is interpreted in this zone (IANA, e.g. America/Los_Angeles). Fire times are stored as UTC.</div>
                     </div>
+                    @if (!string.IsNullOrWhiteSpace(_detail.IntegrationId))
+                    {
+                        <div class="md:col-span-2">
+                            <ScheduleProcedureFields @ref="_procedure"
+                                                     IntegrationId="@_detail.IntegrationId"
+                                                     ProcedureId="@_editBase!.ProcedureId"
+                                                     TargetDefinitionId="@TargetDefinitionId"
+                                                     SavedInputs="@_editBase.Inputs" />
+                        </div>
+                    }
                     <div class="md:col-span-2">
                         <SectionActions>
                         <button type="button"
@@ -354,6 +389,8 @@
                     <MetadataItem Label="Integration" Monospace="true" Value="@(_detail.IntegrationId ?? "-")" />
                     <MetadataItem Label="Recurrence" Monospace="true" Value="@_detail.RecurrenceExpression" />
                     <MetadataItem Label="Time zone" Value="@_detail.TimeZone" />
+                    <MetadataItem Label="Procedure" Monospace="true" Value="@(_detail.ProcedureId ?? "-")" />
+                    <MetadataItem Label="Inputs entered" Value="@FormatInputs(_detail.Inputs)" />
                     <MetadataItem Label="Target type" Monospace="true" Value="@GetTargetKind(_detail.TargetJobType)" />
                     <MetadataItem Label="Target configuration" Monospace="true" Value="@(_detail.TargetJobConfiguration ?? "-")" />
                 </MetadataGrid>
@@ -425,22 +462,29 @@
     private SchedulerStatusSnapshotDto? _schedulerStatus;
     private bool? _integrationRunnable;
     private bool _loading;
-    private string? _error;
+    private string? _saveError;
     private ItemReadStatus? _unavailable;
     private string? _actionMessage;
     private IReadOnlyList<string>? _validationErrors;
 
     private bool _editing;
+
+    /// <summary>The schedule as it was when editing began. A refresh or an Enable meanwhile must not change what counts as edited.</summary>
+    private ScheduleDetailDto? _editBase;
     private string _editName = "";
     private string _editRecurrence = "";
     private string _editTimeZone = "";
     private bool _editEnabled;
+    private ScheduleProcedureFields? _procedure;
     private string? _dataLoadKey;
     private bool _moveDialogOpen;
     private bool _confirmDeleteOpen;
 
     private bool CanDeleteSchedule =>
         _capabilities?.CanManageSchedules == true && _detail is { Enabled: false };
+
+    /// <summary>A refresh that failed must not throw away what the operator is typing.</summary>
+    private bool KeepsOpenForm => _editing && _unavailable == ItemReadStatus.Failed;
 
     private string ScheduleHeaderTitle =>
         string.IsNullOrWhiteSpace(_detail?.Name) ? "Schedule" : _detail!.Name;
@@ -450,31 +494,38 @@
             ? string.Empty
             : RunScheduleOperatorUiHelpers.BuildScheduleDetailSubtitle(_detail);
 
+    private string? TargetDefinitionId =>
+        _detail is null ? null : new ScheduledTarget((ScheduledJobType)_detail.TargetJobType, _detail.TargetJobConfiguration).DefinitionId;
+
+    private static string FormatInputs(IReadOnlyDictionary<string, System.Text.Json.JsonElement>? inputs) =>
+        inputs is { Count: > 0 } ? string.Join(", ", inputs.Select(i => $"{i.Key} = {i.Value}")) : "None";
+
     private void StartEdit()
     {
         if (_detail is null) return;
         _editing = true;
+        _editBase = _detail;
         _editName = _detail.Name;
         _editRecurrence = _detail.RecurrenceExpression;
         _editTimeZone = _detail.TimeZone;
         _editEnabled = _detail.Enabled;
-        _error = null;
+        _saveError = null;
         _validationErrors = null;
     }
 
     private void CancelEdit()
     {
         _editing = false;
-        _error = null;
+        _saveError = null;
         _validationErrors = null;
     }
 
     private async Task SaveEditAsync()
     {
-        if (_detail is null) return;
+        if (_editBase is not { } before) return;
 
         _loading = true;
-        _error = null;
+        _saveError = null;
         _validationErrors = null;
         try
         {
@@ -484,26 +535,28 @@
             var recurrence = _editRecurrence.Trim();
             var timeZone = string.IsNullOrWhiteSpace(_editTimeZone) ? "UTC" : _editTimeZone.Trim();
             var request = new UpdateScheduleRequest(
-                name == _detail.Name ? null : name,
-                recurrence == _detail.RecurrenceExpression ? null : recurrence,
-                timeZone == _detail.TimeZone ? null : timeZone,
-                _editEnabled == _detail.Enabled ? null : _editEnabled);
+                name == before.Name ? null : name,
+                recurrence == before.RecurrenceExpression ? null : recurrence,
+                timeZone == before.TimeZone ? null : timeZone,
+                _editEnabled == before.Enabled ? null : _editEnabled,
+                _procedure?.ChosenProcedureId,
+                _procedure?.ChangedInputs);
             await Client.UpdateScheduleAsync(ScheduleId, request);
             _editing = false;
             await LoadAsync();
         }
         catch (ScheduleValidationException ex)
         {
-            _error = "Validation failed.";
+            _saveError = "Validation failed.";
             _validationErrors = ex.Errors;
         }
         catch (HttpRequestException ex)
         {
-            _error = ex.Message;
+            _saveError = ex.Message;
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            _saveError = ex.Message;
         }
         finally
         {
@@ -519,6 +572,8 @@
             return;
         _dataLoadKey = key;
         _detail = null;
+        _procedure = null;
+        CancelEdit();
         await LoadCapabilitiesAsync();
         await LoadAsync();
     }
@@ -543,7 +598,6 @@
             return;
 
         _loading = true;
-        _error = null;
         _unavailable = null;
         if (!preserveActionFeedback)
             _actionMessage = null;
@@ -675,7 +729,6 @@
             _detail = null;
             _unavailable = ItemReadStatus.Missing;
             _editing = false;
-            _error = null;
             _actionMessage = null;
             _validationErrors = null;
             Toasts.Show(ToastSeverity.Warning, "This schedule no longer exists.");

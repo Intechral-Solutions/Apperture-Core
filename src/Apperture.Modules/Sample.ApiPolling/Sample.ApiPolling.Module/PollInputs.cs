@@ -20,20 +20,25 @@ public sealed class PollInputs
     public bool ResetState { get; init; }
 
     [Input(Help = "When on, any failed record makes the whole sync fail.")]
+    [FromSetting(typeof(ApiPollingSettings), nameof(ApiPollingSettings.StrictModeDefault))]
     public bool StrictMode { get; init; } = ApiPollingSettingDefaults.StrictModeDefault;
 
     [Input(Help = "When on, the sync stops at the first failed record and skips the rest.")]
+    [FromSetting(typeof(ApiPollingSettings), nameof(ApiPollingSettings.FailOnRecordError))]
     public bool FailOnRecordError { get; init; } = ApiPollingSettingDefaults.FailOnRecordError;
 
     [Input(Help = "When on, records that the directory marks as deleted are polled too.")]
+    [FromSetting(typeof(ApiPollingSettings), nameof(ApiPollingSettings.IncludeDeleted))]
     public bool IncludeDeleted { get; init; } = ApiPollingSettingDefaults.IncludeDeleted;
 
     [Input(Help = "How many records to ask for at a time.")]
     [InputRange(Min = "1")]
+    [FromSetting(typeof(ApiPollingSettings), nameof(ApiPollingSettings.PageSize))]
     public int PageSize { get; init; } = ApiPollingSettingDefaults.PageSize;
 
     [Input(Label = "Most records per sync", Help = "Records after this number are skipped.")]
     [InputRange(Min = "1")]
+    [FromSetting(typeof(ApiPollingSettings), nameof(ApiPollingSettings.MaxRecordsPerSync))]
     public int MaxRecordsPerSync { get; init; } = ApiPollingSettingDefaults.MaxRecordsPerSync;
 
     [Input(PlatformSupplied = true)]

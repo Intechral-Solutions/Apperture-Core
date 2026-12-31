@@ -1,5 +1,8 @@
 namespace Apperture.ControlPlane.Security;
 
+/// <param name="DefaultJson">The value that is used when none is given: the integration's saved setting, or else the module's default.</param>
+/// <param name="DefaultSource"><c>setting</c> or <c>default</c>. Null when nothing would be used.</param>
+/// <param name="Problem">Why the saved setting cannot be used. A launch is refused until a value is given or the setting is corrected.</param>
 public sealed record IntegrationProcedureParameterFieldDto(
     string Key,
     string Type,
@@ -10,7 +13,9 @@ public sealed record IntegrationProcedureParameterFieldDto(
     int? MaxLength,
     string? Help,
     string? Label,
-    string? DefaultJson);
+    string? DefaultJson,
+    string? DefaultSource = null,
+    string? Problem = null);
 
 public sealed record IntegrationProcedureSummaryDto(
     string Id,

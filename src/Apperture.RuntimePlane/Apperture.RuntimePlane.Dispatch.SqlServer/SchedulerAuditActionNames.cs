@@ -14,6 +14,9 @@ public static class SchedulerAuditActionNames
     public const string Dispatched = "scheduler.schedule.dispatched";
     public const string BlockedByLifecycle = "scheduler.schedule.blocked_by_lifecycle";
     public const string BlockedByReadiness = "scheduler.schedule.blocked_by_readiness";
+
+    /// <summary>INP-1.2: the schedule's procedure or inputs need correcting, so no run was started.</summary>
+    public const string BlockedByInputs = "scheduler.schedule.blocked_by_inputs";
     public const string Failed = "scheduler.schedule.failed";
     public const string LegacyScheduleWithoutIntegration = "scheduler.schedule.legacy_without_integration";
 
