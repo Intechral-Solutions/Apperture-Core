@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
+using System.Text.Json.Nodes;
 using Apperture.Cli.Host;
 using FluentAssertions;
 using Xunit;
@@ -45,26 +45,30 @@ public sealed class EmergencyCliProcessTests : IDisposable
         File.Exists(deps).Should().BeTrue("the test project references the command line host, which brings its dependency file");
 
         Directory.CreateDirectory(target);
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            Executable,
-            "Apperture.Cli.Host.deps.json",
-        };
-        using (var document = JsonDocument.Parse(File.ReadAllBytes(deps)))
-        {
-            foreach (var framework in document.RootElement.GetProperty("targets").EnumerateObject())
-                foreach (var library in framework.Value.EnumerateObject())
-                    if (library.Value.TryGetProperty("runtime", out var runtime))
-                        foreach (var file in runtime.EnumerateObject())
-                            names.Add(Path.GetFileName(file.Name));
-        }
+        File.Copy(Path.Combine(source, Executable), Path.Combine(target, Executable));
 
-        foreach (var name in names)
-        {
-            var from = Path.Combine(source, name);
-            if (File.Exists(from))
-                File.Copy(from, Path.Combine(target, name));
-        }
+        // An assembly the dependency file lists but this project's output does not hold comes from the ASP.NET Core shared framework (see below).
+        // Its entry is left out of the copied dependency file: when the listed package is newer than the installed framework, the runtime
+        // would otherwise insist on the missing file beside the program instead of using the framework's.
+        var dependencies = JsonNode.Parse(File.ReadAllText(deps))!;
+        foreach (var framework in dependencies["targets"]!.AsObject())
+            foreach (var library in framework.Value!.AsObject())
+            {
+                if (library.Value!["runtime"] is not JsonObject runtime)
+                    continue;
+
+                foreach (var file in runtime.Select(entry => entry.Key).ToList())
+                {
+                    var name = Path.GetFileName(file);
+                    var from = Path.Combine(source, name);
+                    if (File.Exists(from))
+                        File.Copy(from, Path.Combine(target, name), overwrite: true);
+                    else
+                        runtime.Remove(file);
+                }
+            }
+
+        File.WriteAllText(Path.Combine(target, "Apperture.Cli.Host.deps.json"), dependencies.ToJsonString());
 
         File.Exists(Path.Combine(target, Executable)).Should().BeTrue("the executable is part of the test project's output");
 
