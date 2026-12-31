@@ -16,9 +16,9 @@
         <Toolbar>
             @if (!string.IsNullOrWhiteSpace(_selectedIntegrationId))
             {
-                <a href="@($"/integrations/{Uri.EscapeDataString(_selectedIntegrationId)}")" class="ui-toolbar-btn">Integration</a>
+                <TrailLink Href="@($"/integrations/{Uri.EscapeDataString(_selectedIntegrationId)}")" class="ui-toolbar-btn">Integration</TrailLink>
             }
-            <a href="/runs" class="ui-toolbar-btn">Run history</a>
+            <TrailLink Href="/runs" class="ui-toolbar-btn">Run history</TrailLink>
         </Toolbar>
     </PageHeader>
 
@@ -31,8 +31,8 @@
     {
         <ActionFeedback Kind="@PageMessageKind.Info" Message="@_successMessage">
             <div class="mt-2 flex flex-wrap gap-2">
-                <DrillInLink Href="@ProcedureLaunchOperatorUiHelpers.GetRunDetailHref(_runId)">Open run</DrillInLink>
-                <button type="button" class="ui-toolbar-btn" @onclick="() => Nav.NavigateTo(ProcedureLaunchOperatorUiHelpers.GetRunDetailHref(_runId!))">
+                @* The run takes the form's place in the browser history, so Back does not reopen a form that was sent. *@
+                <button type="button" class="ui-toolbar-btn" @onclick="() => Nav.FollowTo(ProcedureLaunchOperatorUiHelpers.GetRunDetailHref(_runId!), replace: true)">
                     Go to run detail
                 </button>
             </div>
@@ -47,7 +47,7 @@
     {
         <EmptyState Title="No integrations"
                     Message="Create an integration before launching workflows, operations, or procedures.">
-            <a href="/integrations/new" class="mt-3 inline-block ui-toolbar-btn">Create integration</a>
+            <TrailLink Href="/integrations/new" class="mt-3 inline-block ui-toolbar-btn">Create integration</TrailLink>
         </EmptyState>
     }
     else

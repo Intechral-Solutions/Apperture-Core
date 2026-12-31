@@ -38,7 +38,7 @@ public sealed class Bds6DemoCustomerActivitySurfaceTests
     }
 
     [Fact]
-    public void Activity_links_reuse_typed_return_context()
+    public void Activity_links_open_the_affected_record()
     {
         var entry = new DemoCustomerActivityEntryDto(
             BusinessKey: "C-100",
@@ -66,27 +66,23 @@ public sealed class Bds6DemoCustomerActivitySurfaceTests
             SourceLabel: null,
             GroupStatus: "Succeeded");
 
-        var href = DemoCustomerActivityUiHelpers.BuildAffectedHref("C-100", entry);
+        var href = DemoCustomerActivityUiHelpers.BuildAffectedHref(entry);
         href.Should().NotBeNull();
         href.Should().Contain("/runs/run-1");
         href.Should().Contain("group=g1");
         href.Should().Contain("item=i1");
-        href.Should().Contain("from=demo-customer");
-        href.Should().Contain("fromKey=C-100");
-        href.Should().NotContain("from=%2F");
 
         DemoCustomerActivityUiHelpers.ResolveActionLabel(entry).Should().Be("Open affected record");
 
         var groupOnly = entry with { OperationItemId = "" };
         // Empty item id still passed — BuildDemoCustomerSourceHref treats whitespace item as omitted
-        var groupHref = AffectedRecordNavigation.BuildDemoCustomerSourceHref(
-            "C-100", "run-1", "g1", null);
+        var groupHref = AffectedRecordNavigation.BuildDemoCustomerSourceHref("run-1", "g1", null);
         groupHref.Should().Contain("group=g1");
         groupHref.Should().NotContain("item=");
         AffectedRecordNavigation.ResolveDemoCustomerSourceLinkLabel("run-1", "g1", null)
             .Should().Be("Open affected group");
 
-        DemoCustomerActivityUiHelpers.BuildAffectedHref("C-100", entry with { RunId = "" })
+        DemoCustomerActivityUiHelpers.BuildAffectedHref(entry with { RunId = "" })
             .Should().BeNull();
     }
 
@@ -126,17 +122,6 @@ public sealed class Bds6DemoCustomerActivitySurfaceTests
         detail.Should().Contain("GetDemoCustomerActivitySummaryAsync");
         detail.Should().Contain("View activity");
         detail.Should().Contain("DemoCustomerUiRoutes.Activity");
-    }
-
-    [Fact]
-    public void Link_integrity_activity_route_and_context_clearing()
-    {
-        AffectedRecordNavigation.WithoutContext(
-                "/business-data/customers/C-100/activity?from=demo-customer&fromKey=C-100")
-            .Should().Be("/business-data/customers/C-100/activity");
-
-        ManagementNavigationContextCatalog.SupportedTypes
-            .Should().Contain(ManagementNavigationReturnContext.DemoCustomerType);
     }
 
     private static string FindRepoRoot()

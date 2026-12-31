@@ -21,11 +21,7 @@
 <div class="p-4 ui-page-stack">
     <PageHeader Eyebrow="Config"
                 Title="@(_context?.Name ?? "Application")"
-                Subtitle="@(_context is null ? null : DetailSubtitle())">
-        <Toolbar>
-            <a href="/config/applications" class="ui-toolbar-btn">Back to applications</a>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="@(_context is null ? null : DetailSubtitle())" />
 
     @if (_loading)
     {
@@ -147,15 +143,15 @@
                                 <div class="mt-2 flex flex-wrap gap-3">
                                     @if (_archiveBlocker.LiveIntegrations is > 0)
                                     {
-                                        <a href="@($"/integrations?context={ContextUrlToken}")" class="underline text-sm">View active integrations</a>
+                                        <TrailLink Href="@($"/integrations?context={ContextUrlToken}")" class="underline text-sm">View active integrations</TrailLink>
                                     }
                                     @if (_archiveBlocker.ActiveConnections is > 0)
                                     {
-                                        <a href="@($"/connections?context={ContextUrlToken}")" class="underline text-sm">View connections</a>
+                                        <TrailLink Href="@($"/connections?context={ContextUrlToken}")" class="underline text-sm">View connections</TrailLink>
                                     }
                                     @if (_archiveBlocker.EnabledSchedules is > 0)
                                     {
-                                        <a href="@($"/schedules?context={ContextUrlToken}")" class="underline text-sm">View schedules</a>
+                                        <TrailLink Href="@($"/schedules?context={ContextUrlToken}")" class="underline text-sm">View schedules</TrailLink>
                                     }
                                 </div>
                             </PageMessage>
@@ -195,9 +191,9 @@
             {
                 <ManagementSection Title="Actions" Layer="ManagementSection.UiLayer.Detail">
                     <div class="flex flex-wrap gap-2">
-                        <a href="@($"/integrations/new?context={ContextUrlToken}")" class="ui-toolbar-btn">
+                        <TrailLink Href="@($"/integrations/new?context={ContextUrlToken}")" class="ui-toolbar-btn">
                             Create an integration in @_context.Name
-                        </a>
+                        </TrailLink>
                         <button type="button" class="ui-toolbar-btn" @onclick="SwitchViewAsync">
                             Switch view to @_context.Name
                         </button>
@@ -344,7 +340,7 @@
                     }
                     if (count.HasResources)
                     {
-                        <a class="ui-link" href="@ResourcesAnchorHref" title="Show these in the Resources list below" @onclick="() => ShowResources(count.Type)">@count.Label</a>
+                        <TrailLink class="ui-link" Href="@ResourcesAnchorHref" title="Show these in the Resources list below" @onclick="() => ShowResources(count.Type)">@count.Label</TrailLink>
                     }
                     else
                     {

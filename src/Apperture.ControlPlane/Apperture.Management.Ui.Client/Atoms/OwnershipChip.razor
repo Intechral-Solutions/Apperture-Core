@@ -17,9 +17,9 @@
     }
     else
     {
-        <a href="@($"/config/applications/{Uri.EscapeDataString(ResourceContextId)}")" class="ui-ownership-chip" title="Owning context">
+        <TrailLink Href="@($"/config/applications/{Uri.EscapeDataString(ResourceContextId)}")" class="ui-ownership-chip" title="Owning context">
             Context: @ViewState.DescribeContext(ResourceContextId)
-        </a>
+        </TrailLink>
     }
 }
 

@@ -15,7 +15,7 @@
         <Toolbar>
             @if (_canCreate)
             {
-                <a href="/config/notifications/definitions/new" class="btn btn-primary">Create definition</a>
+                <TrailLink Href="/config/notifications/definitions/new" class="btn btn-primary">Create definition</TrailLink>
             }
         </Toolbar>
     </PageHeader>
@@ -104,14 +104,14 @@
                                 <td class="font-mono text-xs break-all">
                                     @if (!string.IsNullOrWhiteSpace(d.IntegrationId))
                                     {
-                                        <a class="underline" href="@NotificationUiRoutes.IntegrationNotifications(d.IntegrationId)">@d.IntegrationId</a>
+                                        <TrailLink class="underline" Href="@NotificationUiRoutes.IntegrationNotifications(d.IntegrationId)">@d.IntegrationId</TrailLink>
                                     }
                                     else
                                     {
                                         <span>—</span>
                                     }
                                 </td>
-                                <td><a class="underline" href="@DetailHref(d.Id)">View</a></td>
+                                <td><TrailLink class="underline" Href="@DetailHref(d.Id)">View</TrailLink></td>
                             </tr>
                         }
                     </tbody>

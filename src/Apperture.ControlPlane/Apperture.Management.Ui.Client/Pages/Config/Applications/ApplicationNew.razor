@@ -8,11 +8,7 @@
 @inject NavigationManager Nav
 
 <div class="p-4 ui-page-stack">
-    <PageHeader Eyebrow="Config" Title="New application" Subtitle="Group integrations, connections and schedules under one application.">
-        <Toolbar>
-            <a href="/config/applications" class="ui-toolbar-btn">Back to applications</a>
-        </Toolbar>
-    </PageHeader>
+    <PageHeader Eyebrow="Config" Title="New application" Subtitle="Group integrations, connections and schedules under one application." />
 
     @if (!_capabilitiesLoaded)
     {
@@ -75,7 +71,7 @@
                                   SuccessText="Created"
                                   ErrorText="Create failed"
                                   OnClick="HandleCreateClick" />
-                    <a href="/config/applications" class="btn btn-secondary">Cancel</a>
+                    <TrailLink Href="/config/applications" class="btn btn-secondary">Cancel</TrailLink>
                 </div>
             </div>
         </ManagementSection>
@@ -156,7 +152,7 @@
                 // Best-effort cache refresh; the create already succeeded.
             }
 
-            Nav.NavigateTo($"/config/applications/{created.Id}");
+            Nav.FollowTo($"/config/applications/{created.Id}");
         }
         catch (InvalidOperationException ex)
         {

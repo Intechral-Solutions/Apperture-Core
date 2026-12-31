@@ -37,6 +37,24 @@ public sealed record NavigationPage(string Key, string RoutePattern, string Titl
     /// <summary>Key of the page that contains this one. Null at the top.</summary>
     public string? BreadcrumbParent { get; init; }
 
+    /// <summary>
+    /// Key of a menu heading the trail shows between this page and <see cref="BreadcrumbParent"/>. It is not a page of
+    /// its own, so it cannot be the parent.
+    /// </summary>
+    public string? BreadcrumbHeading { get; init; }
+
+    /// <summary>True for the area's own page. Above other pages the trail calls it by the area's name.</summary>
+    public bool IsAreaHome { get; init; }
+
+    /// <summary>
+    /// True for a form or a launch page. It sits under the page that opened it, and what it creates was opened from
+    /// that page.
+    /// </summary>
+    public bool IsAction { get; init; }
+
+    /// <summary>False for a page that shows no trail: it only redirects, or it comes before sign-in.</summary>
+    public bool HasTrail { get; init; } = true;
+
     /// <summary>The page's menu entry. Null when the page is reached from other pages only.</summary>
     public MenuPlacement? Menu { get; init; }
 
@@ -63,6 +81,14 @@ public sealed record NavigationPage(string Key, string RoutePattern, string Titl
 
     /// <summary>Query parameters a page link may set on this page.</summary>
     public IReadOnlyList<string> LinkFilters { get; init; } = [];
+
+    /// <summary>How many values the address holds.</summary>
+    internal int ParameterCount { get; } = RoutePattern.Count(c => c == '{');
+
+    internal bool HasParameters => ParameterCount > 0;
+
+    /// <summary>True when the address also works without its last value.</summary>
+    internal bool HasOptionalParameter { get; } = RoutePattern.EndsWith("?}", StringComparison.Ordinal);
 }
 
 /// <summary>A menu heading that groups entries and leads to one of its pages.</summary>

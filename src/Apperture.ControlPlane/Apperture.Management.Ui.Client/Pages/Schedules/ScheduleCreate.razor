@@ -13,11 +13,7 @@
 <div class="p-4 ui-page-stack">
     <PageHeader Eyebrow="Integrations"
                 Title="Create schedule"
-                Subtitle="Run a procedure of an integration on a recurring basis.">
-        <Toolbar>
-            <a href="/schedules" class="ui-toolbar-btn">Back to list</a>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="Run a procedure of an integration on a recurring basis." />
 
     @if (!_capabilitiesLoaded)
     {
@@ -228,7 +224,7 @@
                 Inputs: _procedure.EnteredInputs);
 
             var created = await Client.CreateIntegrationScheduleAsync(selectedIntegration.Id, request);
-            Nav.NavigateTo($"/schedules/{Uri.EscapeDataString(created.Id)}");
+            Nav.FollowTo($"/schedules/{Uri.EscapeDataString(created.Id)}");
         }
         catch (ScheduleValidationException ex)
         {

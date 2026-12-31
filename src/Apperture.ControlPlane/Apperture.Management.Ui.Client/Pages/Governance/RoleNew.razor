@@ -11,11 +11,7 @@
 <div class="p-4 ui-page-stack">
     <PageHeader Eyebrow="Config — Governance"
                 Title="New role"
-                Subtitle="Create a role. Permissions are optional and can be chosen now only when you can assign them.">
-        <Toolbar>
-            <a href="/config/governance/roles" class="ui-toolbar-btn">Back to roles</a>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="Create a role. Permissions are optional and can be chosen now only when you can assign them." />
 
     @if (!_capabilitiesLoaded)
     {
@@ -110,7 +106,7 @@
                                 disabled="@_saving">
                             @(_saving ? "Creating…" : "Create role")
                         </button>
-                        <a href="/config/governance/roles" class="btn btn-secondary">Cancel</a>
+                        <TrailLink Href="/config/governance/roles" class="btn btn-secondary">Cancel</TrailLink>
                     </div>
                 </div>
             </ManagementSection>
@@ -197,7 +193,7 @@
         {
             var created = await Client.CreateRoleAsync(new CreateRoleRequest(name, description, SelectedGrants()));
             Toasts.Show(ToastSeverity.Success, "Role created.", "Governance");
-            Nav.NavigateTo("/config/governance/roles/" + Uri.EscapeDataString(created.Id));
+            Nav.FollowTo("/config/governance/roles/" + Uri.EscapeDataString(created.Id));
         }
         catch (RoleLifecycleConflictException ex) when (ex.Code == RoleLifecycleConflictException.DuplicateName)
         {

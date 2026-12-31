@@ -1,4 +1,5 @@
 using System.Net;
+using Apperture.Management.Client;
 using Apperture.Management.Ui.Client.Molecules;
 using Apperture.Management.Ui.Client.Services;
 using Apperture.Management.Ui.Shared.Options;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Moq;
 using Xunit;
 
 namespace Apperture.Management.Ui.Client.Tests;
@@ -32,6 +34,8 @@ public sealed class TopBarAreaLinkRenderTests : BunitContext
             NullLogger<DomainMenuService>.Instance);
         Services.AddSingleton(_menus);
         Services.AddSingleton<ShellOrientationService>();
+        Services.AddSingleton(Mock.Of<IManagementClient>());
+        Services.AddSingleton<ItemNameService>();
         Services.GetRequiredService<NavigationManager>().NavigateTo("/runs/r1");
     }
 

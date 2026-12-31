@@ -16,11 +16,11 @@
         <Toolbar>
             @if (_capabilities?.CanManageUsers == true)
             {
-                <a href="/config/governance/users/new" class="ui-toolbar-btn">New user</a>
-                <a href="/config/governance/users/from-entra" class="ui-toolbar-btn">Add from Microsoft Entra</a>
-                <a href="/config/governance/users/requests" class="ui-toolbar-btn">
+                <TrailLink Href="/config/governance/users/new" class="ui-toolbar-btn">New user</TrailLink>
+                <TrailLink Href="/config/governance/users/from-entra" class="ui-toolbar-btn">Add from Microsoft Entra</TrailLink>
+                <TrailLink Href="/config/governance/users/requests" class="ui-toolbar-btn">
                     @(_pendingRequestCount > 0 ? $"Requests ({_pendingRequestCount})" : "Requests")
-                </a>
+                </TrailLink>
             }
             <button type="button"
                     class="ui-toolbar-btn"
@@ -94,15 +94,15 @@
                     @foreach (var u in _page.Items)
                     {
                         var userDetailHref = "/config/governance/users/" + Uri.EscapeDataString(u.UserId);
-                        <tr class="cursor-pointer" @onclick="() => Nav.NavigateTo(userDetailHref)">
+                        <tr class="cursor-pointer" @onclick="() => Nav.FollowTo(userDetailHref)">
                             <td><UserRef User="@(new UserReferenceDto(u.UserId, u.Username, u.DisplayName))" Mode="UserRefMode.Compact" CanNavigate="@(_capabilities?.CanViewGovernance == true)" /></td>
                             <td>@u.DisplayName</td>
                             <td>@(u.HasLocalLink ? "Yes" : "No")</td>
                             <td>@(u.HasEntraLink ? "Yes" : "No")</td>
                             <td>@(u.RoleIds?.Count ?? 0)</td>
                             <td class="space-x-3">
-                                <a href="@userDetailHref" class="underline text-sm" @onclick:stopPropagation>Manage roles</a>
-                                <a href="@(userDetailHref + "/role-derived-access")" class="underline text-sm" @onclick:stopPropagation>View role-derived access</a>
+                                <TrailLink Href="@userDetailHref" class="underline text-sm" StopClickPropagation="true">Manage roles</TrailLink>
+                                <TrailLink Href="@(userDetailHref + "/role-derived-access")" class="underline text-sm" StopClickPropagation="true">View role-derived access</TrailLink>
                             </td>
                         </tr>
                     }

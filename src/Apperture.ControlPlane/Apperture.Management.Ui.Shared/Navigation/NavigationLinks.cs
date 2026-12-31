@@ -24,12 +24,8 @@ public static class NavigationLinks
         if (page is null)
             return false;
 
-        // An id can equal a literal sibling address, such as "new". The router would open that page instead.
-        if (!TryFillParameters(page.RoutePattern, link.Id, out var address) || NavigationRegistry.Match(address) != page)
-            return false;
-
-        href = address;
-        return true;
+        href = NavigationPlace.Find(page, link.Id)?.Address;
+        return href is not null;
     }
 
     /// <summary>The page's address with the filters it declares. Other filters are dropped.</summary>
@@ -57,28 +53,4 @@ public static class NavigationLinks
     private static NavigationPage? FindItemPage(string type, string? view) =>
         NavigationRegistry.Pages.FirstOrDefault(p =>
             p.ItemType == type && p.ItemView == view && p.AliasOf is null);
-
-    private static bool TryFillParameters(string pattern, string id, [NotNullWhen(true)] out string? address)
-    {
-        address = null;
-        if (pattern.Count(c => c == '{') == 1)
-        {
-            address = FillFirstParameter(pattern, id);
-            return true;
-        }
-
-        // The page of an item that lives inside another item takes both ids.
-        if (!ItemLink.TrySplitNestedId(id, out var outerId, out var innerId))
-            return false;
-
-        address = FillFirstParameter(FillFirstParameter(pattern, outerId), innerId);
-        return true;
-    }
-
-    private static string FillFirstParameter(string pattern, string id)
-    {
-        var start = pattern.IndexOf('{', StringComparison.Ordinal);
-        var end = pattern.IndexOf('}', StringComparison.Ordinal);
-        return pattern[..start] + Uri.EscapeDataString(id) + pattern[(end + 1)..];
-    }
 }

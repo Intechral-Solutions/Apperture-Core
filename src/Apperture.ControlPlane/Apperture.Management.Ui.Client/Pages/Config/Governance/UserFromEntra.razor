@@ -9,11 +9,7 @@
 
 <div class="p-4 ui-page-stack">
     <PageHeader Title="Add from Microsoft Entra"
-                Subtitle="Search a configured directory and create Apperture users. Microsoft sign-in is still required before the identity is proven.">
-        <Toolbar>
-            <a href="/config/governance/users" class="ui-toolbar-btn">Back to users</a>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="Search a configured directory and create Apperture users. Microsoft sign-in is still required before the identity is proven." />
 
     @if (!_capabilitiesLoaded)
     {
@@ -170,7 +166,7 @@
                                       SuccessText="Added"
                                       ErrorText="Add failed"
                                       OnClick="HandleAddClick" />
-                        <a href="/config/governance/users" class="btn btn-secondary">Cancel</a>
+                        <TrailLink Href="/config/governance/users" class="btn btn-secondary">Cancel</TrailLink>
                     </div>
                 </div>
             </ManagementSection>
@@ -344,7 +340,7 @@
                 if (_addButton is not null)
                     await _addButton.SetStateAsync(ActionButtonState.Success);
                 if (_selected.Count == 0)
-                    Nav.NavigateTo("/config/governance/users");
+                    Nav.FollowTo("/config/governance/users");
             }
 
             await SearchAsync();

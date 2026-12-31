@@ -57,12 +57,12 @@
                     @foreach (var g in _groups)
                     {
                         <tr class="cursor-pointer"
-                            @onclick="@(() => Nav.NavigateTo("/attention/operational-teams/" + Uri.EscapeDataString(g.Id)))">
+                            @onclick="@(() => Nav.FollowTo("/attention/operational-teams/" + Uri.EscapeDataString(g.Id)))">
                             <td class="font-mono text-xs">@g.Id</td>
                             <td>@g.Name</td>
                             <td>@(g.IsEnabled ? "Yes" : "No")</td>
                             <td>
-                                <a href="@("/attention/operational-teams/" + Uri.EscapeDataString(g.Id))" class="underline text-sm" @onclick:stopPropagation>Open</a>
+                                <TrailLink Href="@("/attention/operational-teams/" + Uri.EscapeDataString(g.Id))" class="underline text-sm" StopClickPropagation="true">Open</TrailLink>
                             </td>
                         </tr>
                     }
@@ -121,7 +121,7 @@
         {
             var created = await Client.CreateOperationalTeamAsync(
                 new CreateOperationalTeamRequest("New operational team", null, IsEnabled: true));
-            Nav.NavigateTo("/attention/operational-teams/" + Uri.EscapeDataString(created.Id));
+            Nav.FollowTo("/attention/operational-teams/" + Uri.EscapeDataString(created.Id));
         }
         catch (HttpRequestException ex)
         {

@@ -19,7 +19,6 @@
             <div class="mt-1 font-mono text-xs text-muted break-all">@ModuleId</div>
         </ChildContent>
         <Toolbar>
-            <a href="/modules" class="ui-toolbar-btn">Back to list</a>
             <button type="button"
                     class="ui-toolbar-btn"
                     disabled="@_loading"
@@ -159,10 +158,10 @@
                             @foreach (var component in _moduleComponents)
                             {
                                 <li @key="(component.Kind + ':' + component.NativeId)">
-                                    <a href="@ComponentCatalogPresentation.DetailHref(component.Kind, component.NativeId)"
-                                       class="underline text-sm hover:text-heading">
+                                    <TrailLink Href="@ComponentCatalogPresentation.DetailHref(component.Kind, component.NativeId)"
+                                               class="underline text-sm hover:text-heading">
                                         @component.DisplayName
-                                    </a>
+                                    </TrailLink>
                                     <span class="text-xs text-muted"> · @ComponentCatalogPresentation.KindLabel(component.Kind)</span>
                                 </li>
                             }
@@ -193,10 +192,10 @@
                             @foreach (var integration in _moduleIntegrations)
                             {
                                 <li>
-                                    <a href="@("/integrations/" + Uri.EscapeDataString(integration.Id))"
-                                       class="underline text-sm hover:text-heading">
+                                    <TrailLink Href="@("/integrations/" + Uri.EscapeDataString(integration.Id))"
+                                               class="underline text-sm hover:text-heading">
                                         @integration.DisplayName
-                                    </a>
+                                    </TrailLink>
                                 </li>
                             }
                         </ul>
@@ -211,8 +210,8 @@
             <div class="ui-detail-block">
                 <div class="text-sm font-semibold text-heading">Links</div>
                 <div class="ui-action-row mt-2">
-                    <a href="@Epic33UiDisplayHelpers.GetAuditLinkForModule(ModuleId)" class="ui-drill-in-link">View audit for this module</a>
-                    <a href="@RunStatusFacets.BlockedRunsHref" class="ui-drill-in-link">Blocked runs</a>
+                    <TrailLink Href="@Epic33UiDisplayHelpers.GetAuditLinkForModule(ModuleId)" class="ui-drill-in-link">View audit for this module</TrailLink>
+                    <TrailLink Href="@RunStatusFacets.BlockedRunsHref" class="ui-drill-in-link">Blocked runs</TrailLink>
                 </div>
             </div>
         </div>

@@ -91,13 +91,12 @@ public sealed class ComponentDetailUiSourceTests
     }
 
     [Fact]
-    public void Native_identifiers_live_in_technical_details_and_the_page_has_a_catalog_backlink()
+    public void Native_identifiers_live_in_technical_details()
     {
         var content = ReadRepoFile(Page);
 
         content.Should().Contain("<TechnicalDetails");
         content.Should().Contain("Label=\"Native id\"");
-        content.Should().Contain("href=\"/components\"");
     }
 
     [Fact]
@@ -145,7 +144,7 @@ public sealed class ComponentDetailUiSourceTests
         content.Should().Contain("@key=\"connection.ConnectionId\"");
         Regex.IsMatch(
             content,
-            @"connectorUsage\.Connections\.Count < connectorUsage\.ActiveConnectionCount\)\s*\{[^{}]*href=""/connections"">View all connections</a>").Should().BeTrue(
+            @"connectorUsage\.Connections\.Count < connectorUsage\.ActiveConnectionCount\)\s*\{[^{}]*Href=""/connections"">View all connections</TrailLink>").Should().BeTrue(
             "when names are truncated the plain, unfiltered Connections list is offered");
     }
 

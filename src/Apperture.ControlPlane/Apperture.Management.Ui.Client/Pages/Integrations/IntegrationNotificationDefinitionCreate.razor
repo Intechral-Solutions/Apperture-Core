@@ -87,7 +87,7 @@
 
     private Task OnSavedAsync(string definitionId)
     {
-        Nav.NavigateTo(NotificationPostCreateNavigation.IntegrationNotificationsAfterCreate(IntegrationId, definitionId));
+        Nav.FollowTo(NotificationPostCreateNavigation.IntegrationNotificationsAfterCreate(IntegrationId, definitionId));
         return Task.CompletedTask;
     }
 }

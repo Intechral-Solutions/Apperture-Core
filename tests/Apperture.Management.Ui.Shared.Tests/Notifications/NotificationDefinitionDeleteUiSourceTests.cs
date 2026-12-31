@@ -59,12 +59,12 @@ public sealed class NotificationDefinitionDeleteUiSourceTests
 
         // OnConfirmed is bound to a named handler (an inline lambda containing a C# string literal is
         // not valid inside a Razor attribute value), so scope the assertion to that handler's body
-        // rather than the whole file -- Nav.NavigateTo is used elsewhere on this page (e.g.
+        // rather than the whole file -- Nav.FollowTo is used elsewhere on this page (e.g.
         // FocusSubscriptionsAsync, DismissPostCreatePromptAsync) for unrelated flows.
         content.Should().Contain("OnConfirmed=\"NavigateToDefinitionsList\"");
 
         var handlerBody = ExtractMethodBody(content, "NavigateToDefinitionsList");
-        handlerBody.Should().Contain("Nav.NavigateTo(\"/config/notifications/definitions\")");
+        handlerBody.Should().Contain("Nav.FollowTo(\"/config/notifications/definitions\")");
     }
 
     /// <summary>

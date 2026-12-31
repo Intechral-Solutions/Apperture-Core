@@ -42,7 +42,7 @@ public sealed class ConnectionWorkspaceUiSourceTests
         // otherwise the name (or, when unresolved, the raw id) is shown as plain text.
         Regex.IsMatch(
             content,
-            @"@if \(!string\.IsNullOrWhiteSpace\(_connection\.ConnectorDisplayName\)\)\s*\{\s*@if \(_capabilities\?\.CanViewConnectorDefinitions == true\)\s*\{\s*<a[^>]*href=""@ComponentCatalogPresentation\.ConnectorDetailHref\(").Should().BeTrue(
+            @"@if \(!string\.IsNullOrWhiteSpace\(_connection\.ConnectorDisplayName\)\)\s*\{\s*@if \(_capabilities\?\.CanViewConnectorDefinitions == true\)\s*\{\s*<TrailLink[^>]*Href=""@ComponentCatalogPresentation\.ConnectorDetailHref\(").Should().BeTrue(
             "the Component link only exists when the connector resolved and the catalog is readable");
         content.Should().NotContain("Unknown connector");
     }

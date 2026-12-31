@@ -1,11 +1,13 @@
 @using Apperture.Management.Ui.Client.Services
 @using Apperture.Management.Ui.Shared
 @using Apperture.Management.Ui.Shared.Models
+@using Apperture.Management.Ui.Shared.Navigation
 @implements IDisposable
 
 @inject NavigationManager Nav
 @inject ShellOrientationService ShellOrientation
 @inject DomainMenuService DomainMenus
+@inject ItemNameService ItemNames
 
 @* Browser tab and history title: the same title the top bar shows, qualified by the route label
    (for example "Connection — <name>"). It updates when a page publishes its record name. *@
@@ -15,7 +17,7 @@
 }
 
 <div class="ui-topbar-orientation min-w-0">
-    <ManagementBreadcrumbs Items="@_parents" />
+    <ManagementBreadcrumbs Items="@_trail" Address="@_location.ObservedPathAndQuery" />
     @if (!string.IsNullOrWhiteSpace(_title) || !string.IsNullOrWhiteSpace(_subtitle))
     {
         <div class="ui-topbar__heading-line">
@@ -32,8 +34,9 @@
 </div>
 
 @code {
-    private readonly ManagementBreadcrumbLocationState _location = new();
+    private ManagementBreadcrumbLocationState _location = null!;
     private IReadOnlyList<BreadcrumbItem> _parents = [];
+    private IReadOnlyList<BreadcrumbItem> _trail = [];
     private string? _title;
     private string? _subtitle;
     private string? _documentTitle;
@@ -44,12 +47,14 @@
 
     protected override void OnInitialized()
     {
+        _location = new ManagementBreadcrumbLocationState(ItemNames.Find);
         ApplyFromUri(force: true);
         // Subscribe to location after first apply. Page-context (ShellOrientation) waits until
         // after first paint so PageHeader cannot StateHasChanged this subtree mid first paint.
         _listenToLocation = true;
         Nav.LocationChanged += OnLocationChanged;
         DomainMenus.Changed += OnMenusChanged;
+        ItemNames.Changed += OnNamesChanged;
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -73,6 +78,7 @@
         // Do not StateHasChanged on first accept — first paint already has route titles.
         // Page overrides arrive later via Changed after the shell has settled.
         ApplyTitleSubtitle();
+        RequestNames();
     }
 
     public void Dispose()
@@ -86,6 +92,7 @@
         Nav.LocationChanged -= OnLocationChanged;
         ShellOrientation.Changed -= OnShellOrientationChanged;
         DomainMenus.Changed -= OnMenusChanged;
+        ItemNames.Changed -= OnNamesChanged;
         _location.Dispose();
     }
 
@@ -103,6 +110,7 @@
             if (!ApplyFromUri(force: false))
                 return;
 
+            RequestNames();
             StateHasChanged();
         });
     }
@@ -119,8 +127,9 @@
 
             var previousTitle = _title;
             var previousSubtitle = _subtitle;
+            var previousTrail = _trail;
             ApplyTitleSubtitle();
-            if (previousTitle == _title && previousSubtitle == _subtitle)
+            if (previousTitle == _title && previousSubtitle == _subtitle && previousTrail.SequenceEqual(_trail))
                 return;
 
             StateHasChanged();
@@ -141,8 +150,35 @@
                 return;
 
             _parents = parents;
+            ApplyTitleSubtitle();
             StateHasChanged();
         });
+
+    private void OnNamesChanged() =>
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Yield();
+            if (_disposed || !_location.Refresh(Nav.Uri))
+                return;
+
+            var previousTrail = _trail;
+            _parents = PermittedParents();
+            ApplyTitleSubtitle();
+            if (!previousTrail.SequenceEqual(_trail))
+                StateHasChanged();
+
+            // A move to another page may have been taken in here, ahead of its own event.
+            RequestNames();
+        });
+
+    private void RequestNames()
+    {
+        // The page itself reads this item. It may be renamed there, so the name is read again for a later trail.
+        if (_location.Orientation.Subject is { } current)
+            ItemNames.Forget(current);
+
+        ItemNames.Request(_location.Parents.Select(p => p.Subject).OfType<TrailSubject>());
+    }
 
     // Until the menus arrive the trail keeps the area's main page.
     private IReadOnlyList<BreadcrumbItem> PermittedParents() =>
@@ -195,6 +231,12 @@
             _title,
             route.Title,
             path,
-            _parents.Count > 0 ? _parents[^1].Label : null);
+            ManagementBreadcrumbResolver.ResolveOrientation(path).Parents.LastOrDefault()?.Label);
+
+        // A page about part of an item is headed by the item's name, which the trail shows one crumb earlier.
+        var current = route.Subject is null ? route.Title : _title;
+        _trail = string.IsNullOrWhiteSpace(current)
+            ? _parents
+            : [.. _parents, new BreadcrumbItem(current, IsCurrent: true) { OpenedFrom = route.OpenedFrom, Subject = route.Subject }];
     }
 }

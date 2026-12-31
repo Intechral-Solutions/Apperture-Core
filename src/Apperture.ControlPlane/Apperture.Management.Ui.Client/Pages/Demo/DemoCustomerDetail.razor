@@ -9,7 +9,6 @@
                 Subtitle="@DemoCustomerUiHelpers.PageSubtitle">
         <Toolbar>
             <StatusPill Label="@DemoCustomerUiHelpers.DemoBadge" Semantic="@ManagementStatusSemantic.Neutral" />
-            <a href="@DemoCustomerUiRoutes.List" class="ui-toolbar-btn text-sm">← Customers</a>
             <button type="button"
                     class="ui-toolbar-btn text-sm"
                     disabled="@_loading"
@@ -105,10 +104,10 @@
                             <div class="text-muted">@DemoCustomerActivityUiHelpers.EmptyMessage</div>
                         }
                     </div>
-                    <a class="ui-toolbar-btn text-sm"
-                       href="@DemoCustomerUiRoutes.Activity(_record.BusinessKey)">
+                    <TrailLink class="ui-toolbar-btn text-sm"
+                               Href="@DemoCustomerUiRoutes.Activity(_record.BusinessKey)">
                         View activity
-                    </a>
+                    </TrailLink>
                 </div>
             }
         </ManagementSection>
@@ -169,7 +168,6 @@
                             <div class="flex flex-wrap gap-2">
                                 @{
                                     var affectedHref = AffectedRecordNavigation.BuildDemoCustomerSourceHref(
-                                        _record.BusinessKey,
                                         source.RunId,
                                         source.OperationGroupId,
                                         source.OperationItemId);
@@ -180,11 +178,11 @@
                                 }
                                 @if (affectedHref is not null)
                                 {
-                                    <a class="text-link text-sm" href="@affectedHref">@affectedLabel</a>
+                                    <TrailLink class="text-link text-sm" Href="@affectedHref">@affectedLabel</TrailLink>
                                 }
                                 @if (integrationHref is not null)
                                 {
-                                    <a class="text-link text-sm" href="@integrationHref">Open integration</a>
+                                    <TrailLink class="text-link text-sm" Href="@integrationHref">Open integration</TrailLink>
                                 }
                             </div>
                         </div>

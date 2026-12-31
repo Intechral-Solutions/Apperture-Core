@@ -6,12 +6,7 @@
 <div class="p-4 ui-page-stack">
     <PageHeader Eyebrow="Runtimes"
                 Title="Shutdown requests"
-                Subtitle="@($"Runtime {RuntimeId}")">
-        <Toolbar>
-            <a href="@($"/runtimes/{RuntimeId}/controls/shutdown/requests")" class="ui-toolbar-btn">All requests</a>
-            <a href="/control/center" class="ui-toolbar-btn">Control Center</a>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="@($"Runtime {RuntimeId}")" />
 
     @if (_unavailable is { } unavailable)
     {

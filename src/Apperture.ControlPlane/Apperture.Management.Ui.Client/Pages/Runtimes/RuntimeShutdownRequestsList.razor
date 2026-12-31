@@ -6,11 +6,7 @@
 <div class="p-4 ui-page-stack">
     <PageHeader Eyebrow="Runtimes"
                 Title="Shutdown requests"
-                Subtitle="@($"Runtime {RuntimeId}")">
-        <Toolbar>
-            <a href="/control/center" class="ui-toolbar-btn">Back to Control Center</a>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="@($"Runtime {RuntimeId}")" />
 
     @if (_unavailable is { } unavailable)
     {
@@ -40,7 +36,7 @@
                     {
                         <tr>
                             <td class="font-mono text-xs">
-                                <a class="underline" href="@($"/runtimes/{RuntimeId}/controls/shutdown/requests/{r.Id}")">@r.Id</a>
+                                <TrailLink class="underline" Href="@($"/runtimes/{RuntimeId}/controls/shutdown/requests/{r.Id}")">@r.Id</TrailLink>
                             </td>
                             <td class="font-semibold">@r.Status</td>
                             <td>@FmtWhen(r.RequestedAt)</td>

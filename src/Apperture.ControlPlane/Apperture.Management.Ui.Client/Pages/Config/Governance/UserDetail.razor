@@ -22,9 +22,6 @@
                 Title="@EntityShellTitles.Detail(_user?.DisplayName, "User")"
                 Subtitle="Role assignments">
         <ChildContent>
-            <div class="mt-1 text-xs text-muted">
-                <a href="/config/governance/users" class="hover:underline">Users</a> / Role assignments
-            </div>
             @if (_user is not null)
             {
                 @* This is the page a link to the user would open, so the identity is plain text here. *@
@@ -34,8 +31,7 @@
             }
         </ChildContent>
         <Toolbar>
-            <a href="/config/governance/users" class="ui-toolbar-btn">Back to users</a>
-            <a href="@("/config/governance/users/" + Uri.EscapeDataString(UserId) + "/role-derived-access")" class="ui-toolbar-btn">View role-derived access</a>
+            <TrailLink Href="@("/config/governance/users/" + Uri.EscapeDataString(UserId) + "/role-derived-access")" class="ui-toolbar-btn">View role-derived access</TrailLink>
             <button type="button"
                     class="ui-toolbar-btn"
                     disabled="@_loading"
@@ -336,7 +332,7 @@
                             var roleInfo = _rolesById.GetValueOrDefault(roleId);
                             <div class="ui-detail-block flex items-center justify-between gap-2">
                                 <div>
-                                    <a href="@("/config/governance/roles/" + Uri.EscapeDataString(roleId))" class="font-mono text-sm underline hover:no-underline">@roleId</a>
+                                    <TrailLink Href="@("/config/governance/roles/" + Uri.EscapeDataString(roleId))" class="font-mono text-sm underline hover:no-underline">@roleId</TrailLink>
                                     @if (roleInfo is not null)
                                     {
                                         <span class="ml-2 text-xs text-muted">@roleInfo.Name</span>

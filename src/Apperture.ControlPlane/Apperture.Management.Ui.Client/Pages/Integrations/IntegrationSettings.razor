@@ -18,7 +18,7 @@
             <OwnershipChip ResourceContextId="@_integrationResourceContextId" />
         </ChildContent>
         <Toolbar>
-            <a href="@IntegrationUiRoutes.ScheduleDiagnostics(IntegrationId)" class="ui-toolbar-btn">Schedule diagnostics</a>
+            <TrailLink Href="@IntegrationUiRoutes.ScheduleDiagnostics(IntegrationId)" class="ui-toolbar-btn">Schedule diagnostics</TrailLink>
             <button type="button"
                     class="ui-toolbar-btn"
                     disabled="@_busy"
@@ -102,7 +102,7 @@
         </div>
 
         <p class="mt-6 text-xs text-muted max-w-3xl">
-            Audit: set and reset actions appear in the <a class="underline" href="/control/audit">audit timeline</a> with action names <code class="ui-inline-code">integration.settings.set</code> and <code class="ui-inline-code">integration.settings.reset</code>.
+            Audit: set and reset actions appear in the <TrailLink class="underline" Href="/control/audit">audit timeline</TrailLink> with action names <code class="ui-inline-code">integration.settings.set</code> and <code class="ui-inline-code">integration.settings.reset</code>.
         </p>
     }
 </div>

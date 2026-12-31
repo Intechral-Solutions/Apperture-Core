@@ -20,12 +20,10 @@
             <div class="mt-1 font-mono text-xs text-muted break-all">@DefinitionId</div>
         </ChildContent>
         <Toolbar>
-            <a href="/config/notifications/definitions"
-               class="ui-toolbar-btn">Back to definitions</a>
             @if (_canEditDefinition)
             {
-                <a href="@EditHref"
-                   class="ui-toolbar-btn">Edit definition</a>
+                <TrailLink Href="@EditHref"
+                           class="ui-toolbar-btn">Edit definition</TrailLink>
             }
             @if (_canDeleteDefinition)
             {
@@ -112,9 +110,6 @@
                                            Description="Integration-scoped notification configuration and attention routing."
                                            Href="@NotificationUiRoutes.IntegrationNotifications(_detail.IntegrationId)" />
                 }
-                <ManagementSummaryCard Title="All definitions"
-                                       Description="Return to definitions list and filter related entries."
-                                       Href="/config/notifications/definitions" />
             </div>
         </ManagementSection>
 
@@ -743,7 +738,7 @@
 
     private void NavigateToDefinitionsList()
     {
-        Nav.NavigateTo("/config/notifications/definitions");
+        Nav.FollowTo("/config/notifications/definitions");
     }
 
     private async Task RenderPreviewAsync()
@@ -894,7 +889,7 @@
 
     private Task FocusSubscriptionsAsync()
     {
-        Nav.NavigateTo($"{DetailSelfHref}#definition-subscriptions", replace: true);
+        Nav.FollowTo($"{DetailSelfHref}#definition-subscriptions", replace: true);
         return Task.CompletedTask;
     }
 
@@ -905,7 +900,7 @@
         _showPostCreatePrompt = false;
         CreatedDefinitionIdQuery = null;
         IntegrationIdQuery = null;
-        Nav.NavigateTo(DetailSelfHref, replace: true);
+        Nav.FollowTo(DetailSelfHref, replace: true);
         return Task.CompletedTask;
     }
 }

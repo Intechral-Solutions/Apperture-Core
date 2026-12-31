@@ -21,7 +21,6 @@
             <OwnershipChip ResourceContextId="@_connection?.ResourceContextId" />
         </ChildContent>
         <Toolbar>
-            <a href="/connections" class="ui-toolbar-btn">Back to list</a>
             <button type="button"
                     class="ui-toolbar-btn"
                     disabled="@_loading"
@@ -145,7 +144,7 @@
                         {
                             @if (_capabilities?.CanViewConnectorDefinitions == true)
                             {
-                                <a class="ui-link" href="@ComponentCatalogPresentation.ConnectorDetailHref(_connection.ConnectorDefinitionId)">@_connection.ConnectorDisplayName</a>
+                                <TrailLink class="ui-link" Href="@ComponentCatalogPresentation.ConnectorDetailHref(_connection.ConnectorDefinitionId)">@_connection.ConnectorDisplayName</TrailLink>
                             }
                             else
                             {
@@ -243,10 +242,10 @@
                             <li>
                                 @if (!string.IsNullOrEmpty(u.IntegrationId))
                                 {
-                                    <a href="@("/integrations/" + Uri.EscapeDataString(u.IntegrationId))"
-                                       class="underline text-sm hover:text-heading">
+                                    <TrailLink Href="@("/integrations/" + Uri.EscapeDataString(u.IntegrationId))"
+                                               class="underline text-sm hover:text-heading">
                                         @(u.IntegrationDisplayName ?? "Integration") (@u.ModuleId, Slot @u.SlotName)
-                                    </a>
+                                    </TrailLink>
                                     @if (ViewState.SelectorVisible && u.IntegrationResourceContextId is not null)
                                     {
                                         <span class="text-muted text-xs">(@ViewState.DescribeContext(u.IntegrationResourceContextId))</span>
@@ -254,10 +253,10 @@
                                 }
                                 else
                                 {
-                                    <a href="@("/modules/" + Uri.EscapeDataString(u.ModuleId))"
-                                       class="underline text-sm hover:text-heading">
+                                    <TrailLink Href="@("/modules/" + Uri.EscapeDataString(u.ModuleId))"
+                                               class="underline text-sm hover:text-heading">
                                         Module @u.ModuleId, Slot @u.SlotName (@u.ContractType)
-                                    </a>
+                                    </TrailLink>
                                 }
                             </li>
                         }
@@ -614,7 +613,7 @@
         {
             await Client.RetireConnectionAsync(ConnectionId);
             Toasts.Show(ToastSeverity.Success, "Connection retired.");
-            Nav.NavigateTo("/connections");
+            Nav.FollowTo("/connections");
         }
         finally
         {

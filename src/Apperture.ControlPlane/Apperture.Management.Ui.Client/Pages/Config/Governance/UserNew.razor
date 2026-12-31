@@ -8,11 +8,7 @@
 @inject NavigationManager Nav
 
 <div class="p-4 ui-page-stack">
-    <PageHeader Title="New user" Subtitle="Create a local platform user">
-        <Toolbar>
-            <a href="/config/governance/users" class="ui-toolbar-btn">Back to users</a>
-        </Toolbar>
-    </PageHeader>
+    <PageHeader Title="New user" Subtitle="Create a local platform user" />
 
     @if (!_capabilitiesLoaded)
     {
@@ -110,7 +106,7 @@
                                   SuccessText="Created"
                                   ErrorText="Create failed"
                                   OnClick="HandleCreateClick" />
-                    <a href="/config/governance/users" class="btn btn-secondary">Cancel</a>
+                    <TrailLink Href="/config/governance/users" class="btn btn-secondary">Cancel</TrailLink>
                 </div>
             </div>
         </ManagementSection>
@@ -196,7 +192,7 @@
                     Toasts.Show(ToastSeverity.Warning, "User created, but the role could not be assigned: " + ex.Message);
                     if (_createButton is not null)
                         await _createButton.SetStateAsync(ActionButtonState.Success);
-                    Nav.NavigateTo("/config/governance/users/" + Uri.EscapeDataString(created.UserId));
+                    Nav.FollowTo("/config/governance/users/" + Uri.EscapeDataString(created.UserId));
                     return;
                 }
             }
@@ -206,7 +202,7 @@
                 : "User created.");
             if (_createButton is not null)
                 await _createButton.SetStateAsync(ActionButtonState.Success);
-            Nav.NavigateTo("/config/governance/users/" + Uri.EscapeDataString(created.UserId));
+            Nav.FollowTo("/config/governance/users/" + Uri.EscapeDataString(created.UserId));
         }
         catch (InvalidOperationException ex)
         {
