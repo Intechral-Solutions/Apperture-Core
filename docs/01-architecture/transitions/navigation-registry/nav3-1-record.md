@@ -51,7 +51,17 @@
 
 ## 3. Local runs
 
-RUNS
+All on 31 December 2026, one at a time, at `59170aaa`. It holds INP-1.2 as it was merged (`683f6d75`). Only documents changed after it.
+
+| Suite | Result |
+|---|---|
+| Browser, on a fresh clone | 397 passed, 5 skipped |
+| UI client | 734 passed |
+| UI shared | 1,718 passed |
+| Architecture | 39 passed |
+| Unit | 6,901 passed, 4 skipped |
+
+The integration and end-to-end projects were not run locally. The repository's checks build and run them.
 
 ## 4. Independent review
 
