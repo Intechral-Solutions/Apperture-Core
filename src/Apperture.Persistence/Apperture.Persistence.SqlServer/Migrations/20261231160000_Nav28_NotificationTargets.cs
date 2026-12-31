@@ -118,7 +118,7 @@ public partial class Nav28_NotificationTargets : Migration
             WHERE s.[key] COLLATE Latin1_General_100_CI_AS = N'variants'
               AND p.[key] COLLATE Latin1_General_100_CI_AS = N'actionUrl'
               -- A path cannot name these, and no notification kind has such a name.
-              AND v.[key] NOT LIKE N'%["\]%' AND LEN(v.[key]) <= 400;
+              AND v.[key] NOT LIKE N'%["\]%' AND LEN(v.[key]) BETWEEN 1 AND 400;
 
             DECLARE @Row int = 1, @Last int = (SELECT MAX([Row]) FROM @Found), @Converted int = 0, @Cleared int = 0;
             WHILE @Row <= @Last

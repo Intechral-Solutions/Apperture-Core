@@ -41,7 +41,7 @@
 
 | Property | Control |
 |---|---|
-| No address can be stored in a target or beside it | `NotificationTemplateValidatorTests` |
+| No address can be stored in a target, and `actionUrl` is refused | `NotificationTemplateValidatorTests` |
 | A template can only open what its event is about, and a missing id still sends | `NotificationTemplateValidatorTests`, `NotificationTemplateTargetTests`, `NotificationInstanceCoordinatorTests` |
 | The email holds the permanent address, or no link | `NotificationDispatchProcessorTests` |
 | The bell, the inbox and the email link open the item | `NotificationTargetRenderTests`, `NotificationTargetBrowserTests` (signed in and signed out) |
@@ -51,7 +51,20 @@
 
 ## 4. Local runs
 
-Recorded here after they ran.
+All on 31 December 2026, one at a time, together with SDK-8.2c at `e893d83e`. The unit and architecture tests ran before the last small fixes, which did not change what they read. The other rows ran after the fixes they cover.
+
+| Suite | Result |
+|---|---|
+| Unit | 6,955 passed, 4 skipped |
+| UI shared | 1,733 passed |
+| UI client | 754 passed |
+| Architecture | 39 passed |
+| SQL Server: notifications and every migration test | 148 passed in the full run. The migration test of this package failed there, and passed after the fix below |
+| Browser: opening notifications, and breadcrumbs | 13 passed |
+
+**What the SQL Server run found.** `JSON_MODIFY` with `NULL` can remove more than one property. When a variant holds only `actionUrl` and the next variant has one too, it also deletes the text between them, so the first variant ends up with the address of the second. The migration now writes the object again without the address. The test has a template for this case.
+
+The rest of the integration, browser and end-to-end tests were not run locally. The repository's checks build and run them.
 
 ## 5. Independent review
 
@@ -65,6 +78,13 @@ A fresh reviewer read commit `11992908` before anything was compiled. They found
 | 4 | Minor: an address could be saved, unread, as an unknown property of `target` | Unknown properties of `target` are refused |
 | 5 | Minor: the rollback note left out the templates | Added |
 | 6 | Minor: three older guides named a setting or a check that is not there | The guides say so |
+
+A second look at the fixes and the SQL Server fault, up to `f411243e`, found nothing serious or medium, and four minor points:
+
+- The sentence about addresses in section 3 was too wide. Corrected.
+- A variant with an empty name could have stopped the migration. Such a variant is now left out.
+- A variant name that a template holds twice is converted once. Accepted: only a template written by hand can look like this.
+- The migration writes `/` as `\/`, so a template within a few characters of the size limit could pass it. Accepted.
 
 ## 6. Evidence
 
