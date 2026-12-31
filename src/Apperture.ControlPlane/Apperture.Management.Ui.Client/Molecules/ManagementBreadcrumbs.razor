@@ -51,11 +51,14 @@
 @code {
     [Parameter] public IReadOnlyList<BreadcrumbItem> Items { get; set; } = [];
 
+    /// <summary>The address the trail belongs to. Earlier places are folded away again when it changes.</summary>
+    [Parameter] public string? Address { get; set; }
+
     private int _hidden;
     private bool _expanded;
     private bool _focusList;
     private ElementReference _list;
-    private string? _shown;
+    private string? _address;
 
     protected override void OnParametersSet()
     {
@@ -63,11 +66,10 @@
         var contexts = Enumerable.Range(0, Items.Count).Where(i => Items[i].OpenedFrom).ToList();
         _hidden = contexts.Count < 2 ? 0 : contexts[^2];
 
-        // A name that arrives late is the same trail. Another page is not.
-        var shown = string.Join('|', Items.Select(i => i.Href));
-        if (shown != _shown)
+        // A name that arrives late changes the items, but the page is the same.
+        if (Address != _address)
             _expanded = false;
-        _shown = shown;
+        _address = Address;
     }
 
     private void Expand() => _expanded = _focusList = true;

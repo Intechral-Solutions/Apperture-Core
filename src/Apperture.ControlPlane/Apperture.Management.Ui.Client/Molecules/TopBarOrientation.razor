@@ -17,7 +17,7 @@
 }
 
 <div class="ui-topbar-orientation min-w-0">
-    <ManagementBreadcrumbs Items="@_trail" />
+    <ManagementBreadcrumbs Items="@_trail" Address="@_location.ObservedPathAndQuery" />
     @if (!string.IsNullOrWhiteSpace(_title) || !string.IsNullOrWhiteSpace(_subtitle))
     {
         <div class="ui-topbar__heading-line">

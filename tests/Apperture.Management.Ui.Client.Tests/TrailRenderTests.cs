@@ -188,6 +188,9 @@ public sealed class TrailRenderTests : BunitContext
         // The run's own name arrives. The trail stays open.
         crumbs.Render(p => p.Add(x => x.Items, Items("Import payroll")));
         Labels(crumbs).Should().Equal("Integrations", "Payroll import", "Nightly", "Import payroll");
+
+        crumbs.Render(p => p.Add(x => x.Items, Items("Run")).Add(x => x.Address, "/runs/r2"));
+        Labels(crumbs).Should().Equal("Nightly", "Run");
     }
 
     [Fact]
