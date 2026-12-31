@@ -1,3 +1,5 @@
+using Apperture.Core.Domain.Workflow;
+
 namespace Apperture.Core.Application.Audit;
 
 /// <summary>
@@ -670,6 +672,19 @@ internal static class AuditDetailSchemas
         IdField("instanceId"),
         IdField("definitionId"),
         IdField("runStatus"),
+    ]);
+
+    /// <summary>An operator's decision about an interrupted step. The text fields are bounded by the columns they are saved in.</summary>
+    internal static readonly AuditDetailSchema HeldStepDecided = new(
+    [
+        IdField("runId"),
+        IdField("instanceId"),
+        IdField("definitionId"),
+        IdField("stepName"),
+        CountField("attempt"),
+        IdField("holdReason", required: false),
+        EnumField("decision", true, StepDecisionNames.Repeat, StepDecisionNames.Done),
+        new AuditFieldDefinition("reason", AuditFieldKind.OperatorText, Required: false, MaxLength: 512),
     ]);
 
     internal static readonly AuditDetailSchema WorkflowRetryRequested = new(

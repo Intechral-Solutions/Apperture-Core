@@ -149,6 +149,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IWorkflowCancelService, WorkflowCancelService>();
         services.AddScoped<IWorkflowRetryService, WorkflowRetryService>();
         services.AddScoped<IWorkflowExternalControlService, WorkflowExternalControlService>();
+        services.AddScoped<IHeldRunService, HeldRunService>();
         services.AddScoped<IRuntimeControlService, RuntimeControlService>();
         services.AddSingleton<IDevWorkerRuntimeRecoveryService, DevWorkerRuntimeRecoveryService>();
         services.AddScoped<IOperationRunReadAuthorizationService, OperationRunReadAuthorizationService>();

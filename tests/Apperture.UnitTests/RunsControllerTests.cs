@@ -235,6 +235,34 @@ public sealed class RunsControllerTests
         result.Result.Should().BeOfType<OkObjectResult>();
     }
 
+    [Fact]
+    public async Task DecideHeldStep_AnswersWhatHappened()
+    {
+        var decision = new HeldStepDecision("Send", 1, "repeat", null);
+
+        (await Decide(new StubHeldRunService(), decision)).Should().BeOfType<AcceptedResult>();
+        (await Decide(new StubHeldRunService(), decision with { Decision = "maybe" })).Should().BeOfType<BadRequestObjectResult>();
+        (await Decide(new StubHeldRunService(), decision with { Decision = "done" })).Should().BeOfType<BadRequestObjectResult>("a reason is required");
+        (await Decide(new StubHeldRunService(), decision with { Attempt = null })).Should().BeOfType<BadRequestObjectResult>("0 is an attempt of its own");
+        (await Decide(new StubHeldRunService(missing: true), decision)).Should().BeOfType<NotFoundResult>();
+        (await Decide(new StubHeldRunService(new UnauthorizedAccessException()), decision)).Should().BeOfType<ForbidResult>();
+        (await Decide(new StubHeldRunService(new InvalidOperationException("moved on")), decision)).Should().BeOfType<ConflictObjectResult>();
+        var broken = () => Decide(new StubHeldRunService(new Apperture.Core.Application.Audit.AuditInvariantException("staged none")), decision);
+        await broken.Should().ThrowAsync<Apperture.Core.Application.Audit.AuditInvariantException>();
+
+        static Task<ActionResult> Decide(IHeldRunService service, HeldStepDecision decision) =>
+            NewController(new StubRunQueryService(), heldRuns: service).DecideHeldStep("run-1", decision, CancellationToken.None);
+    }
+
+    private sealed class StubHeldRunService(Exception? error = null, bool missing = false) : IHeldRunService
+    {
+        public ValueTask<HeldStepDecisionResult?> DecideAsync(
+            OperationRunId runId, HeldStepDecision decision, CancellationToken cancellationToken = default) =>
+            error is not null
+                ? throw error
+                : ValueTask.FromResult(missing ? null : new HeldStepDecisionResult(runId, decision.StepName, decision.Decision));
+    }
+
     private static RunsController NewController(
         IRunQueryService runs,
         IExecutionCancelService? cancel = null,
@@ -243,7 +271,8 @@ public sealed class RunsControllerTests
         IRunActionAvailabilityQueryService? runActions = null,
         IRunTimelineQueryService? timeline = null,
         IOperationItemizationQueryService? operationItems = null,
-        IOperationItemRetryService? itemRetry = null) =>
+        IOperationItemRetryService? itemRetry = null,
+        IHeldRunService? heldRuns = null) =>
         new(
             runs,
             cancel ?? new StubCancelService(),
@@ -257,7 +286,8 @@ public sealed class RunsControllerTests
             operationItems ?? new StubOperationItemizationQueryService(),
             itemRetry ?? new StubOperationItemRetryService(),
             new StubBulkOperationItemRetryService(),
-            new StubOperationItemAttentionService());
+            new StubOperationItemAttentionService(),
+            heldRuns ?? new StubHeldRunService());
 
     private sealed class StubBulkOperationItemRetryService : IBulkOperationItemRetryService
     {

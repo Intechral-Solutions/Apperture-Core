@@ -21,6 +21,7 @@ public static class OperatorAttentionUiHelpers
         if (!string.IsNullOrWhiteSpace(item.RelatedActivityId))
         {
             if (string.Equals(item.AttentionKind, "executionFailed", StringComparison.Ordinal)
+                || string.Equals(item.AttentionKind, "runHeld", StringComparison.Ordinal)
                 || string.Equals(item.AttentionKind, "workflowControlRejected", StringComparison.Ordinal))
                 return $"/runs/{Uri.EscapeDataString(item.RelatedActivityId)}";
 

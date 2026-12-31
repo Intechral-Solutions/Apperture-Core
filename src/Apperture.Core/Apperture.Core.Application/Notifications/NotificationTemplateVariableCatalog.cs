@@ -79,6 +79,25 @@ public sealed class NotificationTemplateVariableCatalog : INotificationTemplateV
                 "module.displayName",
                 "instance.baseUrl",
             },
+            [PlatformEventTypes.ExecutionRunHeld] = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "event.type",
+                "event.time",
+                "event.severity",
+                "event.data.executionKind",
+                "event.data.definitionId",
+                "event.data.status",
+                "event.data.stepName",
+                "event.data.holdReason",
+                "event.data.holdMessage",
+                "integration.id",
+                "integration.displayName",
+                "run.id",
+                "run.definitionId",
+                "module.id",
+                "module.displayName",
+                "instance.baseUrl",
+            },
             [PlatformEventTypes.ExecutionRunFailed] = new HashSet<string>(StringComparer.Ordinal)
             {
                 "event.type",

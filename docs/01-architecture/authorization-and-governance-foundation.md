@@ -60,7 +60,7 @@ Cancellation reuses the **same executable permission model** as workflow start/r
   - module-owned workflow → `workflow.execute` at `module:{moduleId}`
   - otherwise → `workflow.start` at instance
 
-Control plane persists durable cancel intent (`POST /api/runs/{runId}/cancel`); the instance-plane worker observes intent and transitions run/instance to the terminal `cancelled` state cooperatively at safe execution boundaries.
+Control plane persists durable cancel intent (`POST /api/runs/{runId}/cancel`); the instance-plane worker observes intent and transitions run/instance to the terminal `cancelled` state cooperatively at safe execution boundaries. A parked or held run has no worker, so the control plane ends it itself, in the same transaction.
 
 ### Workflow retry (retry-as-new-run control surface)
 
@@ -97,6 +97,10 @@ The recipient model adds parked/resumed workflow control without changing the ex
 This is still not signal. It is the runtime-side recipient shape that later signal semantics will need to reuse instead of inventing fake persistence-only behavior.
 
 - **Deny path:** `POST /api/runs/{id}/park` and `POST /api/runs/{id}/resume` surface `UnauthorizedAccessException` from `IWorkflowExternalControlAuthorizationService` as **403** (same pattern as retry/cancel).
+
+### Decisions about a held run
+
+`POST /api/runs/{id}/held-step` needs the same permission as other control of the run: the workflow's executable permissions (`IWorkflowExternalControlAuthorizationService`), or for an operation the permission to start or cancel it. The decision, who made it and the reason are audited as `execution.workflow_run.held_step_decided` or `execution.operation_run.held_step_decided`. Confirming a step as done requires a reason.
 
 ### Operations
 

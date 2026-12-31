@@ -890,7 +890,7 @@
             "failed" or "faulted" or "error" or "rejected" => ManagementStatusSemantic.Error,
             "running" or "pending" or "queued" or "requested" or "in_progress" or "inprogress" =>
                 ManagementStatusSemantic.Pending,
-            "cancelled" or "canceled" => ManagementStatusSemantic.Warning,
+            "cancelled" or "canceled" or "held" => ManagementStatusSemantic.Warning,
             _ => ManagementStatusSemantic.Neutral
         };
     }
