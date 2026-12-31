@@ -164,6 +164,42 @@ public sealed partial class StartRequestClaimSqlServerTests
         (await bench.Scratch.ScalarAsync<int>($"SELECT COUNT(*) FROM AuditLogs WHERE TargetId = N'{Run}'")).Should().Be(1, "a refused decision changes nothing");
     }
 
+    /// <summary>Two people choose differently, each on a connection of their own. One counts, and the other is told.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task Of_two_decisions_at_the_same_time_one_counts(bool workflow, bool rcsi)
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow, rcsi);
+        var decisions = new[] { StepDecisionNames.Repeat, StepDecisionNames.Done }
+            .Select(x => new HeldStepDecision(bench.FirstStep, bench.FirstAttempt, x, "Checked."))
+            .Select(x => Record.ExceptionAsync(() => Task.Run(() => DecideAsync(bench, x))));
+
+        var errors = await Task.WhenAll(decisions);
+
+        errors.Count(x => x is null).Should().Be(1);
+        errors.Single(x => x is not null).Should().BeOfType<InvalidOperationException>();
+        (await bench.Scratch.ScalarAsync<int>($"SELECT COUNT(*) FROM AuditLogs WHERE TargetId = N'{Run}'")).Should().Be(1);
+        (await bench.ReadAsync()).Lifecycle.Count(x => x is "step_repeat_chosen" or "step_confirmed").Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Someone_who_may_not_control_the_run_decides_nothing(bool workflow)
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow, rcsi: true);
+        var user = NewUserId();
+        await bench.Scratch.AddUserAsync(user, NewUsername("reader"));
+        await using var db = bench.Scratch.NewDb();
+        var service = new HeldRunService(db, new Rights(allowed: false), new Rights(allowed: false), NewUnit(db, new Principal(user)));
+
+        var decide = () => service.DecideAsync(
+            new OperationRunId(Run), new HeldStepDecision(bench.FirstStep, bench.FirstAttempt, StepDecisionNames.Repeat, null)).AsTask();
+
+        await decide.Should().ThrowAsync<UnauthorizedAccessException>();
+        (await bench.ReadAsync()).Statuses.Should().AllBe("held");
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public async Task A_cancel_ends_a_held_run_at_once(bool workflow, bool rcsi)
@@ -302,7 +338,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         var user = NewUserId();
         await bench.Scratch.AddUserAsync(user, NewUsername("decider"));
         await using var db = bench.Scratch.NewDb();
-        var decided = await new HeldRunService(db, new AllowAll(), new AllowAll(), NewUnit(db, new Principal(user)))
+        var decided = await new HeldRunService(db, new Rights(allowed: true), new Rights(allowed: true), NewUnit(db, new Principal(user)))
             .DecideAsync(new OperationRunId(Run), decision);
         decided.Should().NotBeNull();
         return user;
@@ -315,8 +351,8 @@ public sealed partial class StartRequestClaimSqlServerTests
         await using var db = bench.Scratch.NewDb();
         var unit = NewUnit(db, new Principal(user));
         (workflow
-            ? await new WorkflowCancelService(db, new AllowAll(), unit).RequestCancelAsync(new OperationRunId(Run))
-            : await new OperationCancelService(db, new AllowAll(), unit).RequestCancelAsync(new OperationRunId(Run))).Should().BeTrue();
+            ? await new WorkflowCancelService(db, new Rights(allowed: true), unit).RequestCancelAsync(new OperationRunId(Run))
+            : await new OperationCancelService(db, new Rights(allowed: true), unit).RequestCancelAsync(new OperationRunId(Run))).Should().BeTrue();
     }
 
     private static async Task ShouldBeCancelledAsync(Bench bench)
@@ -334,12 +370,14 @@ public sealed partial class StartRequestClaimSqlServerTests
         return await db.OperationRuns.Where(x => x.Id == Run).Select(x => x.HoldReason).SingleAsync();
     }
 
-    private sealed class AllowAll : IWorkflowExternalControlAuthorizationService, IOperationRunCancelAuthorizationService, IWorkflowRunCancelAuthorizationService
+    private sealed class Rights(bool allowed) : IWorkflowExternalControlAuthorizationService, IOperationRunCancelAuthorizationService, IWorkflowRunCancelAuthorizationService
     {
-        public ValueTask EnsureCanControlRunAsync(WorkflowDefinitionId workflowDefinitionId, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public ValueTask EnsureCanControlRunAsync(WorkflowDefinitionId workflowDefinitionId, CancellationToken cancellationToken = default) => Check();
 
-        public ValueTask EnsureCanCancelRunAsync(OperationId operationId, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public ValueTask EnsureCanCancelRunAsync(OperationId operationId, CancellationToken cancellationToken = default) => Check();
 
-        public ValueTask EnsureCanCancelRunAsync(WorkflowDefinitionId workflowDefinitionId, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public ValueTask EnsureCanCancelRunAsync(WorkflowDefinitionId workflowDefinitionId, CancellationToken cancellationToken = default) => Check();
+
+        private ValueTask Check() => allowed ? ValueTask.CompletedTask : throw new UnauthorizedAccessException();
     }
 }
