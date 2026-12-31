@@ -59,3 +59,24 @@ The two samples keep their batch in the worker's memory. After a worker was lost
 
 Stop the workers, start the Management Host, then start the workers. An earlier worker repeats every interrupted step and does not know a confirmed one. A run that was interrupted before the upgrade follows the new rules. Going back is described in the migration.
 
+## 4. Mutation evidence
+
+Each mistake was made in a disposable clone at `22893f09` and made at least one SQL Server test fail. Without a mistake, the same clone passed. Row versioning was off, except for H04, H13 and half of H10.
+
+| Id | Mistake | Failed of run |
+|---|---|---|
+| H01 | A step with no rule repeats | 2 of 4 |
+| H02 | One repeat too few | 6 of 6 |
+| H03 | A confirmed step runs again | 2 of 2 |
+| H04 | The module's number of repeats is ignored | 4 of 4 |
+| H05 | A decision does not start the count again | 4 of 4 |
+| H06 | A step that cannot tell fails its run | 2 of 2 |
+| H07 | A cancel does not end a run that waits, as it was before | 3 of 3 |
+| H08 | A decision about an older attempt counts | 2 of 2 |
+| H09 | A held run keeps its claim (workflows only) | 1 of 2 |
+| H10 | What a step saved is lost | 2 of 2 |
+| H11 | A cancelled run leaves its queued requests | 1 of 1 |
+| H12 | The reason does not say that the step was repeated | 2 of 2 |
+| H13 | Anyone may decide | 2 of 2 |
+| H14 | The run is not locked for a decision. The database still lets only one count, but the other person gets an unclear error | 2 of 2 |
+
