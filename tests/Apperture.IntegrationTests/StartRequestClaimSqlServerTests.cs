@@ -934,9 +934,11 @@ public sealed partial class StartRequestClaimSqlServerTests
         IReadOnlyList<string> Groups, int Items, string? ClaimedBy, string? Failure);
 
     /// <summary>What a module handler can reach: its own service scope.</summary>
-    private sealed class Step(string name, string run, IPlatformEventStore events, IOperationItemStore items)
+    private sealed class Step(string name, string run, IPlatformEventStore events, IOperationItemStore items, IStepExecutionContext context)
     {
         public string Name => name;
+
+        public IStepExecutionContext Context => context;
 
         public async Task EmitAsync(string severity, string? id = null, string? dedupeKey = null) =>
             await events.AppendAsync(Event(severity, id, run, dedupeKey));
@@ -962,7 +964,8 @@ public sealed partial class StartRequestClaimSqlServerTests
             WorkflowDefinition definition, string stepName, WorkflowInstance instance, IReadOnlyDictionary<string, object?>? parameters,
             string? integrationId, WorkflowStepExecutionScope? executionScope, CancellationToken cancellationToken)
         {
-            await code(new Step(stepName, executionScope!.RunId!, events, items), cancellationToken);
+            var context = new StepExecutionContext(Unused<IRuntimeSlotResolver>.Create(), definition.ModuleId, integrationId, executionScope);
+            await code(new Step(stepName, executionScope!.RunId!, events, items, context), cancellationToken);
             return null;
         }
     }
@@ -999,6 +1002,9 @@ public sealed partial class StartRequestClaimSqlServerTests
 
         /// <summary>What the module sets in code, for every step.</summary>
         public TimeSpan? TimeLimit { get; set; }
+
+        /// <summary>What the module says about every step: it may run again after it was interrupted.</summary>
+        public bool SafeToRepeat { get; set; } = true;
 
         /// <summary>The integration the seeded run belongs to.</summary>
         public string? Integration { get; set; }
@@ -1084,10 +1090,10 @@ public sealed partial class StartRequestClaimSqlServerTests
             services.AddClaimedStepExecution();
             services.AddSingleton(code);
             services.AddScoped<IWorkflowExecutor, StepExecutor>();
-            services.AddSingleton<IWorkflowDefinitionResolver>(new Definitions(TimeLimit));
-            services.AddSingleton<IOperationRegistryService>(new Definitions(TimeLimit));
+            services.AddSingleton<IWorkflowDefinitionResolver>(new Definitions(TimeLimit, SafeToRepeat));
+            services.AddSingleton<IOperationRegistryService>(new Definitions(TimeLimit, SafeToRepeat));
             services.AddSingleton<IIntegrationSettingDefinitionRegistry>(new CompositeIntegrationSettingDefinitionRegistry(
-                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [new Definitions(TimeLimit)]));
+                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [new Definitions(TimeLimit, SafeToRepeat)]));
             services.AddScoped<IPlatformSettingValueRepository, SqlPlatformSettingValueRepository>();
             services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
             services.AddSingleton(Unused<IModuleRegistryService>.Create());
@@ -1112,7 +1118,7 @@ public sealed partial class StartRequestClaimSqlServerTests
             _owned.Add(services);
             var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
             var executor = new ScopedStepExecutor(services.GetRequiredService<IServiceScopeFactory>());
-            var definitions = new Definitions(TimeLimit);
+            var definitions = new Definitions(TimeLimit, SafeToRepeat);
             var settings = scope.ServiceProvider.GetRequiredService<IIntegrationSettingsResolver>();
             if (_workflow)
             {
@@ -1241,14 +1247,15 @@ public sealed partial class StartRequestClaimSqlServerTests
         }
     }
 
-    private sealed class Definitions(TimeSpan? timeLimit) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
+    private sealed class Definitions(TimeSpan? timeLimit, bool safeToRepeat) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
     {
         private OperationDefinition Act { get; } =
-            new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit };
+            new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit, SafeToRepeat = safeToRepeat };
 
         private WorkflowDefinition Flow { get; } = new(new WorkflowDefinitionId("Test.Flow"), "Flow", "Test", ["one", "two"])
         {
-            StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>()
+            StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>(),
+            StepsSafeToRepeat = safeToRepeat ? ["one", "two"] : []
         };
 
         public ModuleManifest GetManifest() => new("Test", "Test", "1.0.0", "");

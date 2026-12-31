@@ -22,6 +22,9 @@ public sealed class PlatformEventAuthoringCatalogService : IPlatformEventAuthori
             [PlatformEventTypes.ExecutionRunFailed] = (
                 "Run failed",
                 "Workflow or operation run reached a failed terminal state."),
+            [PlatformEventTypes.ExecutionRunHeld] = (
+                "Run held",
+                "Workflow or operation run waits for an operator to decide about an interrupted step."),
         };
 
     private readonly IPlatformEventCatalog _catalog;

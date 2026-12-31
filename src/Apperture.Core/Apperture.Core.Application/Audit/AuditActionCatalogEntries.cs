@@ -2370,6 +2370,32 @@ internal static class AuditActionCatalogEntries
         },
         new()
         {
+            Action = "execution.workflow_run.held_step_decided",
+            Category = AuditCategories.Operations,
+            Severity = AuditSeverities.Standard,
+            TargetType = AuditTargetTypes.WorkflowRun,
+            Basis = AuditBases.Request,
+            WriteClass = AuditWriteClass.RequiredMutation,
+            Details = AuditDetailSchemas.HeldStepDecided,
+            IntroducedIn = "SDK-8.2c",
+            IntroducedAfterEpic37Migration = true,
+            Writer = "HeldRunService.cs",
+        },
+        new()
+        {
+            Action = "execution.operation_run.held_step_decided",
+            Category = AuditCategories.Operations,
+            Severity = AuditSeverities.Standard,
+            TargetType = AuditTargetTypes.OperationRun,
+            Basis = AuditBases.Request,
+            WriteClass = AuditWriteClass.RequiredMutation,
+            Details = AuditDetailSchemas.HeldStepDecided,
+            IntroducedIn = "SDK-8.2c",
+            IntroducedAfterEpic37Migration = true,
+            Writer = "HeldRunService.cs",
+        },
+        new()
+        {
             Action = "execution.workflow_retry.requested",
             Category = AuditCategories.Operations,
             Severity = AuditSeverities.Standard,

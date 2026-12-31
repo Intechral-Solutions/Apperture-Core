@@ -15,6 +15,12 @@ public sealed record WorkflowDefinition(
     /// an integration.
     /// </summary>
     public IReadOnlyDictionary<string, TimeSpan> StepTimeLimits { get; init; } = new Dictionary<string, TimeSpan>();
+
+    /// <summary>
+    /// The steps that may run again after an interruption, because doing their work twice has the same result as doing it once. When any other
+    /// step is interrupted, the run is held until an operator decides.
+    /// </summary>
+    public IReadOnlyCollection<string> StepsSafeToRepeat { get; init; } = [];
 }
 
 public enum WorkflowCategory

@@ -21,4 +21,7 @@ public static class PlatformEventDataProperties
     public const string StepCount = "stepCount";
     public const string FailedStepName = "failedStepName";
     public const string ExceptionType = "exceptionType";
+    public const string StepName = "stepName";
+    public const string HoldReason = "holdReason";
+    public const string HoldMessage = "holdMessage";
 }

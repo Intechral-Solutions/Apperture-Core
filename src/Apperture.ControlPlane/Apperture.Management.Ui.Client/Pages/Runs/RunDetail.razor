@@ -101,6 +101,15 @@
             <PageMessage Kind="PageMessageKind.Info" Message="@_anchorNotice" />
         }
 
+        @if (_detail.Hold is { } hold)
+        {
+            @* A new hold is a new question, so nothing typed for the last one stays. *@
+            <HeldRunPanel @key="@($"{RunId}:{hold.StepName}:{hold.Attempt}")"
+                          Hold="@hold"
+                          CanDecide="@(GetAction("execution.held_step.decide")?.AvailabilityState == "available")"
+                          OnDecide="DecideHeldStepAsync" />
+        }
+
         <RunSummaryBand Detail="@_detail"
                         RunId="@RunId"
                         BlockedWork="@_blockedWork"
@@ -571,7 +580,9 @@
                                                 <th class="px-2 py-2">Status</th>
                                                 <th class="px-2 py-2">Started</th>
                                                 <th class="px-2 py-2">Ended</th>
+                                                <th class="px-2 py-2">Result</th>
                                                 <th class="px-2 py-2">Error</th>
+                                                <th class="px-2 py-2">Decision</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -583,7 +594,9 @@
                                                     <td class="px-2 py-2">@s.Status</td>
                                                     <td class="px-2 py-2"><TimestampDisplay Value="@s.StartedAt" ShowUtcDetail="true" /></td>
                                                     <td class="px-2 py-2"><TimestampDisplay Value="@s.EndedAt" ShowUtcDetail="true" /></td>
+                                                    <td class="px-2 py-2 text-xs break-all">@s.Summary</td>
                                                     <td class="px-2 py-2 text-xs break-all">@s.Error</td>
+                                                    <td class="px-2 py-2 text-xs break-all">@RunScheduleOperatorUiHelpers.DescribeStepDecision(s)</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -746,7 +759,9 @@
     private string CurrentStepLabel =>
         string.Equals(_detail?.Status, "parked", StringComparison.OrdinalIgnoreCase)
             ? "Next step (after resume)"
-            : "Current step";
+            : _detail?.Hold is not null
+                ? "Held at step"
+                : "Current step";
 
     private string CurrentStepHelp =>
         string.Equals(_detail?.Status, "parked", StringComparison.OrdinalIgnoreCase)
@@ -968,6 +983,33 @@
         await InvokeActionAsync(
             () => Client.ResumeRunAsync(RunId),
             ok: _ => "Resume request queued. The worker will apply resume after it claims the run.");
+    }
+
+    private async Task DecideHeldStepAsync(HeldStepDecisionRequest decision)
+    {
+        var runId = RunId;
+        try
+        {
+            await Client.DecideHeldStepAsync(runId, decision);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            throw new InvalidOperationException("You do not have permission to decide about this run.");
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            throw new InvalidOperationException("The run has moved on since this page was read. Close this and refresh the page.");
+        }
+
+        if (RunId != runId)
+            return; // The page shows another run now. This result is not about it.
+
+        _newRunId = null;
+        _actionMessage = decision.Decision == "done"
+            ? "Decision saved. The run goes on after this step as soon as a worker takes it."
+            : "Decision saved. The step runs again as soon as a worker takes the run.";
+        await LoadAsync(preserveActionFeedback: true);
+        StateHasChanged();
     }
 
     private async Task InvokeActionAsync<T>(Func<Task<T>> action, Func<T, string> ok)

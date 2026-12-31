@@ -12,6 +12,22 @@ namespace Apperture.UnitTests.ResourceContexts;
 /// </summary>
 public sealed class ControlCenterScopingTests
 {
+    /// <summary>A held run waits until someone decides, so it is listed however old it is, and before everything else.</summary>
+    [Fact]
+    public async Task Held_runs_of_any_age_come_first()
+    {
+        await using var harness = await ControlCenterTestHarness.CreateAsync();
+        var now = harness.Clock.GetUtcNow();
+        var recent = await harness.SeedOperationRunAsync("canvas-id", now.AddDays(-2), status: "held");
+        var oldest = await harness.SeedOperationRunAsync("canvas-id", now.AddDays(-9), status: "held");
+        await harness.SeedOperationRunAsync("other-id", now.AddDays(-3), status: "held");
+        await harness.SeedFailedRunAsync("canvas-id", now.AddMinutes(-1));
+
+        var items = await harness.AttentionService.ListAttentionAsync(now.AddHours(-24), take: 2, resourceContextId: "canvas-id");
+
+        items.Select(i => (i.AttentionKind, i.RelatedActivityId)).Should().Equal(("runHeld", oldest.Id), ("runHeld", recent.Id));
+    }
+
     [Fact]
     public async Task ListAttentionAsync_WithResourceContextId_FiltersFailedExecutionsBySnapshot()
     {

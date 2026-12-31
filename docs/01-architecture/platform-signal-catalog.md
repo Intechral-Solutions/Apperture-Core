@@ -24,6 +24,7 @@ This document defines canonical **platform event types**, indexed fields for rul
 | `apperture.schedule.expected_run.missing` | Platform | **shipped** | `ScheduleExpectationPlatformEventEmitter` |
 | `apperture.schedule.expected_run.cleared` | Platform | **shipped** | `ScheduleExpectationPlatformEventEmitter` |
 | `apperture.execution.run.failed` | Platform | **shipped** | `ExecutionLifecyclePlatformEventEmitter` (worker; flag `PlatformEvents:ExecutionLifecycle:Enabled`) |
+| `apperture.execution.run.held` | Platform | **shipped** | `ExecutionLifecyclePlatformEventEmitter` (worker; flag `PlatformEvents:ExecutionLifecycle:Enabled`) |
 | `apperture.execution.run.completed` | Platform | **shipped** | `ExecutionLifecyclePlatformEventEmitter` (worker; flag `PlatformEvents:ExecutionLifecycle:Enabled`) |
 | `apperture.governance.audit.privileged_action` | Platform | **future** | None |
 | `apperture.module.{moduleId}.{signalName}` | Module | **shipped** (per manifest) | `ModulePlatformEventEmitter` when signal declared |
@@ -140,6 +141,38 @@ All catalog types use the envelope in ADR-0037 (`specversion` `1.0`, `dataconten
 Optional fields: `durationMs`, `failedStepName`, `exceptionType`. No stack traces or secrets.
 
 **Template allowlist:** `event.*`, `event.data.executionKind`, `event.data.definitionId`, `event.data.failureCode`, `event.data.failureMessageExcerpt`, `run.id`, `run.definitionId`, `integration.*`, `module.*`, `instance.baseUrl`
+
+---
+
+### `apperture.execution.run.held`
+
+| Attribute | Value |
+|-----------|-------|
+| **Implementation status** | **shipped** |
+| **Source** | `/platform/runtime` |
+| **Severity** | `warning` |
+| **Dedupe** | `{runId}:held:{stepName}:{attempt}` |
+| **Subject** | `run:{runId}` |
+| **Requires** | `runId` on envelope |
+
+> **Platform observer only.** Emitted after a run is held because a step was interrupted. The run waits until an operator decides, so subscribe the people who do. Best-effort: emit failure does not change run state.
+
+**`data` schema (required properties):**
+
+```json
+{
+  "executionKind": "workflow | operation",
+  "definitionId": "string",
+  "status": "held",
+  "stepName": "string",
+  "holdReason": "interrupted | interrupted_repeatedly | outcome_unknown",
+  "holdMessage": "string"
+}
+```
+
+What the step itself reported is not in the event. It is on the run's page.
+
+**Template allowlist:** `event.*`, `event.data.executionKind`, `event.data.definitionId`, `event.data.stepName`, `event.data.holdReason`, `event.data.holdMessage`, `run.id`, `run.definitionId`, `integration.*`, `module.*`, `instance.baseUrl`
 
 ---
 

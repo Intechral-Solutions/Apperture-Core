@@ -59,6 +59,7 @@ internal static class WorkerHostStartupValidation
         IntegrationConfigurationValidator.ThrowIfInvalid(modules);
 
         ThrowIfTimeLimitsInvalid(modules);
+        ThrowIfRepeatRulesInvalid(modules);
 
         // Definition ownership guardrail:
         // - WorkflowDefinition.Id must be globally unique across loaded modules.
@@ -107,6 +108,18 @@ internal static class WorkerHostStartupValidation
 
         if (problems.Count > 0)
             throw new InvalidOperationException("The worker cannot start because of these time limits: " + string.Join("; ", problems) + ".");
+    }
+
+    private static void ThrowIfRepeatRulesInvalid(IReadOnlyList<IModule> modules)
+    {
+        var unknown = modules
+            .SelectMany(m => DrainDefinitions(m).GetAwaiter().GetResult())
+            .SelectMany(d => d.StepsSafeToRepeat
+                .Where(step => !d.StepNames.Contains(step, StringComparer.Ordinal))
+                .Select(step => $"workflow '{d.Id.Value}' says that '{step}' is safe to repeat, which is not one of its steps"))
+            .ToList();
+        if (unknown.Count > 0)
+            throw new InvalidOperationException("The worker cannot start because of these repeat rules: " + string.Join("; ", unknown) + ".");
     }
 
     public static void ValidateHandlerOwnership(IStepHandlerRegistry registry, IReadOnlyList<IModule> modules)

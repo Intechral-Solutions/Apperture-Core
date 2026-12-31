@@ -98,6 +98,10 @@ This is still not signal. It is the runtime-side recipient shape that later sign
 
 - **Deny path:** `POST /api/runs/{id}/park` and `POST /api/runs/{id}/resume` surface `UnauthorizedAccessException` from `IWorkflowExternalControlAuthorizationService` as **403** (same pattern as retry/cancel).
 
+### Decisions about a held run
+
+`POST /api/runs/{id}/held-step` needs the same permission as other control of the run: the workflow's executable permissions (`IWorkflowExternalControlAuthorizationService`), or for an operation the permission to start or cancel it. The decision, who made it and the reason are audited as `execution.workflow_run.held_step_decided` or `execution.operation_run.held_step_decided`. Confirming a step as done requires a reason.
+
 ### Operations
 
 - **Model:** `OperationDefinition.RequiredPermissions` (already present).

@@ -148,6 +148,16 @@ public sealed class WorkerHostStepHandlerStartupTests
     }
 
     [Fact]
+    public async Task Host_does_not_start_when_a_repeat_rule_names_no_step()
+    {
+        using var host = BuildHost(new StartRecorder(), new TestModule("Test.One", ["A"], [], ["A"]) { SafeSteps = ["A", "a"] });
+
+        var start = () => host.StartAsync();
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("'Test.One.Flow' says that 'a' is safe to repeat");
+    }
+
+    [Fact]
     public async Task Host_does_not_start_when_two_steps_differ_only_in_capital_letters()
     {
         using var host = BuildHost(new StartRecorder(), StepsThatDifferInCapitals());
@@ -198,13 +208,15 @@ public sealed class WorkerHostStepHandlerStartupTests
 
         public TimeSpan? OperationLimit { get; init; }
 
+        public string[] SafeSteps { get; init; } = [];
+
         public override ModuleManifest GetManifest() => new(id, id, "1.0.0", "Test module");
 
         public override async IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
-            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps) { StepTimeLimits = StepLimits };
+            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps) { StepTimeLimits = StepLimits, StepsSafeToRepeat = SafeSteps };
         }
 
         public async IAsyncEnumerable<OperationDefinition> GetOperationsAsync(

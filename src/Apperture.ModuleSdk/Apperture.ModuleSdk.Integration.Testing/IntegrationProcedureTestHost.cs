@@ -243,6 +243,7 @@ public sealed class IntegrationProcedureTestHost
                 lastResult = await registry.Resolve(_module.GetManifest().Id, stepName)
                     .ExecuteAsync(recorder.Context, parameters, cancellationToken)
                     .ConfigureAwait(false);
+                recorder.Context.EndStep(stepName);
             }
 
             return recorder.BuildExecution(
@@ -260,6 +261,12 @@ public sealed class IntegrationProcedureTestHost
             return recorder.BuildExecution(
                 ProcedureExecutionOutcome.Failed("operator_execution_failed", ex.Summary),
                 ex.Diagnostics);
+        }
+        catch (StepOutcomeUnknownException ex)
+        {
+            return recorder.BuildExecution(
+                ProcedureExecutionOutcome.Failed("step_outcome_unknown", ex.Message),
+                ex);
         }
         catch (Exception ex) when (ex is not UndeclaredInputException)
         {
@@ -304,6 +311,12 @@ public sealed class IntegrationProcedureTestHost
             return recorder.BuildExecution(
                 ProcedureExecutionOutcome.Failed("operator_execution_failed", ex.Summary),
                 ex.Diagnostics);
+        }
+        catch (StepOutcomeUnknownException ex)
+        {
+            return recorder.BuildExecution(
+                ProcedureExecutionOutcome.Failed("step_outcome_unknown", ex.Message),
+                ex);
         }
         catch (Exception ex) when (ex is not UndeclaredInputException)
         {
@@ -455,6 +468,8 @@ public sealed class IntegrationProcedureTestHost
         private readonly Func<string, object?> _slotResolver;
         private readonly InputSpecification _declaredSettings;
         private readonly IReadOnlyDictionary<string, object?> _settings;
+        private readonly Dictionary<string, string> _saved = new(StringComparer.Ordinal);
+        private string? _saving;
 
         public TestStepExecutionContext(
             IntegrationExecutionIdentity identity,
@@ -495,6 +510,22 @@ public sealed class IntegrationProcedureTestHost
         public ValueTask<T> ReadSettingsAsync<T>(CancellationToken cancellationToken = default)
             where T : class =>
             ValueTask.FromResult(IntegrationSettingsReader.Read<T>(_declaredSettings, _settings));
+
+        public void SaveStepData<T>(T data)
+            where T : class =>
+            _saving = StepData.ToJson(data);
+
+        public ValueTask<T> ReadStepDataAsync<T>(string stepName, CancellationToken cancellationToken = default)
+            where T : class =>
+            ValueTask.FromResult(StepData.FromJson<T>(stepName, _saved.GetValueOrDefault(stepName)));
+
+        /// <summary>As in production, what a step saved can be read once the step has completed.</summary>
+        public void EndStep(string stepName)
+        {
+            if (_saving is not null)
+                _saved[stepName] = _saving;
+            _saving = null;
+        }
     }
 
     private sealed class TestSignals : IStepExecutionSignals

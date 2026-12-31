@@ -4,6 +4,7 @@ using Apperture.Core.Application.Services;
 using Apperture.ModuleSdk.Abstractions.Signals;
 using Apperture.ModuleSdk.Integration.Configuration;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.RuntimePlane.Engine.Claims;
 using Apperture.RuntimePlane.Engine.PlatformEvents;
 using Microsoft.Extensions.Logging;
 
@@ -18,6 +19,7 @@ public sealed class StepExecutionContext : IStepExecutionContext
     private readonly string _moduleId;
     private readonly string? _integrationId;
     private readonly IIntegrationSettingsAccessor? _settings;
+    private readonly ClaimedStepExecutionScope? _claimed;
 
     public StepExecutionContext(
         IRuntimeSlotResolver resolver,
@@ -56,6 +58,7 @@ public sealed class StepExecutionContext : IStepExecutionContext
         _moduleId = moduleId ?? throw new ArgumentNullException(nameof(moduleId));
         _integrationId = integrationId;
         _settings = settings;
+        _claimed = correlation as ClaimedStepExecutionScope;
         RunId = correlation?.RunId;
         ProcedureId = correlation?.ProcedureId;
         ScheduleId = correlation?.ScheduleId;
@@ -117,4 +120,17 @@ public sealed class StepExecutionContext : IStepExecutionContext
         _settings is null
             ? throw new InvalidOperationException("This host did not register the settings that steps read.")
             : _settings.ReadAsync<T>(cancellationToken);
+
+    /// <inheritdoc />
+    public int Attempt => _claimed?.Attempt ?? 1;
+
+    /// <inheritdoc />
+    public void SaveStepData<T>(T data) where T : class => Claimed.Events.SaveData(StepData.ToJson(data));
+
+    /// <inheritdoc />
+    public async ValueTask<T> ReadStepDataAsync<T>(string stepName, CancellationToken cancellationToken = default) where T : class =>
+        StepData.FromJson<T>(stepName, await Claimed.ReadData(stepName, cancellationToken).ConfigureAwait(false));
+
+    private ClaimedStepExecutionScope Claimed =>
+        _claimed ?? throw new NotSupportedException("Step data is kept only for a step that belongs to a run.");
 }

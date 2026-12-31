@@ -289,5 +289,6 @@ public sealed class OperationItemRetryReconciliationService : IOperationItemRetr
     private static bool IsActiveRunStatus(string status) =>
         string.Equals(status, WorkflowLifecycleStatusNames.Requested, StringComparison.Ordinal)
         || string.Equals(status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal)
-        || string.Equals(status, WorkflowLifecycleStatusNames.Parked, StringComparison.Ordinal);
+        || string.Equals(status, WorkflowLifecycleStatusNames.Parked, StringComparison.Ordinal)
+        || string.Equals(status, WorkflowLifecycleStatusNames.Held, StringComparison.Ordinal);
 }

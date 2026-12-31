@@ -431,15 +431,61 @@ Pass `CancellationToken` through to I/O; there is no separate module cancellatio
 
 ### Interrupted steps
 
-A step can run again after an interruption, for example when its worker stops, crashes or loses the database for longer than its claim lasts. Finished steps are not repeated, but the interrupted one starts from its beginning, possibly on another worker.
+A step is interrupted when its worker stops, crashes or loses the database for longer than its claim lasts. Finished steps are not repeated. What happens to the interrupted one depends on what your module says about it:
 
-- **Make a step safe to repeat.** Check what is already done, or give the other system a key it can recognise, such as the run id with the step name. Apperture does not promise that an effect in another system happens only once.
-- **When the token is cancelled, stop and throw.** It means that the worker is stopping, that another worker has taken the run or soon could, that the step reached its [time limit](#time-limits), or that an operator cancelled the run. Call `cancellationToken.ThrowIfCancellationRequested()`, or let the exception of a cancelled call through. After a stop or a lost claim the step is recorded as interrupted and runs again. After a time limit the run fails, and after a cancel it is cancelled. That is also so when the handler turns the cancellation into a declared failure.
+| | After an interruption |
+|---|---|
+| The module says nothing | The run is **held**. An operator looks at what the step did, and then lets it run again, confirms that it is done, or cancels the run |
+| The step is safe to repeat | It starts again from its beginning, possibly on another worker. After three interruptions the run is held too |
+
+```csharp
+new WorkflowDefinition(DefinitionId, "Nightly import", ModuleId, ["Load", "Save", "Report"])
+{
+    StepsSafeToRepeat = ["Load", "Report"]
+};
+
+new OperationDefinition(id, "Refresh", ModuleId, OperationCategory.Command, null, []) { SafeToRepeat = true };
+```
+
+- **Say that a step is safe to repeat only when it is.** A second run must do no harm, also when the first one did all of its work or only half. Steps that only read are safe. A step that posts or sends something is safe when it checks what is already done, or gives the other system a key it can recognise, such as the run id with the step name. Apperture does not promise that an effect in another system happens only once.
+- **A name that is not one of the workflow's steps** stops the worker from starting.
+- **`context.Attempt`** is 1 the first time and counts up. Use it in messages, not to decide what is already done.
+- **When a step cannot tell whether its work was done,** for example because a call that posts something timed out, throw `StepOutcomeUnknownException`. The run is held at once, also for a step that is safe to repeat. The message is shown to the operator, so say what to check, and put no secrets in it.
+
+  ```csharp
+  catch (TimeoutException ex)
+  {
+      throw new StepOutcomeUnknownException($"The bank did not confirm batch {batch.Number}. Look for it in the bank's portal.", ex);
+  }
+  ```
+
+- **After an operator confirms a step as done,** the next step runs. The confirmed one never returned, so nothing it would have [saved for later steps](#data-for-later-steps) is there.
+
+What to watch for in the step itself:
+
+- **When the token is cancelled, stop and throw.** It means that the worker is stopping, that another worker has taken the run or soon could, that the step reached its [time limit](#time-limits), or that an operator cancelled the run. Call `cancellationToken.ThrowIfCancellationRequested()`, or let the exception of a cancelled call through. After a stop or a lost claim the step is recorded as interrupted. After a time limit the run fails, and after a cancel it is cancelled. That is also so when the handler turns the cancellation into a declared failure.
 - **Return only when the work is done.** A normal return is always recorded as completed, also after the token was cancelled. A loop such as `while (!cancellationToken.IsCancellationRequested)` that then returns would record unfinished work as completed.
 - **Stop promptly.** A step has 30 seconds. After that the worker goes on without it and the run says that the step may still be working. Never block a thread without looking at the token.
 - **Once another worker has taken the run,** nothing the step still does is recorded, and saving an operation item throws.
-- **Keep nothing in memory between steps.** The next step may run on another worker. Each step also gets its own services and database context.
+- **Keep nothing in memory between steps.** The next step may run on another worker. Save what it needs with [`SaveStepData`](#data-for-later-steps). Each step also gets its own services and database context.
 - **When a step fails**, its warning and error events are saved. Its other events are not, because they could announce work that did not succeed.
+
+### Data for later steps
+
+A step of a workflow can leave a small object for the steps after it:
+
+```csharp
+context.SaveStepData(new LoadedBatch(batchId, rows.Count));                             // in step "Load"
+
+var loaded = await context.ReadStepDataAsync<LoadedBatch>("Load", cancellationToken);   // in a later step
+```
+
+- It is kept only when the step completes. Saving again replaces what the step saved before.
+- One step can save 64 KB of JSON. Save where the data is, such as a file name or a batch id, not the data itself.
+- Save no passwords or other secrets. The object is stored in Apperture's database as it is.
+- Reading what is not there throws `StepDataMissingException`, which fails the run with a message that names the step.
+- An operation has one step, so nothing can read what it saves.
+- In tests, `IntegrationProcedureTestHost` passes the data from step to step. For a single handler, give `HarnessStepExecutionContext` the data with `WithStepData`, and look at what it saved with `GetSavedStepData`.
 
 ### Time limits
 

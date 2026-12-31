@@ -9,7 +9,8 @@ namespace Apperture.ControlPlane.Security;
 /// <summary>
 /// Requests the cancellation of a workflow run (design gate §13.1 W1, §22 AUD-1.3). The durable cancel intent, its lifecycle
 /// event and the audit row commit in one audited unit of work, and the intent records the unit's own actor as
-/// <c>RequestedBy</c>, so the request row and the audit row share the actor by construction.
+/// <c>RequestedBy</c>, so the request row and the audit row share the actor by construction. A run that is waiting has no worker
+/// to apply the cancel, so it is ended here.
 /// </summary>
 public sealed class WorkflowCancelService : IWorkflowCancelService
 {
@@ -39,6 +40,8 @@ public sealed class WorkflowCancelService : IWorkflowCancelService
             new AuditedOperation(AuditActionNames.WorkflowRunCancelRequested, AuditActor.CurrentPrincipal),
             async (transaction, ct) =>
             {
+                // First, because a worker that is about to park or hold the run would not see a cancel that arrives after it looked.
+                var waiting = await WaitingRun.LockAsync(_db, runId.Value, ct);
                 var run = await _db.OperationRuns
                     .AsNoTracking()
                     .FirstOrDefaultAsync(x => x.Id == runId.Value, ct);
@@ -48,8 +51,10 @@ public sealed class WorkflowCancelService : IWorkflowCancelService
                     return false;
                 }
 
-                // Idempotent: if a cancel intent already exists, accept. Nothing changes, so nothing is recorded.
-                if (await _db.WorkflowCancelRequests.AsNoTracking().AnyAsync(x => x.RunId == runId.Value, ct))
+                // Idempotent: if a cancel intent already exists, accept. Nothing changes, so nothing is recorded. A waiting run still
+                // has to be ended.
+                var alreadyRequested = await _db.WorkflowCancelRequests.AsNoTracking().AnyAsync(x => x.RunId == runId.Value, ct);
+                if (alreadyRequested && waiting is null)
                 {
                     transaction.DeclareNoOp();
                     return true;
@@ -77,8 +82,11 @@ public sealed class WorkflowCancelService : IWorkflowCancelService
                     StepName = null,
                     DetailsJson = null
                 };
-                _db.WorkflowCancelRequests.Add(intent);
+                if (!alreadyRequested)
+                    _db.WorkflowCancelRequests.Add(intent);
                 _db.WorkflowLifecycleEvents.Add(lifecycle);
+                if (waiting is not null)
+                    await waiting.CancelAsync(transaction.Actor.RecordedValue, now, ct);
 
                 try
                 {

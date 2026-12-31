@@ -108,7 +108,11 @@ public sealed class ApiPollingModule : IModule, IModuleStepHandlerRegistrar, IIn
             DefinitionId,
             "Poll",
             ModuleIdValue,
-            new[] { "Validate", "Poll", "Compare", "ProcessChanges", "Complete" });
+            new[] { "Validate", "Poll", "Compare", "ProcessChanges", "Complete" })
+        {
+            // Poll reads everything again. The later steps work on a batch in this worker's memory, which is gone when the worker is.
+            StepsSafeToRepeat = ["Validate", "Poll"]
+        };
 
         await Task.CompletedTask.ConfigureAwait(false);
     }

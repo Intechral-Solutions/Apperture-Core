@@ -105,8 +105,11 @@ flowchart TB
 - **Time limit:** the value an operator set for the integration, otherwise the module author's value on the workflow or operation definition, otherwise the worker's default. The worker's maximum caps all three. An operator's value is an integration setting with a key that starts with `timeLimit:`. The host makes one for each step and operation, and the settings page keeps them under **Advanced settings**. It is read before each step. At the limit the run fails with `step_time_limit_reached` and is not repeated.
 - **Stopping a worker:** it takes no new run or step, waits `ShutdownWait` for the running step, then tells it to stop. When the step has ended, the claim is given up and another worker can continue at once. The host waits up to `ShutdownWait` + `StopGrace` + 30 seconds.
 - **Ownership:** every change to a run is one short transaction that first checks the generation. A worker whose claim was taken saves nothing more: no result, event, item or final status. No transaction is open while a step runs.
-- **Outage when a step ends:** the outcome is tried again for up to `LeaseDuration`, 2 minutes. The claim itself ends 2 minutes after its last renewal, so another worker can take the run up to `RenewInterval`, 30 seconds, earlier. Whoever claims it next runs the step again.
-- **Recovery:** finished steps are not repeated. The interrupted attempt is kept as `interrupted`, a `workflow.recovered` or `operation.recovered` event is added, and that step runs again as a new attempt.
+- **Outage when a step ends:** the outcome is tried again for up to `LeaseDuration`, 2 minutes. The claim itself ends 2 minutes after its last renewal, so another worker can take the run up to `RenewInterval`, 30 seconds, earlier. Whoever claims it next treats the step as interrupted.
+- **Recovery:** finished steps are not repeated. The interrupted attempt is kept as `interrupted`, and a `workflow.recovered` or `operation.recovered` event is added. When the next worker is about to start that step, `InterruptedRuns.Decide` looks at its attempts. A step that its module declares safe to repeat runs again, up to three interruptions since an operator last decided. Every other step holds the run. A step that throws `StepOutcomeUnknownException` holds it at once.
+- **Held run:** the run, its instance and its start request get the status `held`, and no worker takes it. `OperationRuns.HoldReason` is `interrupted`, `interrupted_repeatedly` or `outcome_unknown`. `POST /api/runs/{id}/held-step` records the operator's decision on the step's undecided attempts, `repeat` or `done`, and sets the run back to `requested`. The next worker finds the decision: it runs the step again or skips it. The decision names the attempt the operator saw and is refused when the run has moved on. A held run does not stop its schedule: later runs still start.
+- **Cancelling a run that waits:** no worker holds a parked or held run, so the control plane ends it itself. It locks the start request first, as a worker does.
+- **Step data:** what a step saves for later steps is in `WorkflowStepInstances.SavedDataJson`, saved with the step's result and read only from completed attempts. `ResultSummary` keeps the summary of each step's result.
 - **Settings:** `WorkflowStartRequestLease` and `OperationStartRequestLease`, each with `LeaseDuration` (2 minutes) and `RenewInterval` (30 seconds). The worker does not start when the duration is less than three times the interval, or more than a day. `StepExecution` has `DefaultTimeLimit` (30 minutes), `MaxTimeLimit` (24 hours), `StopGrace` (30 seconds), `ShutdownWait` (60 seconds) and `CancelCheckInterval` (5 seconds).
 
 ### WorkerHost module-driven execution (Prompt B baseline)
@@ -147,6 +150,7 @@ flowchart TB
 - **External-control inbox:** `WorkflowExternalControlRequests` persists queued park/resume requests and tracks whether the worker applied or rejected them.
 - **Worker behavior:** the worker only resumes parked runs when a resume request is queued, and it parks only at safe step boundaries.
 - **Query surface:** `RunQueryService.GetRunAsync` now returns the current step pointer and external-control request history alongside lifecycle and step history.
+- **Held runs:** a held run is not parked. Park and resume are refused for it, and a park that was still queued is rejected when the run is held. See [Start request claims](#start-request-claims-current-baseline).
 - **Hardening (recipient slice):** concurrent duplicate park/resume inserts against the filtered unique index are handled idempotently in `WorkflowExternalControlService` (no spurious 500). The worker re-validates the start-request lease immediately before applying park and before applying resume so a stale processor cannot flip state after another worker claims. **`CurrentStepName`** semantics: while **running**, it tracks current step progression; while **parked**, it is the saved **next** step to run after resume (documented on the instance entity and run-detail DTO).
 
 ---
@@ -164,6 +168,7 @@ flowchart LR
         RunsRetry["RunsController<br/>POST /api/runs/{id}/retry"]
         RunsPark["RunsController<br/>POST /api/runs/{id}/park"]
         RunsResume["RunsController<br/>POST /api/runs/{id}/resume"]
+        RunsHeldStep["RunsController<br/>POST /api/runs/{id}/held-step"]
         WorkflowsController["WorkflowsController<br/>POST /workflows/{id}/start"]
         EnrollController["EnrollController<br/>POST /enroll"]
         
@@ -174,6 +179,7 @@ flowchart LR
         RunsRetry --> |202/404/403/409| Reuses start dispatch
         RunsPark --> |202/404/403/409| Persists park intent
         RunsResume --> |202/404/403/409| Resumes a parked run
+        RunsHeldStep --> |202/400/404/403/409| Decides about an interrupted step
         WorkflowsController --> |202/404/403| Persisted start handoff
         EnrollController --> IRuntimeEnrollmentService
     end
@@ -188,6 +194,7 @@ flowchart LR
 - Runs API: cancel persists durable intent (`POST /api/runs/{id}/cancel`)
 - Runs API: retry starts a brand-new run from a terminal run (`POST /api/runs/{id}/retry`)
 - Runs API: park/resume persist durable external-control intent and toggle a run between `running` and `parked`
+- Runs API: held-step records an operator's decision about the interrupted step a run is held at
 - Runs API: detail now returns lifecycle events, step history, current step pointer, and external-control history for the selected run
 - WorkflowsController: start persists a durable handoff and returns `202 Accepted`
 - EnrollController: enrollment endpoint

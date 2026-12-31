@@ -1,0 +1,334 @@
+using Apperture.ControlPlane.Security;
+using Apperture.Core.Application.Audit;
+using Apperture.Core.Application.Execution;
+using Apperture.Core.Application.PlatformEvents;
+using Apperture.Core.Domain.Workflow;
+using Apperture.Persistence.SqlServer;
+using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+using static Apperture.IntegrationTests.Audit.AuditRecorderTestSupport;
+
+namespace Apperture.IntegrationTests;
+
+/// <summary>What happens to a run whose step was interrupted, up to an operator's decision and after it.</summary>
+public sealed partial class StartRequestClaimSqlServerTests
+{
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task An_interrupted_step_with_no_rule_holds_the_run(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, bench.StepNames[^1], step => step.BeginGroupAsync());
+        var calls = new List<string>();
+
+        await ContinueAsync(bench, calls);
+
+        calls.Should().BeEmpty();
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("held");
+        state.Steps[^1].Should().Be($"{bench.StepNames[^1]}:interrupted:{bench.FirstAttempt}");
+        state.Lifecycle.Should().Equal("started", "recovered", "held");
+        state.Groups.Should().Equal("Failed");
+        state.ClaimedBy.Should().BeNull();
+        (await HoldReasonAsync(bench)).Should().Be(RunHoldReasonNames.Interrupted);
+        (await bench.Worker("C", (_, _) => Task.CompletedTask).TryClaimAsync()).Should().BeFalse("only an operator can let the run go on");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_step_that_is_safe_to_repeat_is_held_after_its_third_interruption(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        for (var i = 0; i < 3; i++)
+            await InterruptAsync(bench, bench.FirstStep);
+        var calls = new List<string>();
+
+        await ContinueAsync(bench, calls);
+
+        calls.Should().BeEmpty();
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("held");
+        state.Steps.Should().Equal(Enumerable.Range(bench.FirstAttempt, 3).Select(x => $"{bench.FirstStep}:interrupted:{x}"));
+        (await HoldReasonAsync(bench)).Should().Be(RunHoldReasonNames.InterruptedRepeatedly);
+
+        // A decision starts the count again.
+        await DecideAsync(bench, new HeldStepDecision(bench.FirstStep, bench.FirstAttempt + 2, StepDecisionNames.Repeat, null));
+        await InterruptAsync(bench, bench.FirstStep);
+        await ContinueAsync(bench, calls);
+
+        calls.Should().Equal(bench.StepNames);
+        (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_step_that_cannot_tell_holds_the_run_although_it_is_safe_to_repeat(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        await bench.SeedAsync();
+        var worker = bench.Worker("A", async (step, _) =>
+        {
+            await step.EmitAsync(PlatformEventSeverities.Info);
+            await step.EmitAsync(PlatformEventSeverities.Warning);
+            throw new StepOutcomeUnknownException("The bank did not answer. Look for batch 7.");
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await worker.ProcessAsync();
+
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("held");
+        state.Steps.Should().Equal($"{bench.FirstStep}:interrupted:{bench.FirstAttempt}");
+        state.Events.Should().Equal([PlatformEventSeverities.Warning], "nothing may announce work that is in doubt");
+        state.Lifecycle.Should().Equal("started", "held");
+        (await HoldReasonAsync(bench)).Should().Be(RunHoldReasonNames.OutcomeUnknown);
+        (await bench.Scratch.ScalarAsync<string>($"SELECT Error FROM {Kind(workflow)}StepInstances")).Should().Be("The bank did not answer. Look for batch 7.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task An_operator_lets_the_step_run_again(bool workflow, bool rcsi)
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow, rcsi);
+
+        var user = await DecideAsync(bench, new HeldStepDecision(bench.FirstStep, bench.FirstAttempt, StepDecisionNames.Repeat, "The file was not there."));
+
+        var row = (await bench.Scratch.RowsAsync($"SELECT Action, Actor, Details FROM AuditLogs WHERE TargetId = N'{Run}'")).Should().ContainSingle().Which;
+        row["Action"].Should().Be(workflow ? AuditActionNames.WorkflowRunHeldStepDecided : AuditActionNames.OperationRunHeldStepDecided);
+        row["Actor"].Should().Be(user);
+        row["Details"].Should().BeOfType<string>().Which.Should().Contain("The file was not there.");
+        (await bench.Scratch.ScalarAsync<string>($"SELECT DecidedBy FROM {Kind(workflow)}StepInstances")).Should().Be(user);
+        (await HoldReasonAsync(bench)).Should().BeNull();
+
+        var calls = new List<string>();
+        await ContinueAsync(bench, calls);
+        calls.Should().Equal(bench.StepNames);
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Steps.Take(2).Should().Equal($"{bench.FirstStep}:interrupted:{bench.FirstAttempt}", $"{bench.FirstStep}:completed:{bench.FirstAttempt + 1}");
+        state.Lifecycle.Should().Equal("started", "recovered", "held", "step_repeat_chosen", "resumed", "completed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task An_operator_confirms_that_the_step_is_done(bool workflow, bool rcsi)
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow, rcsi);
+        await DecideAsync(bench, new HeldStepDecision(bench.FirstStep, bench.FirstAttempt, StepDecisionNames.Done, "The file is in the archive."));
+        var calls = new List<string>();
+
+        await ContinueAsync(bench, calls);
+
+        calls.Should().Equal(bench.StepNames[1..], "a confirmed step does not run again");
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("completed");
+        state.Steps[0].Should().Be($"{bench.FirstStep}:interrupted:{bench.FirstAttempt}", "the history keeps what happened");
+        state.Lifecycle.Should().Equal("started", "recovered", "held", "step_confirmed", "resumed", "completed");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_decision_counts_only_for_the_attempt_that_the_operator_saw(bool workflow, bool rcsi)
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow, rcsi);
+        var seen = new HeldStepDecision(bench.FirstStep, bench.FirstAttempt, StepDecisionNames.Repeat, null);
+        var other = () => DecideAsync(bench, seen with { StepName = "another" });
+        var again = () => DecideAsync(bench, seen);
+
+        await other.Should().ThrowAsync<InvalidOperationException>();
+        (await bench.ReadAsync()).Statuses.Should().AllBe("held");
+        await again.Should().NotThrowAsync();
+        await again.Should().ThrowAsync<InvalidOperationException>("the run is no longer held");
+
+        await InterruptAsync(bench, bench.FirstStep);
+        await ContinueAsync(bench, []);
+        (await bench.ReadAsync()).Statuses.Should().AllBe("held");
+        await again.Should().ThrowAsync<InvalidOperationException>("another attempt was interrupted since");
+
+        (await bench.Scratch.ScalarAsync<int>($"SELECT COUNT(*) FROM AuditLogs WHERE TargetId = N'{Run}'")).Should().Be(1, "a refused decision changes nothing");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_cancel_ends_a_held_run_at_once(bool workflow, bool rcsi)
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow, rcsi);
+
+        await CancelAsync(bench, workflow);
+
+        await ShouldBeCancelledAsync(bench);
+        (await HoldReasonAsync(bench)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cancel_ends_a_parked_run_at_once(bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow: true, rcsi);
+        await bench.SeedAsync();
+        var worker = bench.Worker("A", (_, _) => bench.RequestControlAsync(WorkflowExternalControlKindNames.Park));
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await worker.ProcessAsync();
+        (await bench.ReadAsync()).Statuses.Should().AllBe("parked");
+        await bench.RequestControlAsync(WorkflowExternalControlKindNames.Resume);
+
+        await CancelAsync(bench, workflow: true);
+
+        await ShouldBeCancelledAsync(bench);
+        (await bench.Scratch.ScalarAsync<int>("SELECT COUNT(*) FROM WorkflowExternalControlRequests WHERE Status = N'queued'"))
+            .Should().Be(0, "the resume that was asked for first has nothing left to do");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_cancel_asked_for_before_the_hold_wins(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, bench.FirstStep);
+        await bench.RequestCancelAsync();
+
+        await ContinueAsync(bench, []);
+
+        (await bench.ReadAsync()).Statuses.Should().AllBe("cancelled");
+    }
+
+    /// <summary>The second step runs on another worker. The first one was interrupted once, after it had saved something else.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_step_reads_what_an_earlier_step_saved(bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow: true, rcsi);
+        await bench.SeedAsync();
+        await InterruptAsync(bench, "one", step =>
+        {
+            step.Context.SaveStepData(new Batch("lost", step.Context.Attempt));
+            return Task.CompletedTask;
+        });
+        await InterruptAsync(bench, "two", _ => Task.CompletedTask, others: step => step.Context.SaveStepData(new Batch("kept", step.Context.Attempt)));
+        Batch? read = null;
+        var last = bench.Worker("B", async (step, stop) => read = await step.Context.ReadStepDataAsync<Batch>("one", stop));
+
+        (await last.TryClaimAsync()).Should().BeTrue();
+        await last.ProcessAsync();
+
+        read.Should().Be(new Batch("kept", 2));
+        (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
+    }
+
+    [Fact]
+    public async Task A_step_that_needs_what_a_confirmed_step_did_not_save_fails_and_says_so()
+    {
+        await using var bench = await HeldAtFirstStepAsync(workflow: true, rcsi: true);
+        await DecideAsync(bench, new HeldStepDecision("one", 1, StepDecisionNames.Done, "Seen in the bank."));
+        var worker = bench.Worker("B", async (step, stop) => await step.Context.ReadStepDataAsync<Batch>("one", stop));
+
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await worker.ProcessAsync();
+
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("failed");
+        state.Failure.Should().Contain("Nothing saved by step 'one' was found");
+    }
+
+    private sealed record Batch(string Name, int SavedByAttempt);
+
+    private static string Kind(bool workflow) => workflow ? "Workflow" : "Operation";
+
+    private static async Task<Bench> HeldAtFirstStepAsync(bool workflow, bool rcsi)
+    {
+        var bench = await Bench.CreateAsync(workflow, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, bench.FirstStep);
+        await ContinueAsync(bench, []);
+        (await bench.ReadAsync()).Statuses.Should().AllBe("held");
+        return bench;
+    }
+
+    /// <summary>A worker takes the run and is stopped in the middle of the named step.</summary>
+    private static async Task InterruptAsync(Bench bench, string stepName, Func<Step, Task>? before = null, Action<Step>? others = null)
+    {
+        using var stopping = new CancellationTokenSource();
+        var worker = bench.Worker("stopped", async (step, stop) =>
+        {
+            if (step.Name != stepName)
+            {
+                others?.Invoke(step);
+                return;
+            }
+
+            if (before is not null)
+                await before(step);
+            await stopping.CancelAsync();
+            await Task.Delay(Timeout.Infinite, stop);
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        (await Record.ExceptionAsync(() => worker.ProcessAsync(stopping.Token))).Should().BeAssignableTo<OperationCanceledException>();
+    }
+
+    private static async Task ContinueAsync(Bench bench, List<string> calls)
+    {
+        var worker = bench.Worker("B", (step, _) =>
+        {
+            calls.Add(step.Name);
+            return Task.CompletedTask;
+        });
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await worker.ProcessAsync();
+    }
+
+    private static async Task<string> DecideAsync(Bench bench, HeldStepDecision decision)
+    {
+        var user = NewUserId();
+        await bench.Scratch.AddUserAsync(user, NewUsername("decider"));
+        await using var db = bench.Scratch.NewDb();
+        var decided = await new HeldRunService(db, new AllowAll(), new AllowAll(), NewUnit(db, new Principal(user)))
+            .DecideAsync(new OperationRunId(Run), decision);
+        decided.Should().NotBeNull();
+        return user;
+    }
+
+    private static async Task CancelAsync(Bench bench, bool workflow)
+    {
+        var user = NewUserId();
+        await bench.Scratch.AddUserAsync(user, NewUsername("canceller"));
+        await using var db = bench.Scratch.NewDb();
+        var unit = NewUnit(db, new Principal(user));
+        (workflow
+            ? await new WorkflowCancelService(db, new AllowAll(), unit).RequestCancelAsync(new OperationRunId(Run))
+            : await new OperationCancelService(db, new AllowAll(), unit).RequestCancelAsync(new OperationRunId(Run))).Should().BeTrue();
+    }
+
+    private static async Task ShouldBeCancelledAsync(Bench bench)
+    {
+        var state = await bench.ReadAsync();
+        state.Statuses.Should().AllBe("cancelled");
+        state.Lifecycle.TakeLast(2).Should().BeEquivalentTo("cancel_requested", "cancelled");
+        (await bench.Worker("C", (_, _) => Task.CompletedTask).TryClaimAsync()).Should().BeFalse();
+        (await bench.Scratch.ScalarAsync<int>($"SELECT COUNT(*) FROM AuditLogs WHERE TargetId = N'{Run}'")).Should().Be(1);
+    }
+
+    private static async Task<string?> HoldReasonAsync(Bench bench)
+    {
+        await using var db = bench.Scratch.NewDb();
+        return await db.OperationRuns.Where(x => x.Id == Run).Select(x => x.HoldReason).SingleAsync();
+    }
+
+    private sealed class AllowAll : IWorkflowExternalControlAuthorizationService, IOperationRunCancelAuthorizationService, IWorkflowRunCancelAuthorizationService
+    {
+        public ValueTask EnsureCanControlRunAsync(WorkflowDefinitionId workflowDefinitionId, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask EnsureCanCancelRunAsync(OperationId operationId, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask EnsureCanCancelRunAsync(WorkflowDefinitionId workflowDefinitionId, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+    }
+}
