@@ -69,7 +69,7 @@ public sealed class S7ProcedureLaunchOperatorUxTests
         var path = RepoPath("src/Apperture.ControlPlane/Apperture.Management.Ui.Client/Pages/Integrations/IntegrationDetail.razor");
         var content = File.ReadAllText(path);
         content.Should().Contain("ProcedureLaunchOperatorUiHelpers.BuildExecuteHref");
-        content.Should().Contain("RefreshProcedureValidation");
+        content.Should().Contain("<ModuleInputForm");
         content.Should().NotContain("DescribeBlockedReason(string code)");
     }
 

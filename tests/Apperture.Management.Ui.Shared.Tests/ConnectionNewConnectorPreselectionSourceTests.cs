@@ -31,7 +31,7 @@ public sealed class ConnectionNewConnectorPreselectionSourceTests
     }
 
     [Fact]
-    public void Preselection_goes_through_the_resolver_and_rebuilds_the_field_maps()
+    public void Preselection_goes_through_the_resolver_and_rebuilds_the_form()
     {
         var content = ReadPage();
 
@@ -45,8 +45,8 @@ public sealed class ConnectionNewConnectorPreselectionSourceTests
         var body = content[init..initEnd];
         var resolve = body.IndexOf("ConnectionCreatePreselection.ResolveConnectorDefinitionId(", StringComparison.Ordinal);
         resolve.Should().BePositive("preselection happens in OnInitializedAsync, after the definitions load");
-        body.IndexOf("ResetFieldMaps();", resolve, StringComparison.Ordinal).Should().BeGreaterThan(resolve,
-            "the config/secret field maps are keyed by the selected definition and must be rebuilt after preselecting");
+        body.IndexOf("ResetForm();", resolve, StringComparison.Ordinal).Should().BeGreaterThan(resolve,
+            "the form belongs to the selected definition and must be rebuilt after preselecting");
         body.IndexOf("GetConnectorDefinitionsAsync()", StringComparison.Ordinal).Should().BeLessThan(resolve,
             "the requested id can only be validated against loaded definitions");
     }

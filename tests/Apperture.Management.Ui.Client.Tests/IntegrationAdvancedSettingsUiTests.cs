@@ -60,9 +60,7 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
     [Fact]
     public void A_page_opened_for_one_setting_leads_to_it()
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/integrations/int-1/settings#" + Uri.EscapeDataString(Limit.Key));
-
-        var page = Open(Ordinary, Limit);
+        var page = Open([Ordinary, Limit], "#" + Uri.EscapeDataString(Limit.Key));
 
         page.WaitForAssertion(() => page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue());
         JSInterop.Invocations.Should().ContainSingle(i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
@@ -72,7 +70,9 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
     public void A_page_without_them_has_no_such_section() =>
         Open(Ordinary).FindAll("details.ui-advanced-section").Should().BeEmpty();
 
-    private IRenderedComponent<IntegrationSettings> Open(params PlatformSettingResolvedDto[] rows)
+    private IRenderedComponent<IntegrationSettings> Open(params PlatformSettingResolvedDto[] rows) => Open(rows, "");
+
+    private IRenderedComponent<IntegrationSettings> Open(PlatformSettingResolvedDto[] rows, string fragment)
     {
         Grant(Caps() with { CanViewIntegrations = true, CanUpdateIntegrations = true });
         Client.Setup(c => c.GetIntegrationAsync("int-1", It.IsAny<CancellationToken>()))
@@ -80,6 +80,7 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
         Client.Setup(c => c.ListIntegrationSettingsAsync("int-1", It.IsAny<CancellationToken>())).ReturnsAsync(rows);
         Services.AddSingleton(new ResourceContextViewState(
             new FakeJsRuntime(), new TestNavigationManager("https://localhost/", "https://localhost/integrations/int-1/settings"), Client.Object, new SessionStateService(Client.Object)));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/integrations/int-1/settings" + fragment);
         var page = Render<IntegrationSettings>(p => p.Add(x => x.IntegrationId, "int-1"));
         page.WaitForAssertion(() => page.Markup.Should().Contain(rows[0].DisplayName));
         return page;
