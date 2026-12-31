@@ -1,4 +1,5 @@
 using Apperture.Core.Domain.Operations;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ControlPlane.Security;
 
@@ -16,20 +17,4 @@ public sealed record OperationDefinitionDto(
     string? Description,
     string Category,
     bool CanStart,
-    OperationInputSchema? InputSchema);
-
-public sealed record OperationInputSchema(IReadOnlyList<OperationInputFieldDto> Fields);
-
-public sealed record OperationInputFieldDto(
-    string Key,
-    string Type,
-    string Label,
-    string? HelpText,
-    bool Required,
-    string? DefaultValue,
-    int Order,
-    IReadOnlyList<string>? AllowedValues,
-    decimal? Min,
-    decimal? Max,
-    int? MaxLength);
-
+    InputSpecification? Inputs);

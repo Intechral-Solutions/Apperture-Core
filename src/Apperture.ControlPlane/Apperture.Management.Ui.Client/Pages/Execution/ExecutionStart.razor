@@ -1,5 +1,4 @@
 @page "/execute"
-@using System.Globalization
 @using System.Text.Json
 @using Apperture.Management.Client
 @using Apperture.Management.Ui.Client.Execution
@@ -10,6 +9,7 @@
 @inject NavigationManager Nav
 
 <div class="p-4 ui-page-stack">
+    <UnsavedChangesGuard HasChanges="HasUnsaved" />
     <PageHeader Eyebrow="Control Center"
                 Title="@PageTitle"
                 Subtitle="@PageSubtitle">
@@ -153,47 +153,13 @@
             <ManagementSection Title="Parameters and launch"
                                Layer="ManagementSection.UiLayer.Detail"
                                Help="Required fields are marked with *. Validation runs before the server accepts the launch.">
-                @if (_validationErrors.Count > 0)
+                @if (_descriptor.Form is { } form)
                 {
-                    <PageMessage Kind="PageMessageKind.Warning" Message="@_validationErrors[0]" />
+                    <ModuleInputForm @ref="_form" @key="form" Model="form" Disabled="_loading" OnChanged="StateHasChanged" />
                 }
-
-                @if (_descriptor.RendererKey == ExecutionRendererKeys.MetadataForm && _descriptor.ProcedureDetail is not null)
+                else if (_descriptor.RendererKey == ExecutionRendererKeys.MetadataForm)
                 {
-                    <ProcedureParameterForm Fields="@_descriptor.ProcedureDetail.ParameterFields"
-                                              Values="@_procedureValues"
-                                              OnChanged="RefreshValidation" />
-                }
-                else if (_descriptor.RendererKey == ExecutionRendererKeys.MetadataForm && _descriptor.Fields is { Count: > 0 } fields)
-                {
-                    @foreach (var field in fields)
-                    {
-                        <div class="mt-3">
-                            <label class="block text-sm font-medium text-heading">@field.Label@(field.Required ? " *" : "")</label>
-                            @if (!string.IsNullOrWhiteSpace(field.HelpText))
-                            {
-                                <div class="text-xs text-muted mb-1">@field.HelpText</div>
-                            }
-                            @if (field.AllowedValues is { Count: > 0 } options)
-                            {
-                                <select class="ui-input mt-1 w-full text-sm"
-                                        value="@GetStringValue(field.Key)"
-                                        @onchange="e => SetStringValue(field.Key, e.Value?.ToString())">
-                                    <option value="">@(field.Required ? "(select)" : "(optional)")</option>
-                                    @foreach (var option in options)
-                                    {
-                                        <option value="@option">@option</option>
-                                    }
-                                </select>
-                            }
-                            else
-                            {
-                                <input class="ui-input mt-1 w-full text-sm"
-                                       value="@GetStringValue(field.Key, field.DefaultValue)"
-                                       @onchange="e => SetStringValue(field.Key, e.Value?.ToString())" />
-                            }
-                        </div>
-                    }
+                    <div class="mt-3 text-sm text-muted">This asks for nothing.</div>
                 }
                 else
                 {
@@ -281,9 +247,7 @@
     private string? _descriptorDescription;
 
     private ExecutionDescriptor? _descriptor;
-    private readonly Dictionary<string, object?> _fieldValues = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, object?> _procedureValues = new(StringComparer.Ordinal);
-    private readonly List<string> _validationErrors = [];
+    private ModuleInputForm? _form;
     private string _jsonParameters = "{}";
     private string? _idempotencyKey;
     private string? _correlationId;
@@ -321,11 +285,16 @@
 
     private bool _procedureIntegrationReady = true;
 
+    /// <summary>The text box for a workflow without described inputs counts too, until the run was started.</summary>
+    private bool HasUnsaved() =>
+        _descriptor?.Form is { HasChanges: true }
+        || (_descriptor?.RendererKey == ExecutionRendererKeys.RawJson && _runId is null && _jsonParameters.Trim() is not ("" or "{}"));
+
     private bool CanLaunch =>
         _descriptor is { Launchable: true }
         && IntegrationReady
         && !_loading
-        && _validationErrors.Count == 0;
+        && _descriptor.Form is not { Missing.Count: > 0 };
 
     private string? LaunchDisabledReason =>
         _descriptor is null
@@ -335,7 +304,7 @@
                 _descriptor.Launchable,
                 IntegrationReady,
                 _descriptor.BlockedReasonCodes,
-                _validationErrors);
+                _descriptor.Form?.Missing);
 
     protected override async Task OnInitializedAsync()
     {
@@ -351,7 +320,6 @@
         {
             _selectedTargetId = preselect;
             _descriptor = await BuildDescriptorAsync(_selectedKind, _selectedIntegrationId!, _selectedTargetId);
-            RefreshValidation();
         }
     }
 
@@ -438,14 +406,11 @@
         _selectedTargetId = e.Value?.ToString();
         _descriptor = null;
         _descriptorDescription = null;
-        _fieldValues.Clear();
-        _procedureValues.Clear();
         ClearLaunchFeedback();
         if (string.IsNullOrWhiteSpace(_selectedTargetId) || string.IsNullOrWhiteSpace(_selectedIntegrationId))
             return;
 
         _descriptor = await BuildDescriptorAsync(_selectedKind, _selectedIntegrationId, _selectedTargetId);
-        RefreshValidation();
     }
 
     private async Task<ExecutionDescriptor?> BuildDescriptorAsync(string kind, string integrationId, string targetId)
@@ -476,22 +441,6 @@
             if (operation is null)
                 return null;
 
-            var fields = operation.InputSchema?.Fields
-                .Select(f => new ExecutionInputField(
-                    f.Key,
-                    f.Type,
-                    f.Label,
-                    f.HelpText,
-                    f.Required,
-                    f.DefaultValue,
-                    f.AllowedValues))
-                .ToArray();
-            if (fields is not null)
-            {
-                foreach (var field in fields)
-                    _fieldValues[field.Key] = field.DefaultValue;
-            }
-
             var blockedReasons = new List<string>();
             if (!IntegrationReady)
                 blockedReasons.Add("integration_not_ready");
@@ -506,16 +455,15 @@
                 operation.DisplayName,
                 IntegrationReady && operation.CanStart,
                 blockedReasons,
-                fields is { Length: > 0 } ? ExecutionRendererKeys.MetadataForm : ExecutionRendererKeys.RawJson,
+                operation.Inputs is null ? ExecutionRendererKeys.RawJson : ExecutionRendererKeys.MetadataForm,
                 WizardDefinitionRef: null,
-                Fields: fields);
+                Form: InputFormModels.For(operation));
         }
 
         var detail = await Client.GetIntegrationProcedureAsync(integrationId, targetId);
         if (detail is null)
             return null;
 
-        ProcedureParameterForm.SeedValues(detail.ParameterFields, _procedureValues);
         _descriptorDescription = detail.Description;
         var procedureBlockedReasons = detail.BlockedReasonCodes.ToList();
         if (!IntegrationReady && !procedureBlockedReasons.Contains("integration_not_ready", StringComparer.Ordinal))
@@ -530,33 +478,8 @@
             procedureBlockedReasons,
             ExecutionRendererKeys.MetadataForm,
             WizardDefinitionRef: null,
+            Form: InputFormModels.For(detail),
             ProcedureDetail: detail);
-    }
-
-    private void RefreshValidation()
-    {
-        _validationErrors.Clear();
-        if (_descriptor?.ProcedureDetail is { } procedure)
-        {
-            _validationErrors.AddRange(
-                ProcedureLaunchOperatorUiHelpers.ValidateProcedureParameters(procedure.ParameterFields, _procedureValues));
-        }
-        else if (_descriptor?.Fields is { Count: > 0 } fields)
-        {
-            _validationErrors.AddRange(
-                ProcedureLaunchOperatorUiHelpers.ValidateOperationFields(
-                    fields.Select(f => new ExecutionInputFieldLike(f.Key, f.Label, f.Required)).ToList(),
-                    _fieldValues));
-        }
-    }
-
-    private string? GetStringValue(string key, string? fallback = null) =>
-        _fieldValues.TryGetValue(key, out var value) ? value?.ToString() ?? fallback : fallback;
-
-    private void SetStringValue(string key, string? value)
-    {
-        _fieldValues[key] = value;
-        RefreshValidation();
     }
 
     private void ClearLaunchFeedback()
@@ -564,7 +487,6 @@
         _error = null;
         _successMessage = null;
         _runId = null;
-        _validationErrors.Clear();
     }
 
     private async Task LaunchAsync()
@@ -572,8 +494,7 @@
         if (_descriptor is null)
             return;
 
-        RefreshValidation();
-        if (_validationErrors.Count > 0)
+        if (_form is not null && !await _form.TrySendAsync())
             return;
 
         _loading = true;
@@ -597,6 +518,8 @@
                 return;
             }
 
+            // What was typed is in the run now, so leaving the page loses nothing.
+            _descriptor.Form?.MarkSaved();
             _runId = outcome.RunId;
             _successMessage = ProcedureLaunchOperatorUiHelpers.FormatLaunchSuccessMessage(_runId!, outcome.Status);
         }
@@ -616,37 +539,8 @@
 
     private IReadOnlyDictionary<string, object?>? ResolveParameters(ExecutionDescriptor descriptor)
     {
-        if (descriptor.ProcedureDetail is not null)
-            return ProcedureParameterForm.EnteredValues(descriptor.ProcedureDetail.ParameterFields, _procedureValues);
-
-        if (descriptor.Fields is { Count: > 0 })
-        {
-            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-            foreach (var field in descriptor.Fields)
-            {
-                _fieldValues.TryGetValue(field.Key, out var rawValue);
-                var raw = rawValue?.ToString();
-                if (string.IsNullOrWhiteSpace(raw))
-                {
-                    if (field.Required)
-                        throw new InvalidOperationException($"Field '{field.Label}' is required.");
-                    continue;
-                }
-
-                // Left alone, the default is not sent: the server fills it in and records it as the default.
-                if (raw == field.DefaultValue)
-                    continue;
-
-                dict[field.Key] = field.Type.ToLowerInvariant() switch
-                {
-                    "int" => long.Parse(raw, CultureInfo.InvariantCulture),
-                    "bool" => bool.Parse(raw),
-                    _ => raw
-                };
-            }
-
-            return dict.Count == 0 ? null : dict;
-        }
+        if (descriptor.RendererKey == ExecutionRendererKeys.MetadataForm)
+            return descriptor.Form?.EnteredValues();
 
         return ParseJsonObject(_jsonParameters);
     }

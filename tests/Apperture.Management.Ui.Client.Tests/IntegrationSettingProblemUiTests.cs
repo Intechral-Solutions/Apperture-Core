@@ -33,8 +33,8 @@ public sealed class IntegrationSettingProblemUiTests : GovernancePageTestBase
         var page = Render<IntegrationSettings>(p => p.Add(x => x.IntegrationId, "int-1"));
 
         page.WaitForAssertion(() => VisibleText(page.Find("body, div")).Should().Contain("Most rows (test.rows) is not usable."));
-        page.FindAll("input[type=checkbox], input[type=number]").Should().BeEmpty("they cannot show this text");
-        page.FindAll("input, select").Select(i => i.GetAttribute("value")).Should().Contain("many");
+        page.FindAll("input").Select(i => i.GetAttribute("value")).Append(page.Markup.Contains("Now: <span class=\"font-mono\">many</span>") ? "many" : "")
+            .Should().Contain("many", "a control that cannot show this text has it beside it");
     }
 
     [Fact]
@@ -53,13 +53,14 @@ public sealed class IntegrationSettingProblemUiTests : GovernancePageTestBase
             new FakeJsRuntime(), new TestNavigationManager("https://localhost/", "https://localhost/integrations/int-1/settings"), Client.Object, new SessionStateService(Client.Object)));
 
         var page = Render<IntegrationSettings>(p => p.Add(x => x.IntegrationId, "int-1"));
-        page.WaitForAssertion(() => page.FindAll("select").Should().ContainSingle());
-        page.Find("select").Change("false");
+        page.WaitForAssertion(() => page.FindAll("input[type=radio]").Should().HaveCount(2));
+        page.FindAll("input[checked]").Should().BeEmpty("neither was saved");
+        page.Find("input[type=radio][value=false]").Change("false");
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Save").Click();
 
         page.WaitForAssertion(() => Client.Invocations
             .Where(i => i.Method.Name == "SetIntegrationSettingAsync")
             .Should().ContainSingle().Which.Arguments.OfType<UpdatePlatformSettingRequest>().Single().Value.Should().Be("false"));
-        page.WaitForAssertion(() => page.FindAll("input[type=checkbox]").Should().ContainSingle());
+        page.WaitForAssertion(() => page.Markup.Should().NotContain("perhaps"));
     }
 }

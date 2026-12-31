@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Apperture.Shared.Kernel.Inputs;
 
 /// <summary>One value a choice input accepts.</summary>
@@ -5,6 +7,7 @@ public sealed record InputChoice(string Value, string? Label = null);
 
 /// <summary>One input: what it is called, what it accepts and how it is explained.</summary>
 /// <remarks>Immutable. Later additions, such as conditions and lookups, are new optional properties.</remarks>
+[JsonConverter(typeof(InputFieldJsonConverter))]
 public sealed class InputField
 {
     public required string Name { get; init; }

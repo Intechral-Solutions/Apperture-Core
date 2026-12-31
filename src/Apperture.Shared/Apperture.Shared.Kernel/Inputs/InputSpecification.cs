@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Text.Json.Serialization;
 
 namespace Apperture.Shared.Kernel.Inputs;
 
@@ -11,6 +12,7 @@ namespace Apperture.Shared.Kernel.Inputs;
 /// A faulty description does not throw while it is being built, because only the caller knows which module and procedure it
 /// belongs to. It lists its <see cref="Faults"/>, hosts refuse to start on them, and it cannot be used to check anything.
 /// </remarks>
+[JsonConverter(typeof(InputSpecificationJsonConverter))]
 public sealed class InputSpecification : IEquatable<InputSpecification>
 {
     private static readonly ConcurrentDictionary<Type, InputClassPlan> Plans = new();
@@ -64,6 +66,10 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
         ThrowIfFaulty();
         return _json ??= InputSpecificationJson.Write(this);
     }
+
+    /// <summary>The same specification with only the inputs a person can fill in.</summary>
+    public InputSpecification ForOperator() =>
+        Fields.Any(f => f.PlatformSupplied) ? new InputSpecification(Id, Version, Fields.Where(f => !f.PlatformSupplied)) : this;
 
     public InputField? Find(string name) => _byName.GetValueOrDefault(name);
 

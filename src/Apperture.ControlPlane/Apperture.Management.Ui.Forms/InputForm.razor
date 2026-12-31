@@ -1,0 +1,147 @@
+@* Every input of a specification with its label, help, limits, origin and problem. The page owns the model, the buttons and what happens next. *@
+
+<div class="mt-2 space-y-4">
+    @foreach (var field in Model.Specification.Fields)
+    {
+        var id = FieldId(field.Name);
+        var problem = Model.VisibleProblemOf(field.Name);
+        var limits = InputWording.Limits(field);
+        var note = Note(field);
+        <div class="ui-form-field" @key="field.Name">
+            @if (field.Type == InputType.YesNo)
+            {
+                <span id="@(id + "-label")" class="ui-form-field__label">@LabelOf(field)</span>
+            }
+            else
+            {
+                <label class="ui-form-field__label" for="@id">@LabelOf(field)</label>
+            }
+            @if (!string.IsNullOrEmpty(field.Help))
+            {
+                <div id="@(id + "-help")" class="text-xs text-muted">@field.Help</div>
+            }
+            @if (limits is not null)
+            {
+                <div id="@(id + "-limits")" class="text-xs text-muted">@limits</div>
+            }
+            <InputControl @ref="_controls[field.Name]"
+                          Field="field"
+                          Id="@id"
+                          Text="@Model.Text(field.Name)"
+                          TextChanged="text => Enter(field.Name, text)"
+                          HasProblem="problem is not null"
+                          DescribedBy="@DescribedBy(id, field, limits, note, problem)"
+                          LabelledBy="@(field.Type == InputType.YesNo ? id + "-label" : null)"
+                          Disabled="Disabled"
+                          TimeZone="TimeZone"
+                          SecretStored="@Model.IsSecretStored(field.Name)" />
+            @if (problem is not null)
+            {
+                <div id="@(id + "-problem")" class="mt-1 text-xs text-error" role="alert">@problem</div>
+            }
+            @if (note is not null)
+            {
+                <div id="@(id + "-note")" class="mt-1 text-xs @(IsStartingProblem(field) ? "text-warning" : "text-muted")">@note</div>
+            }
+            @if (ReturnLabel(field) is { } label && !Disabled)
+            {
+                <button type="button" class="ui-link text-xs" aria-label="@($"{label}: {field.Label ?? field.Name}")" @onclick="() => ReturnAsync(field.Name)">@label</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly Dictionary<string, InputControl> _controls = new(StringComparer.Ordinal);
+
+    [Parameter, EditorRequired] public InputFormModel Model { get; set; } = default!;
+
+    /// <summary>What the values are for, such as "run" or "schedule". It is part of the notes and of every control's id.</summary>
+    [Parameter] public string Purpose { get; set; } = "run";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public TimeZoneInfo? TimeZone { get; set; }
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>The id of a field's control, so that a page can point at it.</summary>
+    public static string FieldId(string purpose, string name) => $"{purpose}-input-{name}";
+
+    /// <summary>Shows every problem and puts the cursor in the first field that has one. True when the form can be sent.</summary>
+    public async Task<bool> TrySendAsync()
+    {
+        if (Model.TrySend())
+            return true;
+        StateHasChanged();
+        await FocusAsync(Model.Problems[0].Field);
+        return false;
+    }
+
+    /// <summary>Puts the cursor in one field, for a page that was opened to correct it.</summary>
+    public async Task FocusAsync(string name)
+    {
+        if (_controls.TryGetValue(name, out var control) && control is not null)
+            await control.FocusAsync();
+    }
+
+    private string FieldId(string name) => FieldId(Purpose, name);
+
+    private static string LabelOf(InputField field) => (string.IsNullOrEmpty(field.Label) ? field.Name : field.Label) + (field.Required ? " *" : "");
+
+    private static string? DescribedBy(string id, InputField field, string? limits, string? note, string? problem)
+    {
+        string?[] ids =
+        [
+            problem is null ? null : id + "-problem",
+            string.IsNullOrEmpty(field.Help) ? null : id + "-help",
+            limits is null ? null : id + "-limits",
+            note is null ? null : id + "-note",
+        ];
+        var used = string.Join(' ', ids.OfType<string>());
+        return used.Length == 0 ? null : used;
+    }
+
+    private bool IsStartingProblem(InputField field) => Model.Starting(field.Name).Problem is not null && !Model.IsEntered(field.Name);
+
+    /// <summary>Where the value comes from, in words.</summary>
+    private string? Note(InputField field)
+    {
+        if (IsStartingProblem(field))
+            return Model.Starting(field.Name).Problem;
+        if (Model.StartingText(field.Name) is not { } text)
+            return null;
+        var shown = InputWording.Show(field, text, TimeZone ?? TimeZoneInfo.Utc);
+        var fromSetting = Model.Starting(field.Name).Source == InputSources.Setting;
+        if (Model.IsEntered(field.Name))
+            return fromSetting ? $"Used for this {Purpose} instead of the integration's saved setting, {shown}." : null;
+        if (string.IsNullOrWhiteSpace(Model.Text(field.Name)))
+            return fromSetting ? $"Left empty, so the integration's saved setting is used: {shown}." : $"Left empty, so the default is used: {shown}.";
+        return fromSetting ? $"From the integration's saved setting. A change here is for this {Purpose} only." : null;
+    }
+
+    private string? ReturnLabel(InputField field)
+    {
+        if (Model.StartingText(field.Name) is not null)
+        {
+            return Model.IsEntered(field.Name) || string.IsNullOrWhiteSpace(Model.Text(field.Name))
+                ? Model.Starting(field.Name).Source == InputSources.Setting ? "Use the setting" : "Use the default"
+                : null;
+        }
+
+        // Text can be emptied by hand. Buttons, and a value that no longer fits, cannot.
+        return Model.IsEntered(field.Name) && (field.Type == InputType.YesNo || Model.ProblemOf(field.Name) is not null) ? "Clear" : null;
+    }
+
+    private Task Enter(string name, string text)
+    {
+        Model.Enter(name, text);
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task ReturnAsync(string name)
+    {
+        Model.UseStarting(name);
+        return OnChanged.InvokeAsync();
+    }
+}

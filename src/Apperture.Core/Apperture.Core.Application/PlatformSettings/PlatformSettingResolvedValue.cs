@@ -1,3 +1,5 @@
+using Apperture.Shared.Kernel.Inputs;
+
 namespace Apperture.Core.Application.PlatformSettings;
 
 public sealed record PlatformSettingResolvedValue
@@ -53,6 +55,9 @@ public sealed record PlatformSettingResolvedValue
 
     /// <summary>Effective secret reference is present (DB or configuration). Never implies plaintext availability.</summary>
     public bool IsSecretConfigured { get; init; }
+
+    /// <summary>How a module describes this setting. Null for a setting of Apperture itself.</summary>
+    public InputField? Input { get; init; }
 
     /// <summary>Why the saved value cannot be used, or null. The value is kept, so that it can be corrected.</summary>
     public string? Problem { get; init; }

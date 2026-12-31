@@ -1,0 +1,53 @@
+@* Asks before the operator leaves a page with values that are not saved: by a link, with Back, or by closing the tab. *@
+@inject NavigationManager Nav
+
+<NavigationLock ConfirmExternalNavigation="@IsDirty" OnBeforeInternalNavigation="AskAsync" />
+
+<ConfirmActionDialog IsOpen="@(_target is not null)"
+                     Title="Leave without saving?"
+                     ConfirmLabel="Leave"
+                     CancelLabel="Stay"
+                     Emphasis="ConfirmActionEmphasis.Caution"
+                     OnConfirmed="Leave"
+                     OnCancel="() => _target = null">
+    What you entered on this page will be lost.
+</ConfirmActionDialog>
+
+@code {
+    private string? _target;
+    private bool _replace;
+    private bool _leaving;
+
+    /// <summary>
+    /// Whether anything would be lost now. A function, because a page saves and moves on in one go, before it is drawn again.
+    /// </summary>
+    [Parameter, EditorRequired] public Func<bool> HasChanges { get; set; } = () => false;
+
+    private bool IsDirty => !_leaving && HasChanges();
+
+    private Task AskAsync(LocationChangingContext context)
+    {
+        // A page also changes its own address, for a filter or the chosen context. The form stays on the page then.
+        if (!IsDirty || SamePage(context.TargetLocation))
+            return Task.CompletedTask;
+
+        context.PreventNavigation();
+        _target = context.TargetLocation;
+        // Only a clicked link adds to the browser history. After Back the page left behind must not stay in front.
+        _replace = !context.IsNavigationIntercepted;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private void Leave()
+    {
+        if (_target is not { } target)
+            return;
+        _target = null;
+        _leaving = true;
+        // The address already carries its trail.
+        Nav.NavigateTo(target, replace: _replace);
+    }
+
+    private bool SamePage(string target) =>
+        string.Equals(Nav.ToAbsoluteUri(target).AbsolutePath, Nav.ToAbsoluteUri(Nav.Uri).AbsolutePath, StringComparison.OrdinalIgnoreCase);
+}

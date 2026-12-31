@@ -40,10 +40,11 @@ public sealed class PageLinkSourceTests
         "Pages/LoginLocal.razor",
     ];
 
-    /// <summary>Files that open a page without the trail: menus, sign-in, and addresses that only redirect.</summary>
+    /// <summary>Files that open a page without the trail: menus, sign-in, addresses that only redirect, and the guard, which goes on to an address that has its trail already.</summary>
     private static readonly string[] FreshStarts =
     [
         "AuthRouteGate.razor",
+        "Molecules/UnsavedChangesGuard.razor",
         "Molecules/UserAccountMenu.razor",
         "Organisms/NavRail.razor",
         "Organisms/PersonalNotificationMenu.razor",

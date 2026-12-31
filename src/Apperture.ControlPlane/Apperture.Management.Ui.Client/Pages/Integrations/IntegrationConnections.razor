@@ -1,6 +1,7 @@
 @page "/integrations/{IntegrationId}/connections"
 @using Apperture.Core.Domain.ResourceContexts
 @using Apperture.Management.Client
+@using Apperture.Management.Ui.Client.Execution
 @using Apperture.Management.Ui.Client.Organisms
 @using Apperture.Management.Ui.Client.Services
 @using Apperture.Management.Ui.Shared
@@ -10,6 +11,7 @@
 @inject ResourceContextViewState ViewState
 
 <div class="p-4 ui-page-stack">
+    <UnsavedChangesGuard HasChanges="() => _addingConnectionInFlow && (_inFlowConnectionName.Length > 0 || _inFlowForm is { HasChanges: true })" />
     <PageHeader @key="@IntegrationId"
                 Eyebrow="Integrations"
                 Title="@EntityShellTitles.Detail(_integration?.DisplayName, "Integration")"
@@ -168,12 +170,9 @@
                                            @bind:event="oninput"
                                            placeholder="e.g. Campus Nexus Production" />
                                 </div>
-                                @if (SelectedInFlowConnectorDefinition is not null)
+                                @if (_inFlowForm is not null)
                                 {
-                                    <ConnectorConnectionFieldInputs Definition="SelectedInFlowConnectorDefinition"
-                                                                    ConfigValues="_inFlowConfigValues"
-                                                                    SecretValues="_inFlowSecretValues"
-                                                                    OnFieldValueChanged="StateHasChanged" />
+                                    <ModuleInputForm @ref="_inFlowFormView" @key="_inFlowForm" Model="_inFlowForm" Purpose="connection" Disabled="_inFlowCreateSaving" OnChanged="StateHasChanged" />
                                 }
                                 @if (ViewState.DirectoryUnavailable)
                                 {
@@ -208,7 +207,7 @@
                                 <div class="flex gap-2">
                                     <button type="button"
                                             class="btn btn-primary text-xs"
-                                            disabled="@(_inFlowCreateSaving || string.IsNullOrWhiteSpace(_inFlowConnectorDefinitionId) || string.IsNullOrWhiteSpace(_inFlowConnectionName) || (ViewState.DirectoryUnavailable && !ResourceContextIds.IsShared(_integration?.ResourceContextId)) || !ConnectorConnectionFieldValidation.AllRequiredFieldsFilled(SelectedInFlowConnectorDefinition, GetInFlowFieldValueForValidation))"
+                                            disabled="@(_inFlowCreateSaving || string.IsNullOrWhiteSpace(_inFlowConnectorDefinitionId) || string.IsNullOrWhiteSpace(_inFlowConnectionName) || (ViewState.DirectoryUnavailable && !ResourceContextIds.IsShared(_integration?.ResourceContextId)) || _inFlowForm is not { Missing.Count: 0 })"
                                             @onclick="CreateConnectionInFlowAsync">
                                         Create connection
                                     </button>
@@ -297,8 +296,8 @@
     private string _inFlowResourceContextId = string.Empty;
     private string? _inFlowCreateError;
     private IReadOnlyList<ConnectorDefinitionCatalogDto> _connectorDefinitions = Array.Empty<ConnectorDefinitionCatalogDto>();
-    private readonly Dictionary<string, string> _inFlowConfigValues = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _inFlowSecretValues = new(StringComparer.Ordinal);
+    private InputFormModel? _inFlowForm;
+    private ModuleInputForm? _inFlowFormView;
 
     private ConnectorDefinitionCatalogDto? SelectedInFlowConnectorDefinition =>
         _connectorDefinitions.FirstOrDefault(d => string.Equals(d.Id, _inFlowConnectorDefinitionId, StringComparison.Ordinal));
@@ -422,6 +421,7 @@
         _eligibleConnections = null;
         _bindingError = null;
         _addingConnectionInFlow = false;
+        _inFlowForm = null;
         _inFlowCreateError = null;
         _inFlowCreateSaving = false;
     }
@@ -491,35 +491,23 @@
 
     private Task OnInFlowConnectorDefinitionChangedAsync()
     {
-        _inFlowConfigValues.Clear();
-        _inFlowSecretValues.Clear();
-        if (SelectedInFlowConnectorDefinition is null)
-            return Task.CompletedTask;
-        foreach (var field in SelectedInFlowConnectorDefinition.Fields)
-        {
-            if (field.IsSecret) _inFlowSecretValues[field.Key] = "";
-            else _inFlowConfigValues[field.Key] = "";
-        }
+        _inFlowForm = SelectedInFlowConnectorDefinition is { } definition ? InputFormModels.For(definition) : null;
         return Task.CompletedTask;
     }
 
     private void CancelInFlowConnectionCreate()
     {
         _addingConnectionInFlow = false;
+        _inFlowForm = null;
         _inFlowCreateError = null;
         _inFlowCreateSaving = false;
     }
-
-    private string GetInFlowFieldValueForValidation(ConnectionFieldCatalogDto field) =>
-        field.IsSecret
-            ? (_inFlowSecretValues.TryGetValue(field.Key, out var secret) ? secret : "")
-            : (_inFlowConfigValues.TryGetValue(field.Key, out var cfg) ? cfg : "");
 
     private async Task RetryDirectoryAsync() => await ViewState.RefreshContextsAsync();
 
     private async Task CreateConnectionInFlowAsync()
     {
-        if (SelectedInFlowConnectorDefinition is null) return;
+        if (_inFlowForm is not { } form || _inFlowFormView is null) return;
         // Plan 5 stabilization (Issue 1): mirrors the disabled-button guard as defense in depth -- never
         // submit with an unconfirmed Context for a non-Shared integration while the directory is
         // unavailable, which would otherwise omit ResourceContextId and silently land in Shared.
@@ -529,19 +517,13 @@
             return;
         }
         _inFlowCreateError = null;
-        var missing = ConnectorConnectionFieldValidation.GetMissingRequiredFields(SelectedInFlowConnectorDefinition, GetInFlowFieldValueForValidation)
-            .Select(f => f.DisplayName)
-            .ToArray();
-        if (missing.Length > 0)
-        {
-            _inFlowCreateError = $"Missing required fields: {string.Join(", ", missing)}.";
+        if (!await _inFlowFormView.TrySendAsync())
             return;
-        }
 
         _inFlowCreateSaving = true;
         try
         {
-            var secrets = _inFlowSecretValues.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value);
+            var secrets = form.EnteredSecrets();
             var resourceContextId = !ViewState.SelectorVisible
                 ? null
                 : ResourceContextIds.IsShared(_integration!.ResourceContextId)
@@ -550,10 +532,11 @@
             var created = await Client.CreateConnectionAsync(new CreateConnectionRequest(
                 _inFlowConnectorDefinitionId,
                 _inFlowConnectionName.Trim(),
-                _inFlowConfigValues.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value),
+                form.EnteredTexts(),
                 SecretRefs: new Dictionary<string, string>(),
                 SecretValues: secrets.Count > 0 ? secrets : null,
                 ResourceContextId: resourceContextId));
+            form.MarkSaved();
 
             var slot = _moduleSlots?.FirstOrDefault(s => string.Equals(s.SlotName, _bindingSlot, StringComparison.Ordinal));
             if (slot is not null)

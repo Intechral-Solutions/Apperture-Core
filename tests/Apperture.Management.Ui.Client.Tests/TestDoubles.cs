@@ -45,13 +45,27 @@ internal sealed class TestNavigationManager : NavigationManager
     /// <summary>Full-page (<c>forceLoad</c>) navigations only: a document load that discards all WASM state.</summary>
     public List<string> FullPageLoads { get; } = new();
 
+    private bool _locked;
+
     public TestNavigationManager(string baseUri, string uri) => Initialize(baseUri, uri);
 
     /// <summary>Moves the simulated address bar without raising LocationChanged, mimicking a fresh page load/new tab.</summary>
     public void SetLocationWithoutNotifying(string uri) => Uri = ToAbsoluteUri(uri).ToString();
 
+    protected override void SetNavigationLockState(bool value) => _locked = value;
+
     protected override void NavigateToCore(string uri, NavigationOptions options)
     {
+        // As in the browser: a page that locks navigation is asked first, and a full page load goes ahead.
+        if (!options.ForceLoad && _locked)
+        {
+            var allowed = NotifyLocationChangingAsync(uri, options.HistoryEntryState, false);
+            if (!allowed.IsCompletedSuccessfully)
+                throw new InvalidOperationException("The page took time to decide whether to leave, which these tests do not wait for.");
+            if (!allowed.Result)
+                return;
+        }
+
         Navigations.Add((uri, options.ReplaceHistoryEntry));
         if (options.ForceLoad)
             FullPageLoads.Add(uri);

@@ -32,6 +32,7 @@ public abstract class GovernancePageTestBase : BunitContext
         Services.AddSingleton<AuthSignInOptionsService>();
         Services.AddSingleton<TopBarMenuCoordinator>();
         Services.AddItemUnavailable();
+        Services.AddSingleton(Mock.Of<IOperatorDisplayTimeZone>(z => z.TimeZoneId == "UTC"));
     }
 
     protected Mock<IManagementClient> Client { get; } = new(MockBehavior.Loose);

@@ -28,7 +28,7 @@ public static class ModuleSettingDefinitions
         {
             Key = field.Name,
             DisplayName = field.Label ?? field.Name,
-            Description = Describe(field),
+            Description = field.Help ?? "",
             Category = PlatformSettingCategory.Integrations,
             ValueType = valueType,
             InputKind = inputKind,
@@ -48,10 +48,6 @@ public static class ModuleSettingDefinitions
             Input = field,
         };
     }
-
-    /// <summary>These are typed into a text box, so the description says how to write them.</summary>
-    private static string Describe(InputField field) =>
-        field.Type.ExpectedFormat() is { } format ? $"{field.Help} Format: {format}.".TrimStart() : field.Help ?? "";
 
     /// <summary>A limit the number box can show. The limits of the .NET type itself mean nothing to an operator.</summary>
     private static int? EditorLimit(object? limit) =>

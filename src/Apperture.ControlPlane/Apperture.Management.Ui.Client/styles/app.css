@@ -25,3 +25,6 @@
 /* Shared assembly maps status values to utility literals
    (Epic33UiDisplayHelpers.GetStatusCssClass -> text-success/warning/error). */
 @source "../../Apperture.Management.Ui.Shared/**/*.cs";
+
+/* The input form, a library of its own. */
+@source "../../Apperture.Management.Ui.Forms/**/*.razor";

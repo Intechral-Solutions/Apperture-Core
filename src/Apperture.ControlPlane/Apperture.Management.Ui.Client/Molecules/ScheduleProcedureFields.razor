@@ -1,5 +1,6 @@
 @using System.Text.Json
 @using Apperture.Management.Client
+@using Apperture.Management.Ui.Client.Execution
 @using Apperture.Management.Ui.Shared
 @inject IManagementClient Client
 
@@ -38,30 +39,26 @@
     {
         <PageMessage Kind="PageMessageKind.Warning" Message="@_error" />
     }
-    @if (UnusableNames is { Count: > 0 } unusable)
+    @if (_form is { UnknownSaved: { Count: > 0 } unusable })
     {
         <div class="ui-detail-block text-sm text-body">
-            @if (_removeUnusable)
+            @if (_form.RemovesUnknown)
             {
                 <div>These saved values are removed when you save: @string.Join(", ", unusable).</div>
             }
             else
             {
-                <div>This procedure can no longer use these saved values: @string.Join(", ", unusable). The schedule starts nothing until they are removed or replaced.</div>
-                <button type="button" class="ui-toolbar-btn mt-2" @onclick="() => _removeUnusable = true">Remove them</button>
+                <div>This procedure no longer asks for these saved values: @string.Join(", ", unusable). The schedule starts nothing until they are removed.</div>
+                <button type="button" class="ui-toolbar-btn mt-2" @onclick="_form.RemoveUnknown">Remove them</button>
             }
         </div>
     }
-    @if (_detail is { ParameterFields.Count: > 0 })
+    @if (_form is { Specification.Fields.Count: > 0 })
     {
         <div>
             <div class="text-sm font-semibold text-heading">Inputs</div>
             <div class="text-xs text-muted">A value you leave alone or empty follows the integration's settings and the defaults each time the schedule runs.</div>
-            <ProcedureParameterForm Fields="@_detail.ParameterFields"
-                                    Values="@_values"
-                                    Entered="@SavedInputs"
-                                    Purpose="schedule"
-                                    OnChanged="OnChanged" />
+            <ModuleInputForm @ref="_formView" @key="_form" Model="_form" Purpose="schedule" OnChanged="OnChanged" />
         </div>
     }
 </div>
@@ -69,12 +66,12 @@
 @code {
     private IReadOnlyList<IntegrationProcedureItemDto> _procedures = [];
     private IntegrationProcedureDetailDto? _detail;
-    private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
+    private InputFormModel? _form;
+    private ModuleInputForm? _formView;
     private string? _selectedId;
     private string? _error;
     private string? _loadKey;
     private bool _loaded;
-    private bool _removeUnusable;
 
     [Parameter, EditorRequired] public string IntegrationId { get; set; } = "";
 
@@ -93,32 +90,24 @@
 
     /// <summary>Everything that is entered now. Null while the inputs are not known, so that nothing is saved over them.</summary>
     public IReadOnlyDictionary<string, object?>? EnteredInputs =>
-        _detail is null ? null : ProcedureParameterForm.EnteredValues(_detail.ParameterFields, _values, SavedInputs);
+        _detail is null ? null : _form?.EnteredValues() ?? [];
 
     /// <summary>The inputs that were changed here, with null for one that is removed. Null when there is nothing to save.</summary>
-    public IReadOnlyDictionary<string, object?>? ChangedInputs
-    {
-        get
-        {
-            if (_detail is null)
-                return null;
-            var changes = ProcedureParameterForm.ChangedValues(_detail.ParameterFields, _values, SavedInputs ?? NothingSaved);
-            foreach (var name in _removeUnusable ? UnusableNames : [])
-                changes.TryAdd(name, null);
-            return changes.Count > 0 ? changes : null;
-        }
-    }
-
-    private static readonly Dictionary<string, JsonElement> NothingSaved = new(StringComparer.Ordinal);
-
-    private IReadOnlyList<string> UnusableNames =>
-        _detail is null ? [] : ProcedureParameterForm.UnusableNames(_detail.ParameterFields, SavedInputs ?? NothingSaved);
+    public IReadOnlyDictionary<string, object?>? ChangedInputs =>
+        _form?.ChangedValues() is { Count: > 0 } changes ? changes : null;
 
     /// <summary>What is still missing before the schedule can be saved.</summary>
     public IReadOnlyList<string> Problems =>
-        _detail is null
-            ? ["Choose the procedure to run."]
-            : ProcedureLaunchOperatorUiHelpers.ValidateProcedureParameters(_detail.ParameterFields, _values);
+        _detail is null ? ["Choose the procedure to run."] : _form?.Missing ?? [];
+
+    /// <summary>True when leaving the page would lose something chosen or typed here.</summary>
+    public bool HasChanges => _form is { HasChanges: true } || ChosenProcedureId is not null;
+
+    /// <summary>Shows every problem and moves to the first one. True when the inputs can be saved.</summary>
+    public Task<bool> TrySendAsync() => _formView?.TrySendAsync() ?? Task.FromResult(true);
+
+    /// <summary>The schedule was saved, so leaving the page loses nothing.</summary>
+    public void MarkSaved() => _form?.MarkSaved();
 
     protected override async Task OnParametersSetAsync()
     {
@@ -131,7 +120,7 @@
         _detail = null;
         _selectedId = null;
         _error = null;
-        _removeUnusable = false;
+        _form = null;
         if (string.IsNullOrWhiteSpace(IntegrationId))
             return;
 
@@ -162,6 +151,7 @@
     {
         _selectedId = string.IsNullOrWhiteSpace(procedureId) ? null : procedureId;
         _detail = null;
+        _form = null;
         _error = null;
         if (_selectedId is not null)
             await LoadInputsAsync(_selectedId);
@@ -183,7 +173,7 @@
                 return;
             }
 
-            ProcedureParameterForm.SeedValues(detail.ParameterFields, _values, SavedInputs);
+            _form = InputFormModels.For(detail, SavedInputs);
             _detail = detail;
             await OnChanged.InvokeAsync();
         }

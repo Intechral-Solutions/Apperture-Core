@@ -250,6 +250,24 @@ public sealed class ConnectionSecretMaterialProvisioner
         }
     }
 
+    /// <summary>
+    /// The check of values that a request gives. A stored value that the request leaves alone is not looked at, so an older
+    /// connection stays editable.
+    /// </summary>
+    /// <exception cref="InvalidConnectionRequestException">A value is not of the kind its field holds.</exception>
+    public static void ValidateGivenConfig(ConnectorDefinition definition, IReadOnlyDictionary<string, string> config, IEnumerable<string> given)
+    {
+        foreach (var key in given)
+        {
+            if (config.TryGetValue(key, out var value)
+                && definition.ConnectionFields.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.Ordinal)) is { IsSecret: false } field
+                && !field.ToInput(required: false).TryRead(value, out _, out var problem))
+            {
+                throw new InvalidConnectionRequestException(problem!.Message);
+            }
+        }
+    }
+
     private static void ValidateConfigKeys(
         ConnectorDefinition definition, IReadOnlyDictionary<string, ConnectionFieldDescriptor> fieldsByKey, IReadOnlyDictionary<string, string> config)
     {

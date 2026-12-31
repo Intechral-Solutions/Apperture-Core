@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Apperture.Management.Client\Apperture.Management.Client.csproj" />
+    <ProjectReference Include="..\Apperture.Management.Ui.Forms\Apperture.Management.Ui.Forms.csproj" />
     <ProjectReference Include="..\Apperture.Management.Ui.Shared\Apperture.Management.Ui.Shared.csproj" />
     <ProjectReference Include="..\..\Apperture.Core\Apperture.Core.Domain\Apperture.Core.Domain.csproj" />
   </ItemGroup>

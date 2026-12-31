@@ -57,7 +57,8 @@ public sealed class ConnectorDefinitionsController : ControllerBase
                 f.DisplayName,
                 f.IsSecret,
                 f.Description,
-                d.RequiredInputSchema.ContainsKey(f.Key)))
+                d.RequiredInputSchema.ContainsKey(f.Key),
+                f.ToInput(d.RequiredInputSchema.ContainsKey(f.Key))))
             .ToList(),
         d.Capabilities.ToString());
 }

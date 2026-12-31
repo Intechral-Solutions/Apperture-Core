@@ -1,0 +1,158 @@
+@* The control for one input, without its label. It holds no state: it shows Text and reports what the operator typed or chose. *@
+
+@if (!IsShown)
+{
+    @* A picker shows a value it cannot read as empty, so the operator is told what is there. *@
+    <div class="text-xs text-warning">Now: <span class="font-mono">@Text</span>. This cannot be used.</div>
+}
+@{
+    switch (Field.Type)
+    {
+        case InputType.LongText:
+            <textarea @ref="_element" id="@Id" class="@CssClass()" rows="4" value="@Text" disabled="@Disabled"
+                      aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed"></textarea>
+            break;
+
+        case InputType.WholeNumber:
+        case InputType.Decimal:
+            @* Not a number box: that reports text it cannot read as empty, and changes long numbers. *@
+            <input @ref="_element" type="text" inputmode="@(Field.Type == InputType.WholeNumber && !AllowsNegative ? "numeric" : Field.Type == InputType.Decimal && !AllowsNegative ? "decimal" : "text")"
+                   id="@Id" class="@CssClass("ui-input--inline font-mono")" value="@Text" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        case InputType.YesNo:
+            <div id="@Id" class="ui-choice-row" role="radiogroup" tabindex="-1" aria-label="@AriaLabel" aria-labelledby="@LabelledBy"
+                 aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required">
+                <label><input @ref="_element" type="radio" name="@Id" value="true" checked="@(Text is "true")" disabled="@Disabled" @onchange="@(() => TextChanged.InvokeAsync("true"))" /> Yes</label>
+                <label><input type="radio" name="@Id" value="false" checked="@(Text is "false")" disabled="@Disabled" @onchange="@(() => TextChanged.InvokeAsync("false"))" /> No</label>
+            </div>
+            break;
+
+        case InputType.Choice:
+            <select @ref="_element" id="@Id" class="@CssClass()" value="@Text" disabled="@Disabled"
+                    aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Changed">
+                <option value="">@(Field.Required ? "Choose…" : "None")</option>
+                @if (!IsShown)
+                {
+                    <option value="@Text">@Text (no longer available)</option>
+                }
+                @foreach (var choice in Field.Choices)
+                {
+                    <option value="@choice.Value">@(choice.Label ?? choice.Value)</option>
+                }
+            </select>
+            break;
+
+        case InputType.Date:
+            <input @ref="_element" type="date" id="@Id" class="@CssClass("ui-input--inline")" value="@Text" min="@Limit(Field.Min)" max="@Limit(Field.Max)" disabled="@Disabled"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Changed" />
+            break;
+
+        case InputType.Time:
+            <input @ref="_element" type="time" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@Text" disabled="@Disabled"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Changed" />
+            break;
+
+        case InputType.DateTime:
+            <span class="ui-choice-row">
+                <input @ref="_element" type="datetime-local" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@InputWording.ToLocal(Text, Zone)" disabled="@Disabled"
+                       aria-label="@AriaLabel" aria-describedby="@($"{Id}-zone {DescribedBy}".Trim())" aria-invalid="@Invalid" aria-required="@Required" @onchange="MomentChanged" />
+                <span id="@(Id + "-zone")" class="text-xs text-muted">@Zone.Id</span>
+            </span>
+            break;
+
+        case InputType.TimeZone:
+            <input @ref="_element" type="text" id="@Id" class="@CssClass()" value="@Text" list="@(Id + "-zones")" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            <datalist id="@(Id + "-zones")">
+                @foreach (var zone in ZoneNames.Value)
+                {
+                    <option value="@zone"></option>
+                }
+            </datalist>
+            break;
+
+        case InputType.WebAddress:
+            <input @ref="_element" type="url" id="@Id" class="@CssClass()" value="@Text" placeholder="https://" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        case InputType.Duration:
+            <input @ref="_element" type="text" id="@Id" class="@CssClass("ui-input--inline font-mono")" value="@Text" placeholder="hh:mm:ss" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        case InputType.Secret:
+            <input @ref="_element" type="password" id="@Id" class="@CssClass()" value="@Text" disabled="@Disabled" autocomplete="new-password"
+                   placeholder="@(SecretStored ? "Stored. Leave empty to keep it" : "")"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        default:
+            <input @ref="_element" type="text" id="@Id" class="@CssClass()" value="@Text" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+    }
+}
+
+@code {
+    private static readonly Lazy<IReadOnlyList<string>> ZoneNames = new(() => TimeZoneInfo.GetSystemTimeZones().Select(z => z.Id).ToList());
+
+    private ElementReference _element;
+
+    [Parameter, EditorRequired] public InputField Field { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>The value as the server reads it. A moment carries its offset.</summary>
+    [Parameter] public string Text { get; set; } = "";
+
+    [Parameter] public EventCallback<string> TextChanged { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The field shows a problem.</summary>
+    [Parameter] public bool HasProblem { get; set; }
+
+    [Parameter] public string? DescribedBy { get; set; }
+
+    /// <summary>The element that names a group of buttons. A single control is named by its label instead.</summary>
+    [Parameter] public string? LabelledBy { get; set; }
+
+    /// <summary>The name of the control where no label is shown beside it.</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>The clock on which a date and time is shown and typed.</summary>
+    [Parameter] public TimeZoneInfo? TimeZone { get; set; }
+
+    /// <summary>A secret is stored already. Its value is never known here.</summary>
+    [Parameter] public bool SecretStored { get; set; }
+
+    /// <summary>Puts the cursor in the control.</summary>
+    public ValueTask FocusAsync() => _element.FocusAsync();
+
+    private TimeZoneInfo Zone => TimeZone ?? TimeZoneInfo.Utc;
+
+    private string? Invalid => HasProblem ? "true" : null;
+
+    private string? Required => Field.Required ? "true" : null;
+
+    private bool AllowsNegative => Field.Min switch { long whole => whole < 0, decimal number => number < 0, _ => true };
+
+    /// <summary>False when this kind of control would show the value as empty.</summary>
+    private bool IsShown =>
+        Field.Type is not (InputType.YesNo or InputType.Choice or InputType.Date or InputType.Time or InputType.DateTime)
+        || string.IsNullOrWhiteSpace(Text)
+        || (Field.Type == InputType.Choice
+            ? Field.Choices.Any(c => string.Equals(c.Value, Text, StringComparison.Ordinal))
+            : new InputField { Name = Field.Name, Type = Field.Type }.TryRead(Text, out _, out _));
+
+    private static string CssClass(string? extra = null) => $"ui-input mt-1 {extra}".TrimEnd();
+
+    private static string? Limit(object? limit) => limit is null ? null : InputField.ToText(limit);
+
+    private Task Changed(ChangeEventArgs e) => TextChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    private Task MomentChanged(ChangeEventArgs e) => TextChanged.InvokeAsync(InputWording.FromLocal(e.Value?.ToString(), Zone) ?? "");
+}

@@ -1,6 +1,5 @@
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Operations;
-using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.ControlPlane.Security;
 
@@ -70,25 +69,6 @@ public sealed class OperationDefinitionQueryService : IOperationDefinitionQueryS
             Description: null,
             Category: definition.Category.ToString(),
             CanStart: canStart,
-            InputSchema: ToInputSchema(definition.Inputs));
-    }
-
-    private static OperationInputSchema? ToInputSchema(InputSpecification? inputs)
-    {
-        var fields = inputs.OperatorFields()
-            .Select((f, order) => new OperationInputFieldDto(
-                f.Name,
-                f.ApiType(),
-                string.IsNullOrWhiteSpace(f.Label) ? f.Name : f.Label,
-                f.ApiHelp(),
-                f.Required,
-                f.Default is string text ? text : f.ApiDefaultJson()?.Trim('"'),
-                order,
-                f.ApiChoices(),
-                LaunchFieldTokens.ApiLimit(f.Min),
-                LaunchFieldTokens.ApiLimit(f.Max),
-                f.MaxLength))
-            .ToList();
-        return fields.Count == 0 ? null : new OperationInputSchema(fields);
+            Inputs: definition.Inputs.AskedOfOperator());
     }
 }

@@ -59,7 +59,7 @@ public sealed class Epic111PlatformSettingsPageTests
         content.Should().Contain("<StatusPill");
         content.Should().Contain("PlatformSettingUiHelpers.GetSourceLabel");
         content.Should().Contain("disabled=\"@(!CanSave || IsSaving)\"");
-        content.Should().Contain("type=\"password\"");
+        content.Should().Contain("<InputControl");
         content.Should().Contain("IsSecretConfigured");
         content.Should().Contain("type=\"checkbox\"");
         content.Should().Contain("@ReadOnlyMessage");

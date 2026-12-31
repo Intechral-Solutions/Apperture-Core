@@ -97,8 +97,9 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
         var permOk = await HasProcedurePermissionsAsync(procedure, cancellationToken).ConfigureAwait(false);
         var executionStartOk = !targetOk || await HasExecutionStartPermissionAsync(procedure, cancellationToken).ConfigureAwait(false);
         var blocked = BuildBlockedCodes(integrationBlockedReason, targetOk, permOk, executionStartOk, procedure.LaunchKind);
-        var fields = ToParameterFields(
-            await LaunchInputs.ForProcedureAsync(procedure, _operations, cancellationToken).ConfigureAwait(false),
+        var inputs = (await LaunchInputs.ForProcedureAsync(procedure, _operations, cancellationToken).ConfigureAwait(false)).AskedOfOperator();
+        var starting = ToStartingValues(
+            inputs,
             await _inputs.GetStartingValuesAsync(LaunchTarget.Of(procedure), integration.Id.Value, cancellationToken).ConfigureAwait(false));
         return new IntegrationProcedureDetailDto(
             procedure.Id,
@@ -109,7 +110,8 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
             procedure.TargetDefinitionId,
             blocked.Count == 0,
             blocked,
-            fields);
+            inputs,
+            starting);
     }
 
     /// <inheritdoc />
@@ -394,20 +396,12 @@ public sealed class IntegrationProcedureService : IIntegrationProcedureService
             _ => kind.ToString().ToLowerInvariant()
         };
 
-    private static IReadOnlyList<IntegrationProcedureParameterFieldDto> ToParameterFields(InputSpecification? inputs, InputCheckResult starting) =>
-        inputs.OperatorFields()
-            .Select(f => new IntegrationProcedureParameterFieldDto(
-                f.Name,
-                f.ApiType(),
-                f.Required,
-                f.ApiChoices(),
-                LaunchFieldTokens.ApiLimit(f.Min),
-                LaunchFieldTokens.ApiLimit(f.Max),
-                f.MaxLength,
-                f.ApiHelp(),
-                f.Label,
-                LaunchFieldTokens.ApiJson(starting.Values.GetValueOrDefault(f.Name)),
+    private static Dictionary<string, InputStartingValueDto> ToStartingValues(InputSpecification? inputs, InputCheckResult starting) =>
+        (inputs?.Fields ?? [])
+            .Select(f => (f.Name, Start: new InputStartingValueDto(
+                starting.Values.GetValueOrDefault(f.Name),
                 starting.Sources.GetValueOrDefault(f.Name),
-                starting.Problems.FirstOrDefault(p => p.Field == f.Name)?.Message))
-            .ToList();
+                starting.Problems.FirstOrDefault(p => p.Field == f.Name)?.Message)))
+            .Where(f => f.Start.Value is not null || f.Start.Problem is not null)
+            .ToDictionary(f => f.Name, f => f.Start, StringComparer.Ordinal);
 }

@@ -45,7 +45,17 @@ internal static class InputSpecificationJson
         return spec;
     }
 
-    private static void WriteField(Utf8JsonWriter json, InputField field)
+    /// <summary>Reads one input on its own. A faulty one is refused with every fault named.</summary>
+    public static InputField ReadOne(JsonElement json)
+    {
+        var faults = new List<InputProblem>();
+        var field = ReadField(json, faults);
+        // The rules look at a whole specification, so the input is checked as the only one of its kind.
+        new InputSpecification("input", 1, field is null ? [] : [field], faults).ThrowIfFaulty();
+        return field!;
+    }
+
+    public static void WriteField(Utf8JsonWriter json, InputField field)
     {
         json.WriteStartObject();
         json.WriteString("name", field.Name);

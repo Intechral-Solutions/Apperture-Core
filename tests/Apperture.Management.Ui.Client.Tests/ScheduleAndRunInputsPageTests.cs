@@ -4,6 +4,7 @@ using Apperture.Management.Ui.Client.Pages.Runs;
 using Apperture.Management.Ui.Client.Pages.Schedules;
 using Apperture.Management.Ui.Client.Services;
 using Apperture.Management.Ui.Shared;
+using Apperture.Shared.Kernel.Inputs;
 using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,7 +39,12 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         _client.Setup(c => c.GetIntegrationProcedureAsync("int-1", "daily", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IntegrationProcedureDetailDto(
                 "daily", "Daily files", null, null, "workflow", "flow", true, [],
-                [new("name", "string", true, null, null, null, null, null, "Name", null), new("rows", "int", false, null, null, null, null, null, "Most rows", "7", "setting")]));
+                new InputSpecification("test", 1,
+                [
+                    new InputField { Name = "name", Type = InputType.Text, Label = "Name", Required = true },
+                    new InputField { Name = "rows", Type = InputType.WholeNumber, Label = "Most rows" },
+                ]),
+                new Dictionary<string, InputStartingValueDto> { ["rows"] = new(JsonSerializer.SerializeToElement(7), "setting") }));
     }
 
     /// <summary>Someone else saves other rows, and the page is refreshed, while the name is being edited.</summary>

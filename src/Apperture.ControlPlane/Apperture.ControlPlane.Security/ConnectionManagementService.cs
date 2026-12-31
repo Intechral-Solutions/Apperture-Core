@@ -179,6 +179,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
                 }
 
                 ConnectionSecretMaterialProvisioner.ValidateConnectionMaterial(def, normalizedConfig, mergedSecretRefs);
+                ConnectionSecretMaterialProvisioner.ValidateGivenConfig(def, normalizedConfig, normalizedConfig.Keys);
 
                 var connection = new Connection(
                     id,
@@ -335,6 +336,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
                 }
 
                 ConnectionSecretMaterialProvisioner.ValidateUpdatedConnectionMaterial(def, nextConfig, workingSecretRefs);
+                ConnectionSecretMaterialProvisioner.ValidateGivenConfig(def, nextConfig, configChanged);
 
                 // A field also counts as rotated when its secret reference was added, removed or now points somewhere new
                 // (a count only; see AuditEvents.ConnectionChanged).

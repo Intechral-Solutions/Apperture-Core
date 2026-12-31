@@ -376,7 +376,7 @@ public sealed class IntegrationProcedureServiceTests
         var detail = await sut.GetProcedureAsync(IntegrationKey, OperationInputsModule.ProcedureId);
         var outcome = await sut.LaunchAsync(IntegrationKey, OperationInputsModule.ProcedureId, new IntegrationProcedureLaunchRequest(Values(json), null, null));
 
-        detail!.ParameterFields.Select(f => f.Key).Should().Equal("count");
+        detail!.Inputs!.Fields.Select(f => f.Name).Should().Equal("count");
         outcome.Should().BeOfType<IntegrationProcedureLaunchOutcome.Failed>().Which.Message.Should().Contain(reason);
         dispatched().Should().BeNull("no run may exist for a refused launch");
     }

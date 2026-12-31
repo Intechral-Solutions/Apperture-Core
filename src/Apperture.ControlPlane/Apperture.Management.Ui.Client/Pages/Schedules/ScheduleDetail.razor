@@ -13,6 +13,7 @@
 @inject IToastService Toasts
 
 <div class="p-4 ui-page-stack">
+    <UnsavedChangesGuard HasChanges="HasUnsaved" />
     <PageHeader @key="@ScheduleId"
                 Eyebrow="Schedules"
                 Title="@ScheduleHeaderTitle"
@@ -519,9 +520,15 @@
         _validationErrors = null;
     }
 
+    private bool HasUnsaved() =>
+        _editing && _editBase is { } before
+        && (_editName != before.Name || _editRecurrence != before.RecurrenceExpression || _editTimeZone != before.TimeZone
+            || _editEnabled != before.Enabled || _procedure is { HasChanges: true });
+
     private async Task SaveEditAsync()
     {
         if (_editBase is not { } before) return;
+        if (_procedure is not null && !await _procedure.TrySendAsync()) return;
 
         _loading = true;
         _saveError = null;
@@ -541,6 +548,7 @@
                 _procedure?.ChosenProcedureId,
                 _procedure?.ChangedInputs);
             await Client.UpdateScheduleAsync(ScheduleId, request);
+            _procedure?.MarkSaved();
             _editing = false;
             await LoadAsync();
         }

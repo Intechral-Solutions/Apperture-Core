@@ -2,7 +2,7 @@
 
 How a module asks people for values, and what Apperture does with the answers. This is the approved direction for RC1 (INP-1, [program gate](../01-architecture/rc1-program-gate.md) section 6.10).
 
-**Built today:** launch inputs (INP-1.1a), the settings and connections of an integration (INP-1.1b), each described by a class, and one way to work out the values of a run, whoever starts it (INP-1.2). The module authoring guide shows how to write them: [launch inputs](module-authoring-guide.md#launch-inputs-operations-and-procedures), [settings and connections](module-authoring-guide.md#describe-settings-and-connections). Everything else here is planned, and names in samples of later packages are proposals.
+**Built today:** launch inputs (INP-1.1a), the settings and connections of an integration (INP-1.1b), each described by a class, and one way to work out the values of a run, whoever starts it (INP-1.2). One form library draws them all, with a control for each type (INP-1.3, first part). The module authoring guide shows how to write them: [launch inputs](module-authoring-guide.md#launch-inputs-operations-and-procedures), [settings and connections](module-authoring-guide.md#describe-settings-and-connections). Everything else here is planned, and names in samples of later packages are proposals.
 
 ## Main rule
 
@@ -47,7 +47,20 @@ RC1 modules are trusted. Defences against deliberately hostile views, and their 
 | Structured | List of values, grid of rows |
 | Platform references | Secret, connection, approved file location, earlier run |
 
-INP-1.1a provides short and long text, whole number, decimal, yes or no, one choice, date, time, date and time with offset, and duration. INP-1.1b adds web address, time zone and, for settings only, secret. The platform owns the list, and later systems add to it. File upload, approver and recurrence are reserved for later.
+INP-1.1a provides short and long text, whole number, decimal, yes or no, one choice, date, time, date and time with offset, and duration. INP-1.1b adds web address, time zone and, for settings only, secret. The platform owns the list, and later systems add to it.
+
+Each type has its own control in every form:
+
+| Type | Control |
+|---|---|
+| Date, time, date and time | The browser's picker. A date and time is shown and typed on the operator's own clock, whose time zone is named beside it, and saved with its offset |
+| Yes or no | Two buttons, so that "not chosen" can be seen |
+| One choice | A list with the module's labels |
+| Whole number, decimal | A text box, so that long numbers are not rounded and a typing error stays visible |
+| Time zone | A text box that suggests the known names |
+| Secret | A password box. A stored value is never shown |
+
+The form uses the server's own check while the operator types. A value left alone is not sent, so the run follows the setting. A chosen value stays, even when it equals the setting today. "Use the setting" or "Use the default" undoes the choice. File upload, approver and recurrence are reserved for later.
 
 ## Rules for values
 

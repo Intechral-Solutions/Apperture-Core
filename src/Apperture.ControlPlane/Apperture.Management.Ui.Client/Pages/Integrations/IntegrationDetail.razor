@@ -1,6 +1,7 @@
 @page "/integrations/{IntegrationId}"
 @using System.Net
 @using Apperture.Management.Client
+@using Apperture.Management.Ui.Client.Execution
 @using Apperture.Management.Ui.Client.Services
 @using Apperture.Management.Ui.Client.Services.Wizard
 @using Apperture.Management.Ui.Client.Organisms
@@ -14,6 +15,7 @@
 @implements IDisposable
 
 <div class="p-4 ui-page-stack">
+    <UnsavedChangesGuard HasChanges="() => _procedureForm is { HasChanges: true }" />
     <PageHeader @key="@IntegrationId"
                 Eyebrow="Integrations"
                 Title="@EntityShellTitles.Detail(_integration?.DisplayName, "Integration")"
@@ -268,20 +270,17 @@
                                 }
                             </ul>
                         }
-                        <ProcedureParameterForm Fields="@_selectedProcedureDetail.ParameterFields"
-                                                  Values="@_procedureParamValues"
-                                                  OnChanged="RefreshProcedureValidation" />
+                        @if (_procedureForm is { } form)
+                        {
+                            <ModuleInputForm @ref="_procedureFormView" @key="form" Model="form" Disabled="_procedureLaunching" OnChanged="StateHasChanged" />
+                        }
                         @{
                             var launchDisabledReason = ProcedureLaunchOperatorUiHelpers.BuildLaunchDisabledReason(
                                 _procedureLaunching,
                                 _selectedProcedureDetail.Launchable,
                                 _procedureList.IntegrationReady,
                                 _selectedProcedureDetail.BlockedReasonCodes,
-                                _procedureValidationErrors);
-                        }
-                        @if (_procedureValidationErrors.Count > 0)
-                        {
-                            <PageMessage Kind="PageMessageKind.Warning" Message="@_procedureValidationErrors[0]" />
+                                _procedureForm?.Missing);
                         }
                         <div class="mt-3 flex flex-wrap items-center gap-2">
                             <button type="button"
@@ -412,9 +411,9 @@
     private IntegrationProcedureListDto? _procedureList;
     private string? _selectedProcedureId;
     private IntegrationProcedureDetailDto? _selectedProcedureDetail;
-    private readonly Dictionary<string, object?> _procedureParamValues = new(StringComparer.Ordinal);
+    private InputFormModel? _procedureForm;
     private bool _procedureLaunching;
-    private readonly List<string> _procedureValidationErrors = [];
+    private ModuleInputForm? _procedureFormView;
 
     private IReadOnlyList<EntityRecentActivityItem>? _recentActivity;
     private bool _activityLoading;
@@ -582,7 +581,7 @@
                 _procedureError = null;
                 _selectedProcedureId = null;
                 _selectedProcedureDetail = null;
-                _procedureParamValues.Clear();
+                _procedureForm = null;
                 _recentActivity = null;
                 _activityError = null;
             }
@@ -604,7 +603,7 @@
                 _procedureList = null;
                 _selectedProcedureId = null;
                 _selectedProcedureDetail = null;
-                _procedureParamValues.Clear();
+                _procedureForm = null;
                 _procedureLoading = true;
                 try
                 {
@@ -732,7 +731,7 @@
 
         _selectedProcedureId = procedureId;
         _selectedProcedureDetail = null;
-        _procedureParamValues.Clear();
+        _procedureForm = null;
         _procedureError = null;
         try
         {
@@ -742,10 +741,7 @@
 
             _selectedProcedureDetail = detail;
             if (_selectedProcedureDetail is not null)
-            {
-                ProcedureParameterForm.SeedValues(_selectedProcedureDetail.ParameterFields, _procedureParamValues);
-                RefreshProcedureValidation();
-            }
+                _procedureForm = InputFormModels.For(_selectedProcedureDetail);
         }
         catch (HttpRequestException ex)
         {
@@ -759,8 +755,7 @@
         if (string.IsNullOrEmpty(_selectedProcedureId) || _selectedProcedureDetail is null)
             return;
 
-        RefreshProcedureValidation();
-        if (_procedureValidationErrors.Count > 0)
+        if (_procedureFormView is not null && !await _procedureFormView.TrySendAsync())
             return;
 
         _procedureLaunching = true;
@@ -770,7 +765,7 @@
             var outcome = await Client.LaunchIntegrationProcedureAsync(
                 IntegrationId,
                 _selectedProcedureId,
-                ProcedureParameterForm.EnteredValues(_selectedProcedureDetail.ParameterFields, _procedureParamValues),
+                _procedureForm?.EnteredValues(),
                 null,
                 null);
             if (!outcome.Succeeded || outcome.Result is null)
@@ -781,6 +776,7 @@
                 return;
             }
 
+            _procedureForm?.MarkSaved();
             var successMsg = ProcedureLaunchOperatorUiHelpers.FormatLaunchSuccessMessage(outcome.Result.RunId, outcome.Result.Status);
             Toasts.Show(ToastSeverity.Success, successMsg);
             Nav.FollowTo(ProcedureLaunchOperatorUiHelpers.GetRunDetailHref(outcome.Result.RunId));
@@ -794,15 +790,6 @@
         {
             _procedureLaunching = false;
         }
-    }
-
-    private void RefreshProcedureValidation()
-    {
-        _procedureValidationErrors.Clear();
-        if (_selectedProcedureDetail is null)
-            return;
-        _procedureValidationErrors.AddRange(
-            ProcedureLaunchOperatorUiHelpers.ValidateProcedureParameters(_selectedProcedureDetail.ParameterFields, _procedureParamValues));
     }
 
     private async Task SetStateAsync(string state)

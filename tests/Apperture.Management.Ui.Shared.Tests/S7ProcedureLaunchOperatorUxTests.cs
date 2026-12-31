@@ -27,19 +27,6 @@ public sealed class S7ProcedureLaunchOperatorUxTests
     }
 
     [Fact]
-    public void ValidateProcedureParameters_enforces_required_fields()
-    {
-        var fields = new[]
-        {
-            new IntegrationProcedureParameterFieldDto("name", "string", true, null, null, null, null, null, "Name", null),
-        };
-        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
-
-        ProcedureLaunchOperatorUiHelpers.ValidateProcedureParameters(fields, values)
-            .Should().ContainSingle(e => e.Contains("Name"));
-    }
-
-    [Fact]
     public void BuildLaunchDisabledReason_surfaces_validation_first()
     {
         ProcedureLaunchOperatorUiHelpers.BuildLaunchDisabledReason(
@@ -47,7 +34,7 @@ public sealed class S7ProcedureLaunchOperatorUxTests
                 launchable: true,
                 integrationReady: true,
                 blockedReasonCodes: [],
-                validationErrors: ["Name is required."])
+                missingInputs: ["Name"])
             .Should().Be("Name is required.");
     }
 

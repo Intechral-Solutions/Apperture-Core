@@ -1,0 +1,40 @@
+@* The shared input form in the operator's time zone. The page adds an UnsavedChangesGuard, because it knows its other fields. *@
+@inject IOperatorDisplayTimeZone DisplayTimeZone
+@implements IDisposable
+
+<InputForm @ref="_form" Model="Model" Purpose="@Purpose" Disabled="Disabled" TimeZone="_zone" OnChanged="OnChanged" />
+
+@code {
+    private InputForm? _form;
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
+
+    [Parameter, EditorRequired] public InputFormModel Model { get; set; } = default!;
+
+    /// <summary>What the values are for: "run", "schedule" or "connection".</summary>
+    [Parameter] public string Purpose { get; set; } = "run";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>Shows every problem and moves to the first one. True when the form can be sent.</summary>
+    public Task<bool> TrySendAsync() => _form?.TrySendAsync() ?? Task.FromResult(Model.TrySend());
+
+    protected override async Task OnInitializedAsync()
+    {
+        DisplayTimeZone.Changed += OnZoneChanged;
+        await DisplayTimeZone.EnsureResolvedAsync();
+        ReadZone();
+    }
+
+    private void OnZoneChanged()
+    {
+        ReadZone();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ReadZone() =>
+        _zone = TimeZoneInfo.TryFindSystemTimeZoneById(DisplayTimeZone.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc;
+
+    public void Dispose() => DisplayTimeZone.Changed -= OnZoneChanged;
+}

@@ -1,4 +1,5 @@
 using Apperture.Management.Client;
+using Apperture.Management.Ui.Forms;
 
 namespace Apperture.Management.Ui.Client.Execution;
 
@@ -15,15 +16,6 @@ public static class ExecutionRendererKeys
     public const string RawJson = "raw-json";
 }
 
-public sealed record ExecutionInputField(
-    string Key,
-    string Type,
-    string Label,
-    string? HelpText,
-    bool Required,
-    string? DefaultValue,
-    IReadOnlyList<string>? AllowedValues = null);
-
 public sealed record ExecutionDescriptor(
     string Kind,
     string IntegrationId,
@@ -33,7 +25,7 @@ public sealed record ExecutionDescriptor(
     IReadOnlyList<string> BlockedReasonCodes,
     string RendererKey,
     string? WizardDefinitionRef = null,
-    IReadOnlyList<ExecutionInputField>? Fields = null,
+    InputFormModel? Form = null,
     IntegrationProcedureDetailDto? ProcedureDetail = null);
 
 public sealed record ExecutionLaunchOutcome(

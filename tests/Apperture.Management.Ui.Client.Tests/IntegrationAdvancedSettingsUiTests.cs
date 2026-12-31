@@ -3,6 +3,7 @@ using Apperture.Management.Ui.Client.Pages.Integrations;
 using Apperture.Management.Ui.Client.Services;
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -48,11 +49,23 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
         var page = Open(faulty);
         page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue();
 
-        page.Find("details.ui-advanced-section input").Change("02:00:00");
+        page.Find("details.ui-advanced-section input").Input("02:00:00");
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Save").Click();
 
         page.WaitForAssertion(() => page.Markup.Should().NotContain("This is not usable."));
         page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue();
+    }
+
+    /// <summary>A link that names one setting opens the section it is in, puts the cursor there and says what is wrong.</summary>
+    [Fact]
+    public void A_page_opened_for_one_setting_leads_to_it()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/integrations/int-1/settings#" + Uri.EscapeDataString(Limit.Key));
+
+        var page = Open(Ordinary, Limit);
+
+        page.WaitForAssertion(() => page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue());
+        JSInterop.Invocations.Should().ContainSingle(i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

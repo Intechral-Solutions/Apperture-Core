@@ -144,9 +144,9 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         using var client = await SchedulerAsync();
 
         using var form = await JsonAsync(await client.GetAsync($"/api/integrations/{integrationId}/procedures/{Greet}"));
-        var field = form.RootElement.GetProperty("parameterFields").EnumerateArray().Single(f => f.GetProperty("key").GetString() == "emitDemoPlatformEvent");
-        field.GetProperty("defaultJson").GetString().Should().Be("false");
-        field.GetProperty("defaultSource").GetString().Should().Be(InputSources.Setting);
+        var start = form.RootElement.GetProperty("startingValues").GetProperty("emitDemoPlatformEvent");
+        start.GetProperty("value").GetBoolean().Should().BeFalse();
+        start.GetProperty("source").GetString().Should().Be(InputSources.Setting);
 
         var sources = await LaunchAsync(new Dictionary<string, object?> { ["name"] = "Ada" });
         sources["name"].Should().Be(("Ada", InputSources.Entered));
@@ -175,7 +175,7 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         using var client = await SchedulerAsync();
 
         using var form = await JsonAsync(await client.GetAsync($"/api/integrations/{integrationId}/procedures/{Greet}"));
-        form.RootElement.GetProperty("parameterFields").EnumerateArray().Single(f => f.GetProperty("key").GetString() == "emitDemoPlatformEvent")
+        form.RootElement.GetProperty("startingValues").GetProperty("emitDemoPlatformEvent")
             .GetProperty("problem").GetString().Should().Contain(Emit);
         var launch = await client.PostAsJsonAsync($"/api/integrations/{integrationId}/procedures/{Greet}/launch", new { parameters = new { name = "Ada" } });
 

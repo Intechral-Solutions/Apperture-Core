@@ -1,21 +1,12 @@
+using Apperture.Shared.Kernel.Inputs;
+
 namespace Apperture.ControlPlane.Security;
 
-/// <param name="DefaultJson">The value that is used when none is given: the integration's saved setting, or else the module's default.</param>
-/// <param name="DefaultSource"><c>setting</c> or <c>default</c>. Null when nothing would be used.</param>
+/// <summary>What is used for an input when nobody enters a value.</summary>
+/// <param name="Value">The integration's saved setting, or else the module's default. Null when there is neither.</param>
+/// <param name="Source"><c>setting</c> or <c>default</c>. Null when nothing would be used.</param>
 /// <param name="Problem">Why the saved setting cannot be used. A launch is refused until a value is given or the setting is corrected.</param>
-public sealed record IntegrationProcedureParameterFieldDto(
-    string Key,
-    string Type,
-    bool Required,
-    IReadOnlyList<string>? AllowedValues,
-    decimal? Min,
-    decimal? Max,
-    int? MaxLength,
-    string? Help,
-    string? Label,
-    string? DefaultJson,
-    string? DefaultSource = null,
-    string? Problem = null);
+public sealed record InputStartingValueDto(object? Value, string? Source = null, string? Problem = null);
 
 public sealed record IntegrationProcedureSummaryDto(
     string Id,
@@ -27,6 +18,7 @@ public sealed record IntegrationProcedureSummaryDto(
     bool Launchable,
     IReadOnlyList<string> BlockedReasonCodes);
 
+/// <param name="Inputs">What a person can fill in, exactly as the server checks it. Null when the procedure asks for nothing.</param>
 public sealed record IntegrationProcedureDetailDto(
     string Id,
     string DisplayName,
@@ -36,7 +28,8 @@ public sealed record IntegrationProcedureDetailDto(
     string TargetDefinitionId,
     bool Launchable,
     IReadOnlyList<string> BlockedReasonCodes,
-    IReadOnlyList<IntegrationProcedureParameterFieldDto> ParameterFields);
+    InputSpecification? Inputs,
+    IReadOnlyDictionary<string, InputStartingValueDto> StartingValues);
 
 public sealed record IntegrationProcedureListResponse(
     bool IntegrationReady,
