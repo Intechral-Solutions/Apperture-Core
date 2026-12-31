@@ -9,6 +9,7 @@ using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 using static Apperture.IntegrationTests.Audit.AuditRecorderTestSupport;
 
@@ -248,6 +249,34 @@ public sealed partial class StartRequestClaimSqlServerTests
         (await bench.Scratch.ScalarAsync<int>("SELECT COUNT(*) FROM WorkflowExternalControlRequests")).Should().Be(0);
     }
 
+    /// <summary>The other order: the park has read the run and is about to be saved when the worker comes to the step it must hold.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_park_that_is_being_saved_is_not_left_open_by_a_hold(bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow: true, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, bench.FirstStep);
+        var worker = bench.Worker("B", (_, _) => Task.CompletedTask);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        Task? work = null;
+        var saving = new BeforeSaving(async _ =>
+        {
+            work = Task.Run(() => worker.ProcessAsync());
+            await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(2)));
+        }) { Armed = true };
+
+        await ParkAsync(bench, saving);
+        await work!;
+
+        saving.Fired.Should().Be(1);
+        (await bench.ReadAsync()).Statuses.Should().OnlyContain(x => x == "held" || x == "parked");
+        (await bench.Scratch.ScalarAsync<int>("SELECT COUNT(*) FROM WorkflowExternalControlRequests WHERE Status = N'queued'"))
+            .Should().Be(0, "no worker would ever answer it");
+    }
+
     /// <summary>Two people choose differently, each on a connection of their own. One counts, and the other is told.</summary>
     [Theory]
     [MemberData(nameof(Cases))]
@@ -428,11 +457,11 @@ public sealed partial class StartRequestClaimSqlServerTests
         return user;
     }
 
-    private static async Task ParkAsync(Bench bench)
+    private static async Task ParkAsync(Bench bench, params IInterceptor[] interceptors)
     {
         var user = NewUserId();
         await bench.Scratch.AddUserAsync(user, NewUsername("parker"));
-        await using var db = bench.Scratch.NewDb();
+        await using var db = bench.Scratch.NewDb(interceptors);
         await new WorkflowExternalControlService(db, new Rights(allowed: true), NewUnit(db, new Principal(user))).RequestParkAsync(new OperationRunId(Run));
     }
 

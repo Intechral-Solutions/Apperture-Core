@@ -110,7 +110,7 @@ public sealed class ApiPollingModule : IModule, IModuleStepHandlerRegistrar, IIn
             ModuleIdValue,
             new[] { "Validate", "Poll", "Compare", "ProcessChanges", "Complete" })
         {
-            // Poll reads everything again. With resetState it also forgets once more what earlier runs saw, which changes nothing: this run
+            // Poll reads everything again. With resetState it also forgets once more what earlier runs saw, which changes nothing for this run: it
             // remembers only when it completes. The later steps work on a batch in this worker's memory, which is gone when the worker is.
             StepsSafeToRepeat = ["Validate", "Poll"]
         };
