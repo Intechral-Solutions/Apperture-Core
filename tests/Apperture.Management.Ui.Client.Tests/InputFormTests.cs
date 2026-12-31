@@ -143,14 +143,53 @@ public sealed class InputFormTests : BunitContext
         var model = Model(Field(InputType.DateTime));
         var form = Render<InputForm>(p => p.Add(f => f.Model, model).Add(f => f.TimeZone, London));
         form.Find("input").Change("2026-03-29T02:30");
-        var control = form.FindComponent<InputControl>();
-        var before = control.Find("input");
+        var before = form.Find("input").GetAttribute("blazor:elementReference");
 
-        before.Change("2026-03-29T01:30");
+        form.Find("input").Change("2026-03-29T01:30");
 
-        control.Find("input").GetAttribute("value").Should().Be("2026-03-29T02:30:00");
-        control.Find("input").Should().NotBeSameAs(before, "the browser keeps what was typed in a box that is not drawn again");
+        form.Find("input").GetAttribute("value").Should().Be("2026-03-29T02:30:00");
+        form.Find("input").GetAttribute("blazor:elementReference").Should().NotBeNullOrEmpty().And.NotBe(before, "the browser keeps what was typed in a box that is not drawn again");
     }
+
+    /// <summary>A browser reports a date with one part missing as empty. Writing that back would wipe the other parts.</summary>
+    [Theory]
+    [InlineData(InputType.Date, "2026-01-31", "2026-01-31")]
+    [InlineData(InputType.Time, "14:30:05", "14:30:05")]
+    [InlineData(InputType.DateTime, "2026-01-31T14:30:05+00:00", "2026-01-31T14:30:05")]
+    public void A_picker_with_a_part_missing_is_no_value_but_keeps_its_other_parts(InputType type, string setting, string shown)
+    {
+        var model = Model(Field(type), new InputStartingValue(setting, InputSources.Setting));
+        var form = Show(model);
+        var before = form.Find("input").GetAttribute("blazor:elementReference");
+
+        form.Find("input").Change("");
+
+        model.Text("value").Should().BeEmpty();
+        form.Find("input").GetAttribute("value").Should().Be(shown, "an attribute that does not change leaves the box alone");
+        form.FindAll("button").Single(b => b.TextContent == "Use the setting").Click();
+        model.Text("value").Should().Be(setting);
+        form.Find("input").GetAttribute("value").Should().Be(shown);
+        form.Find("input").GetAttribute("blazor:elementReference").Should().NotBe(before, "the box is drawn again to show the value");
+    }
+
+    [Fact]
+    public void A_problem_is_quiet_while_typing_and_announced_once_the_form_is_sent()
+    {
+        var form = Show(Model(Field(InputType.WholeNumber)));
+        form.Find("input").Input("x");
+        form.Find(".text-error").GetAttribute("role").Should().Be("status");
+
+        form.InvokeAsync(() => form.Instance.TrySendAsync());
+
+        form.Find(".text-error").GetAttribute("role").Should().Be("alert");
+    }
+
+    [Theory]
+    [InlineData("14:30:05.1234567", "14:30:05.123")]
+    [InlineData("2:30 PM", "2:30 PM")]
+    public void A_time_is_shown_as_the_picker_can_show_it_and_not_guessed(string saved, string shown) =>
+        Show(new InputFormModel(Spec(Field(InputType.Time)), saved: new Dictionary<string, JsonElement> { ["value"] = Json($"\"{saved}\"") }))
+            .Find("input").GetAttribute("value").Should().Be(shown);
 
     [Theory]
     [InlineData("0001-01-01T00:00")]

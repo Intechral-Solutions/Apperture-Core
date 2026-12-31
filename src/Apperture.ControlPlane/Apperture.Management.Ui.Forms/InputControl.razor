@@ -45,18 +45,18 @@
             break;
 
         case InputType.Date:
-            <input @ref="_element" type="date" id="@Id" class="@CssClass("ui-input--inline")" value="@Text" min="@Limit(Field.Min)" max="@Limit(Field.Max)" disabled="@Disabled"
-                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Changed" />
+            <input @ref="_element" @key="_drawn" type="date" id="@Id" class="@CssClass("ui-input--inline")" value="@(_unfinished ?? Text)" min="@Limit(Field.Min)" max="@Limit(Field.Max)" disabled="@Disabled"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Picked" />
             break;
 
         case InputType.Time:
-            <input @ref="_element" type="time" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@InputWording.ToPicker(Text)" disabled="@Disabled"
-                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Changed" />
+            <input @ref="_element" @key="_drawn" type="time" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@(_unfinished ?? TimeShown)" disabled="@Disabled"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Picked" />
             break;
 
         case InputType.DateTime:
             <span class="ui-choice-row">
-                <input @ref="_element" @key="_shown" type="datetime-local" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@InputWording.ToLocal(Text, Zone)"
+                <input @ref="_element" @key="_drawn" type="datetime-local" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@(_unfinished ?? InputWording.ToLocal(Text, Zone))"
                        min="@Moment(Field.Min)" max="@Moment(Field.Max)" disabled="@Disabled"
                        aria-label="@AriaLabel" aria-describedby="@($"{Id}-zone {DescribedBy}".Trim())" aria-invalid="@Invalid" aria-required="@Required" @onchange="MomentChanged" />
                 <span id="@(Id + "-zone")" class="text-xs text-muted">@Zone.Id</span>
@@ -101,7 +101,16 @@
     private static readonly Lazy<IReadOnlyList<string>> ZoneNames = new(() => TimeZoneInfo.GetSystemTimeZones().Select(z => z.Id).ToList());
 
     private ElementReference _element;
-    private int _shown;
+
+    /// <summary>A new number draws a picker again. The browser keeps what was typed in it otherwise.</summary>
+    private int _drawn;
+    private bool _focusAgain;
+
+    /// <summary>
+    /// What a picker showed before its value was cleared or only partly typed. A browser reports both as empty. The value attribute
+    /// then stays as it was, because writing an empty one would also wipe the parts that are filled in.
+    /// </summary>
+    private string? _unfinished;
 
     [Parameter, EditorRequired] public InputField Field { get; set; } = default!;
 
@@ -154,6 +163,38 @@
 
     private static string? Limit(object? limit) => limit is null ? null : InputField.ToText(limit);
 
+    private string TimeShown => IsShown ? InputWording.ToPicker(Text) : Text;
+
+    protected override void OnParametersSet()
+    {
+        // The value came back by a button, not from the picker.
+        if (_unfinished is not null && !string.IsNullOrWhiteSpace(Text))
+            DrawAgain(focus: false);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusAgain)
+            return;
+        _focusAgain = false;
+        await _element.FocusAsync();
+    }
+
+    private void DrawAgain(bool focus)
+    {
+        _drawn++;
+        _unfinished = null;
+        _focusAgain = focus;
+    }
+
+    private Task Picked(ChangeEventArgs e) => PickAsync(e.Value?.ToString() ?? "", Field.Type == InputType.Time ? TimeShown : Text);
+
+    private Task PickAsync(string text, string? shown)
+    {
+        _unfinished = text.Length == 0 ? _unfinished ?? shown : null;
+        return TextChanged.InvokeAsync(text);
+    }
+
     private Task Changed(ChangeEventArgs e) => TextChanged.InvokeAsync(e.Value?.ToString() ?? "");
 
     private string? Moment(object? limit) => limit is null ? null : InputWording.ToLocal(InputField.ToText(limit), Zone);
@@ -164,7 +205,7 @@
         var text = InputWording.FromLocal(typed, Zone) ?? "";
         // A time that the clock skips was moved to the value shown before: draw the box again, or it keeps what was typed.
         if (text.Length > 0 && string.Equals(text, Text, StringComparison.Ordinal))
-            _shown++;
-        return TextChanged.InvokeAsync(text);
+            DrawAgain(focus: true);
+        return PickAsync(text, InputWording.ToLocal(Text, Zone));
     }
 }

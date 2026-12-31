@@ -494,8 +494,7 @@
         if (_descriptor is null)
             return;
 
-        // The reference outlives a form that is no longer shown, so the model decides.
-        if (_descriptor.Form is not null && _form is not null && !await _form.TrySendAsync())
+        if (_form is not null && !await _form.TrySendAsync())
             return;
 
         _loading = true;

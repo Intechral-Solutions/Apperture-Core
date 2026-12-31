@@ -755,8 +755,7 @@
         if (string.IsNullOrEmpty(_selectedProcedureId) || _selectedProcedureDetail is null)
             return;
 
-        // The reference outlives a form that is no longer shown, so the model decides.
-        if (_procedureForm is not null && _procedureFormView is not null && !await _procedureFormView.TrySendAsync())
+        if (_procedureFormView is not null && !await _procedureFormView.TrySendAsync())
             return;
 
         _procedureLaunching = true;

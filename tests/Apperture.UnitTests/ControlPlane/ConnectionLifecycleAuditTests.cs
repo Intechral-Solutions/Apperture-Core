@@ -247,6 +247,33 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
         _unit.Single(AuditActionNames.ConnectionUpdated).Fields.Should().NotContainKey("configChanged");
     }
 
+    /// <summary>The connector reads "2222.0" as no port and uses 22, so writing 2222 changes where it connects.</summary>
+    [Fact]
+    public async Task Correcting_a_value_that_the_connector_misread_is_a_change()
+    {
+        var created = await CreateAsync();
+        await _repository.UpdateAsync(created with { Config = new Dictionary<string, string> { ["Host"] = HostValue, ["Port"] = "2222.0" } });
+
+        var renamed = await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest("Renamed", null, null));
+        renamed.Config["Port"].Should().Be("2222.0", "a new name leaves the rest alone");
+        _unit.Operations.Clear();
+
+        var updated = await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            null, new Dictionary<string, string> { ["Host"] = HostValue, ["Port"] = "2222" }, null));
+
+        updated.Config["Port"].Should().Be("2222");
+        _unit.Single(AuditActionNames.ConnectionUpdated).Fields["configChanged"].Should().BeEquivalentTo(new[] { "Port" });
+    }
+
+    [Fact]
+    public async Task A_value_that_is_null_counts_as_not_given()
+    {
+        var created = await _sut.CreateConnectionAsync(new CreateConnectionRequest(
+            Sql, "Warehouse", new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = null! }, new Dictionary<string, string>()));
+
+        created.Config.Should().NotContainKey("Encrypt");
+    }
+
     /// <summary>A connection saved before its fields had kinds must stay editable.</summary>
     [Fact]
     public async Task A_stored_value_that_no_longer_fits_does_not_stop_another_change()

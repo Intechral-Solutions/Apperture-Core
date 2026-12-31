@@ -46,7 +46,7 @@
             @if (CanKeep(field))
             {
                 @* A browser reports nothing when the value that is shown already is chosen again. *@
-                <button type="button" class="ui-link text-xs" aria-label="@($"Keep this value: {field.Label ?? field.Name}")" @onclick="() => Enter(field.Name, Model.Text(field.Name))">Keep this value</button>
+                <button type="button" class="ui-link text-xs" aria-label="@($"Keep this value: {field.Label ?? field.Name}")" @onclick="() => KeepAsync(field.Name)">Keep this value</button>
             }
             @if (ReturnLabel(field) is { } label && !Disabled)
             {
@@ -151,9 +151,17 @@
         return OnChanged.InvokeAsync();
     }
 
-    private Task ReturnAsync(string name)
+    private async Task KeepAsync(string name)
+    {
+        await Enter(name, Model.Text(name));
+        await FocusAsync(name);
+    }
+
+    /// <summary>The button goes away with its use, so the cursor moves to the field.</summary>
+    private async Task ReturnAsync(string name)
     {
         Model.UseStarting(name);
-        return OnChanged.InvokeAsync();
+        await OnChanged.InvokeAsync();
+        await FocusAsync(name);
     }
 }

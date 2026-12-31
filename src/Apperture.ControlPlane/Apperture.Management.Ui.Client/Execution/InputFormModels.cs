@@ -34,7 +34,7 @@ public static class InputFormModels
     {
         var fields = connector.Fields.Select(AsInput).ToList();
         var saved = config?
-            .Where(c => fields.Any(f => f.Name == c.Key && f.Type != InputType.Secret))
+            .Where(c => c.Value is not null && fields.Any(f => f.Name == c.Key && f.Type != InputType.Secret))
             .ToDictionary(c => c.Key, c => JsonSerializer.SerializeToElement(fields.Any(f => f.Name == c.Key && f.Type == InputType.YesNo) ? YesNo(c.Value) : c.Value), StringComparer.Ordinal);
         return new InputFormModel(new InputSpecification(connector.Id, 1, fields), saved: saved, storedSecrets: storedSecrets);
     }

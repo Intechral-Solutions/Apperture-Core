@@ -16,6 +16,7 @@ namespace Apperture.Management.Ui.Client.Tests;
 public sealed class ScheduleProcedureFieldsTests : BunitContext
 {
     private readonly Mock<IManagementClient> _client = new();
+    private int _told;
 
     public ScheduleProcedureFieldsTests()
     {
@@ -102,7 +103,9 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
 
         fields.Instance.ChangedInputs.Should().BeNull();
         fields.Markup.Should().Contain("no longer asks for these saved values: nickname");
+        var told = _told;
         fields.FindAll("button").Single(b => b.TextContent == "Remove them").Click();
+        _told.Should().BeGreaterThan(told, "the page has to know that there is something to save");
 
         fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["nickname"] = null });
         fields.Markup.Should().Contain("are removed when you save");
@@ -145,6 +148,7 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
 
     private IRenderedComponent<ScheduleProcedureFields> RenderSaved(string inputs) => Render<ScheduleProcedureFields>(p => p
         .Add(c => c.IntegrationId, "int-1").Add(c => c.ProcedureId, "daily").Add(c => c.TargetDefinitionId, "flow")
+        .Add(c => c.OnChanged, () => _told++)
         .Add(c => c.SavedInputs, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(inputs)));
 
     private static IntegrationProcedureItemDto Item(string id, string name, string target) => new(id, name, null, null, "workflow", target, true, []);

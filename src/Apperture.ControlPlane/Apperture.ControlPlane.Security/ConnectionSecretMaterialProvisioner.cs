@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using Apperture.Core.Application.Connector;
 using Apperture.Core.Domain.Connector;
@@ -252,17 +253,41 @@ public sealed class ConnectionSecretMaterialProvisioner
     }
 
     /// <summary>
-    /// The values as the connector reads them: "True" and "1" become "true", and a port of "2222.0" becomes "2222". The same value
-    /// written another way is then no change. Text, and a value that does not fit its field, stay as they are.
+    /// Given values in the form that every connector reads the same way: "True" and "1" become "true", and a port of "2222.0"
+    /// becomes "2222". Text, and a value that does not fit its field, stay as they are.
     /// </summary>
     public static Dictionary<string, string> ToStoredForm(ConnectorDefinition definition, IReadOnlyDictionary<string, string> config) =>
-        config.ToDictionary(
+        config.Where(c => c.Value is not null).ToDictionary(
             c => c.Key,
             c => FindConfigField(definition, c.Key) is { Type: not (InputType.Text or InputType.LongText) } field
                 && field.ToInput(required: false).TryRead(Readable(field, c.Value), out var value, out _) && value is not null
                     ? InputField.ToText(value)
                     : c.Value,
             StringComparer.Ordinal);
+
+    /// <summary>
+    /// Keeps the stored spelling of every value that a connector already reads as the given one, so that it is no change. A stored
+    /// value that a connector misreads, such as a port of "2222.0", does count as changed: correcting it changes where it connects.
+    /// </summary>
+    public static Dictionary<string, string> KeepStoredSpelling(
+        ConnectorDefinition definition, IReadOnlyDictionary<string, string> stored, IReadOnlyDictionary<string, string> given) =>
+        given.ToDictionary(
+            g => g.Key,
+            g => stored.TryGetValue(g.Key, out var before) && before is not null && FindConfigField(definition, g.Key) is { } field && IsReadTheSame(field, before, g.Value)
+                ? before
+                : g.Value,
+            StringComparer.Ordinal);
+
+    private static bool IsReadTheSame(ConnectionFieldDescriptor field, string stored, string given) =>
+        field.Type switch
+        {
+            InputType.YesNo => (stored is "1" or "0" ? stored == "1" : bool.TryParse(stored, out var yes) ? yes : (bool?)null) is { } before
+                && bool.TryParse(given, out var after) && before == after,
+            InputType.Choice => string.Equals(stored, given, StringComparison.OrdinalIgnoreCase),
+            InputType.WholeNumber => int.TryParse(stored, NumberStyles.Integer, CultureInfo.InvariantCulture, out var before)
+                && int.TryParse(given, NumberStyles.Integer, CultureInfo.InvariantCulture, out var after) && before == after,
+            _ => string.Equals(stored, given, StringComparison.Ordinal),
+        };
 
     /// <summary>
     /// The check of values that a request gives. A stored value that the request leaves alone is not looked at, so an older
@@ -287,7 +312,7 @@ public sealed class ConnectionSecretMaterialProvisioner
 
     /// <summary>Connectors have always read 1 and 0 as yes and no.</summary>
     private static string Readable(ConnectionFieldDescriptor field, string value) =>
-        field.Type != InputType.YesNo ? value : value.Trim() switch { "1" => "true", "0" => "false", _ => value };
+        field.Type != InputType.YesNo ? value : value?.Trim() switch { "1" => "true", "0" => "false", _ => value! };
 
     private static void ValidateConfigKeys(
         ConnectorDefinition definition, IReadOnlyDictionary<string, ConnectionFieldDescriptor> fieldsByKey, IReadOnlyDictionary<string, string> config)

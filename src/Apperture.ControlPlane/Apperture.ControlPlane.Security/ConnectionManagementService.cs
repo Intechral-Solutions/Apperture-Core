@@ -250,7 +250,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         // Request-only preparation: nothing here depends on the stored connection.
         Dictionary<string, string>? requestedConfig = request.Config is null
             ? null
-            : ConnectionSecretMaterialProvisioner.NormalizeToDeclaredFieldKeys(request.Config, def);
+            : ConnectionSecretMaterialProvisioner.ToStoredForm(def, ConnectionSecretMaterialProvisioner.NormalizeToDeclaredFieldKeys(request.Config, def));
 
         IReadOnlyDictionary<string, string>? secretValuesToApply = null;
         if (request.SecretValues is { Count: > 0 })
@@ -278,7 +278,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
 
                 var nextConfig = requestedConfig is null
                     ? new Dictionary<string, string>(fresh.Config, StringComparer.Ordinal)
-                    : new Dictionary<string, string>(requestedConfig, StringComparer.Ordinal);
+                    : ConnectionSecretMaterialProvisioner.KeepStoredSpelling(def, fresh.Config, requestedConfig);
 
                 // The references as stored, every key included: a key the connector no longer declares is kept (and can be
                 // cleared) rather than refused or dropped. They are never normalized or validated here, because a stored
@@ -297,14 +297,12 @@ public sealed class ConnectionManagementService : IConnectionManagementService
                         .OrderBy(k => k, StringComparer.Ordinal).ToList();
 
                 ApplyCampusNexusAuthModeDefault(def, nextConfig);
-                nextConfig = ConnectionSecretMaterialProvisioner.ToStoredForm(def, nextConfig);
                 var nameChanged = request.Name is not null && !string.Equals(request.Name, fresh.Name, StringComparison.Ordinal);
 
                 // The connector's defaults are applied to the stored config too before comparing: a legacy row that never stored
-                // the default, or wrote "True" for "true", must not make a request that changes nothing look like a change to it.
+                // the default must not make a request that changes nothing look like a change to it.
                 var baselineConfig = new Dictionary<string, string>(fresh.Config, StringComparer.Ordinal);
                 ApplyCampusNexusAuthModeDefault(def, baselineConfig);
-                baselineConfig = ConnectionSecretMaterialProvisioner.ToStoredForm(def, baselineConfig);
                 var configChanged = ChangedKeys(baselineConfig, nextConfig);
                 var refsChanged = ChangedKeys(fresh.SecretRefs, workingSecretRefs);
 

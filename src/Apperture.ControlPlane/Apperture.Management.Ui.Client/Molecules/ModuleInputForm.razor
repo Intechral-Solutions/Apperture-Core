@@ -6,6 +6,7 @@
 
 @code {
     private InputForm? _form;
+    private bool _removed;
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
 
     [Parameter, EditorRequired] public InputFormModel Model { get; set; } = default!;
@@ -21,7 +22,8 @@
     [Parameter] public EventCallback OnChanged { get; set; }
 
     /// <summary>Shows every problem and moves to the first one. True when the form can be sent.</summary>
-    public Task<bool> TrySendAsync() => _form?.TrySendAsync() ?? Task.FromResult(Model.TrySend());
+    /// <remarks>A page keeps its reference to a form that it no longer shows. What was missing there stops nothing.</remarks>
+    public Task<bool> TrySendAsync() => _removed ? Task.FromResult(true) : _form?.TrySendAsync() ?? Task.FromResult(Model.TrySend());
 
     protected override async Task OnInitializedAsync()
     {
@@ -39,5 +41,9 @@
     private void ReadZone() =>
         _zone = TimeZoneInfo.TryFindSystemTimeZoneById(DisplayTimeZone.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc;
 
-    public void Dispose() => DisplayTimeZone.Changed -= OnZoneChanged;
+    public void Dispose()
+    {
+        _removed = true;
+        DisplayTimeZone.Changed -= OnZoneChanged;
+    }
 }

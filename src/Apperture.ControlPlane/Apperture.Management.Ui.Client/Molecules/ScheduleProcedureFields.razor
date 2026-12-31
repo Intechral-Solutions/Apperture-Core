@@ -104,9 +104,7 @@
     public bool HasChanges => _form is { HasChanges: true } || ChosenProcedureId is not null;
 
     /// <summary>Shows every problem and moves to the first one. True when the inputs can be saved.</summary>
-    public Task<bool> TrySendAsync() =>
-        // The reference outlives a form that is no longer shown, so the model decides.
-        _form is { Specification.Fields.Count: > 0 } && _formView is not null ? _formView.TrySendAsync() : Task.FromResult(true);
+    public Task<bool> TrySendAsync() => _formView?.TrySendAsync() ?? Task.FromResult(true);
 
     /// <summary>The schedule was saved, so leaving the page loses nothing.</summary>
     public void MarkSaved() => _form?.MarkSaved();
