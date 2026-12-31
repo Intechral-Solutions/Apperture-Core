@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Apperture.Core.Domain.Connector;
 using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Xunit;
@@ -34,6 +36,33 @@ public sealed class InputSpecificationJsonTests
         read.Fields.Should().BeEquivalentTo(spec.Fields, o => o.WithStrictOrdering());
         read.Fields[2].Default.Should().Be(9007199254740993L);
     }
+
+    /// <summary>The way a form receives them: inside the answer of the Management API, written and read with the web defaults.</summary>
+    [Fact]
+    public void A_description_inside_a_larger_document_arrives_unchanged()
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var sent = new Envelope(InputSpecification.For<Small>(), new InputField { Name = "modules.test.apiKey", Type = InputType.Secret, Label = "Key", Required = true });
+
+        var read = JsonSerializer.Deserialize<Envelope>(JsonSerializer.Serialize(sent, web), web)!;
+
+        read.Inputs.Should().Be(sent.Inputs);
+        read.Field.Should().BeEquivalentTo(sent.Field);
+        JsonSerializer.Deserialize<Envelope>("{\"inputs\":null,\"field\":null}", web).Should().Be(new Envelope(null, null));
+        FluentActions.Invoking(() => JsonSerializer.Deserialize<Envelope>("{\"field\":{\"name\":\"a\",\"type\":\"hologram\"}}", web)).Should().Throw<InputSpecificationException>();
+    }
+
+    [Fact]
+    public void Every_field_of_every_built_in_connector_can_be_sent_to_the_form()
+    {
+        foreach (var connector in new[] { WellKnownConnectorDefinitions.CreatePlatformSql(), WellKnownConnectorDefinitions.CreatePlatformSftp() })
+        {
+            foreach (var field in connector.ConnectionFields.Select(f => f.ToInput(required: false)))
+                JsonSerializer.Deserialize<InputField>(JsonSerializer.Serialize(field)).Should().BeEquivalentTo(field);
+        }
+    }
+
+    private sealed record Envelope(InputSpecification? Inputs, InputField? Field);
 
     [Fact]
     public void A_description_that_was_read_back_checks_values_like_the_original()

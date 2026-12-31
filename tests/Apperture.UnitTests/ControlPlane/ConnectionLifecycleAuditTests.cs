@@ -1,3 +1,4 @@
+using Apperture.Shared.Kernel.Inputs;
 using Apperture.UnitTests.Governance;
 using System.Text.Json;
 using Apperture.ControlPlane.Security;
@@ -81,6 +82,8 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
             [
                 new ConnectionFieldDescriptor("Host", "Server", false),
                 new ConnectionFieldDescriptor("Database", "Database", false),
+                new ConnectionFieldDescriptor("Encrypt", "Encrypt", false) { Type = InputType.YesNo },
+                new ConnectionFieldDescriptor("Port", "Port", false) { Type = InputType.WholeNumber, Min = 1L, Max = 65535L },
                 new ConnectionFieldDescriptor("Password", "Password", true),
                 new ConnectionFieldDescriptor("Token", "Token", true)
             ],
@@ -197,6 +200,36 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
         await act.Should().ThrowAsync<InvalidOperationException>("the required host is missing");
         _unit.Actions.Should().BeEmpty();
         (await _db.Connections.CountAsync()).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("Encrypt", "perhaps")]
+    [InlineData("Port", "70000")]
+    public async Task A_value_that_is_not_of_the_kind_its_field_holds_is_refused_on_create_and_on_change(string field, string value)
+    {
+        var create = () => _sut.CreateConnectionAsync(new CreateConnectionRequest(
+            Sql, "Warehouse", new Dictionary<string, string> { ["Host"] = HostValue, [field] = value }, new Dictionary<string, string>())).AsTask();
+        await create.Should().ThrowAsync<InvalidConnectionRequestException>();
+        (await _db.Connections.CountAsync()).Should().Be(0);
+
+        var created = await CreateAsync();
+        var update = () => _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            null, new Dictionary<string, string> { ["Host"] = HostValue, [field] = value }, null)).AsTask();
+        await update.Should().ThrowAsync<InvalidConnectionRequestException>();
+    }
+
+    /// <summary>A connection saved before its fields had kinds must stay editable.</summary>
+    [Fact]
+    public async Task A_stored_value_that_no_longer_fits_does_not_stop_another_change()
+    {
+        var created = await CreateAsync();
+        var older = new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = "perhaps" };
+        await _repository.UpdateAsync(created with { Config = older });
+
+        var updated = await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            null, new Dictionary<string, string>(older) { ["Database"] = "Ops" }, null));
+
+        updated.Config["Database"].Should().Be("Ops");
     }
 
     // Update and rotation ---------------------------------------------------------------------------
