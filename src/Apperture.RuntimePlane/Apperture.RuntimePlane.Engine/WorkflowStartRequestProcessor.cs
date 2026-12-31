@@ -148,8 +148,10 @@ public sealed class WorkflowStartRequestProcessor
                 StepTimeLimitSettings.KeyOfStep(definition.Id.Value, stepName),
                 _logger,
                 cancellationToken);
-            var safeToRepeat = definition.StepsSafeToRepeat.Contains(stepName, StringComparer.Ordinal);
-            var begin = await _claims.SaveAsync(claim, (request, token) => StartStepAsync(request, stepName, safeToRepeat, token), cancellationToken);
+            var repeats = definition.StepsSafeToRepeat.Contains(stepName, StringComparer.Ordinal)
+                ? definition.StepRepeatLimits.GetValueOrDefault(stepName, StepRepeats.Default)
+                : 0;
+            var begin = await _claims.SaveAsync(claim, (request, token) => StartStepAsync(request, stepName, repeats, token), cancellationToken);
             if (!begin.Held)
                 return;
             if (begin.Value.Skipped)
@@ -313,7 +315,7 @@ public sealed class WorkflowStartRequestProcessor
     /// attempt, or an operator confirmed that the step is done.
     /// </summary>
     private async Task<StepBegin> StartStepAsync(
-        WorkflowStartRequestEntity request, string stepName, bool safeToRepeat, CancellationToken cancellationToken)
+        WorkflowStartRequestEntity request, string stepName, int repeats, CancellationToken cancellationToken)
     {
         var rows = await LoadAsync(request, cancellationToken);
         if (await IsCancelRequestedAsync(request.RunId, cancellationToken))
@@ -326,12 +328,12 @@ public sealed class WorkflowStartRequestProcessor
             .Where(x => x.WorkflowInstanceId == rows.Instance.Id && x.StepName == stepName)
             .ToListAsync(cancellationToken);
         var latest = attempts.Count == 0 ? 0 : attempts.Max(x => x.Attempt);
-        switch (InterruptedRuns.Decide(attempts, safeToRepeat))
+        switch (InterruptedRuns.Decide(attempts, repeats))
         {
             case StepStart.Skip:
                 return new StepBegin(Skipped: true);
             case StepStart.Hold:
-                var reason = safeToRepeat ? RunHoldReasonNames.InterruptedRepeatedly : RunHoldReasonNames.Interrupted;
+                var reason = repeats > 0 ? RunHoldReasonNames.InterruptedRepeatedly : RunHoldReasonNames.Interrupted;
                 return new StepBegin(Held: await ApplyHeldAsync(rows, stepName, latest, reason, cancellationToken));
         }
 

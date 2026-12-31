@@ -148,13 +148,23 @@ public sealed class WorkerHostStepHandlerStartupTests
     }
 
     [Fact]
-    public async Task Host_does_not_start_when_a_repeat_rule_names_no_step()
+    public async Task Host_does_not_start_when_a_repeat_rule_cannot_apply()
     {
-        using var host = BuildHost(new StartRecorder(), new TestModule("Test.One", ["A"], [], ["A"]) { SafeSteps = ["A", "a"] });
+        using var host = BuildHost(new StartRecorder(), new TestModule("Test.One", ["A", "B", "C"], ["Act"], ["A", "B", "C", "Act"])
+        {
+            SafeSteps = ["A", "B", "b"],
+            RepeatLimits = new() { ["A"] = 10, ["B"] = 11, ["C"] = 2 },
+            OperationRepeatLimit = 2
+        });
 
         var start = () => host.StartAsync();
 
-        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("'Test.One.Flow' says that 'a' is safe to repeat");
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Contain("'Test.One.Flow' says that 'b' is safe to repeat, which is not one of its steps")
+            .And.Contain("step 'B' repeats 11 times, which must be from 1 to 10")
+            .And.Contain("step 'C' has a number of repeats but is not marked")
+            .And.Contain("operation 'Test.One.Act' has a number of repeats but is not marked")
+            .And.NotContain("step 'A'");
     }
 
     [Fact]
@@ -210,13 +220,17 @@ public sealed class WorkerHostStepHandlerStartupTests
 
         public string[] SafeSteps { get; init; } = [];
 
+        public Dictionary<string, int> RepeatLimits { get; init; } = [];
+
+        public int? OperationRepeatLimit { get; init; }
+
         public override ModuleManifest GetManifest() => new(id, id, "1.0.0", "Test module");
 
         public override async IAsyncEnumerable<WorkflowDefinition> GetDefinitionsAsync(
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
-            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps) { StepTimeLimits = StepLimits, StepsSafeToRepeat = SafeSteps };
+            yield return new WorkflowDefinition(new WorkflowDefinitionId($"{id}.Flow"), "Flow", workflowModuleId ?? id, workflowSteps) { StepTimeLimits = StepLimits, StepsSafeToRepeat = SafeSteps, StepRepeatLimits = RepeatLimits };
         }
 
         public async IAsyncEnumerable<OperationDefinition> GetOperationsAsync(
@@ -224,7 +238,7 @@ public sealed class WorkerHostStepHandlerStartupTests
         {
             await Task.CompletedTask;
             foreach (var name in operations)
-                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, operationModuleId ?? id, OperationCategory.Command, null, []) { TimeLimit = OperationLimit };
+                yield return new OperationDefinition(new OperationId($"{id}.{name}"), name, operationModuleId ?? id, OperationCategory.Command, null, []) { TimeLimit = OperationLimit, RepeatLimit = OperationRepeatLimit };
         }
 
         public void RegisterStepHandlers(IStepHandlerRegistry registry)

@@ -125,8 +125,9 @@ public sealed class OperationStartRequestProcessor
             StepTimeLimitSettings.KeyOfOperation(definition.Id.Value),
             _logger,
             cancellationToken);
+        var repeats = definition.SafeToRepeat ? definition.RepeatLimit ?? StepRepeats.Default : 0;
         var begin = await _claims.SaveAsync(
-            claim, (request, token) => StartStepAsync(request, stepName, definition.SafeToRepeat, token), cancellationToken);
+            claim, (request, token) => StartStepAsync(request, stepName, repeats, token), cancellationToken);
         if (!begin.Held)
             return;
         if (begin.Value.Confirmed is { } confirmed)
@@ -294,7 +295,7 @@ public sealed class OperationStartRequestProcessor
     /// an operator confirmed that the step is done.
     /// </summary>
     private async Task<StepBegin> StartStepAsync(
-        OperationStartRequestEntity request, string stepName, bool safeToRepeat, CancellationToken cancellationToken)
+        OperationStartRequestEntity request, string stepName, int repeats, CancellationToken cancellationToken)
     {
         var rows = await LoadAsync(request, cancellationToken);
         if (await IsCancelRequestedAsync(request.RunId, cancellationToken))
@@ -307,12 +308,12 @@ public sealed class OperationStartRequestProcessor
             .Where(x => x.OperationInstanceId == rows.Instance.Id && x.StepName == stepName)
             .ToListAsync(cancellationToken);
         var latest = attempts.Count == 0 ? -1 : attempts.Max(x => x.Attempt); // The first attempt of an operation has always been 0.
-        switch (InterruptedRuns.Decide(attempts, safeToRepeat))
+        switch (InterruptedRuns.Decide(attempts, repeats))
         {
             case StepStart.Skip:
                 return new StepBegin(Confirmed: await FinishAsync(rows, stepName, RunOutputCapture.TryCapture(null), cancellationToken));
             case StepStart.Hold:
-                var reason = safeToRepeat ? RunHoldReasonNames.InterruptedRepeatedly : RunHoldReasonNames.Interrupted;
+                var reason = repeats > 0 ? RunHoldReasonNames.InterruptedRepeatedly : RunHoldReasonNames.Interrupted;
                 return new StepBegin(Held: ApplyHeld(rows, stepName, latest, reason));
         }
 

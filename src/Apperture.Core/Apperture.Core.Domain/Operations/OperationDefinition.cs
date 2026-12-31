@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Workflow;
 using Apperture.Shared.Kernel;
 using Apperture.Shared.Kernel.Inputs;
 
@@ -24,4 +25,10 @@ public sealed record OperationDefinition(
     /// is held until an operator decides.
     /// </summary>
     public bool SafeToRepeat { get; init; }
+
+    /// <summary>
+    /// How often the operation runs again by itself when it is safe to repeat, from 1 to <see cref="StepRepeats.Max"/>. Null for
+    /// <see cref="StepRepeats.Default"/>.
+    /// </summary>
+    public int? RepeatLimit { get; init; }
 }

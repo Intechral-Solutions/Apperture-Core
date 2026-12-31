@@ -436,19 +436,21 @@ A step is interrupted when its worker stops, crashes or loses the database for l
 | | After an interruption |
 |---|---|
 | The module says nothing | The run is **held**. An operator looks at what the step did, and then lets it run again, confirms that it is done, or cancels the run |
-| The step is safe to repeat | It starts again from its beginning, possibly on another worker. After three interruptions the run is held too |
+| The step is safe to repeat | It starts again from its beginning, possibly on another worker. After three repeats, the next interruption holds the run too |
 
 ```csharp
 new WorkflowDefinition(DefinitionId, "Nightly import", ModuleId, ["Load", "Save", "Report"])
 {
-    StepsSafeToRepeat = ["Load", "Report"]
+    StepsSafeToRepeat = ["Load", "Report"],
+    StepRepeatLimits = new Dictionary<string, int> { ["Load"] = 5 }   // only when three does not fit
 };
 
 new OperationDefinition(id, "Refresh", ModuleId, OperationCategory.Command, null, []) { SafeToRepeat = true };
 ```
 
 - **Say that a step is safe to repeat only when it is.** A second run must do no harm, also when the first one did all of its work or only half. Steps that only read are safe. A step that posts or sends something is safe when it checks what is already done, or gives the other system a key it can recognise, such as the run id with the step name. Apperture does not promise that an effect in another system happens only once.
-- **A name that is not one of the workflow's steps** stops the worker from starting.
+- **The number of repeats** is three unless you set another, from 1 to 10. For an operation it is `RepeatLimit`. It counts interruptions since an operator last decided. A step that fails is never repeated by itself.
+- **The worker does not start** when a rule names a step that the workflow does not have, or gives a number to a step that is not marked as safe.
 - **`context.Attempt`** is 1 the first time and counts up. Use it in messages, not to decide what is already done.
 - **When a step cannot tell whether its work was done,** for example because a call that posts something timed out, throw `StepOutcomeUnknownException`. The run is held at once, also for a step that is safe to repeat. The message is shown to the operator, so say what to check, and put no secrets in it.
 

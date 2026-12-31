@@ -42,11 +42,21 @@ public sealed partial class StartRequestClaimSqlServerTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public async Task A_step_that_is_safe_to_repeat_is_held_after_its_third_interruption(bool workflow, bool rcsi)
+    public Task A_step_that_is_safe_to_repeat_is_held_after_three_repeats(bool workflow, bool rcsi) => IsHeldAfterAsync(workflow, rcsi, null, 3);
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 1)]
+    [InlineData(true, 4)]
+    [InlineData(false, 4)]
+    public Task A_module_sets_how_often_a_step_repeats(bool workflow, int limit) => IsHeldAfterAsync(workflow, rcsi: true, limit, limit);
+
+    private static async Task IsHeldAfterAsync(bool workflow, bool rcsi, int? limit, int repeats)
     {
         await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        bench.RepeatLimit = limit;
         await bench.SeedAsync();
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i <= repeats; i++) // The first attempt and its repeats.
             await InterruptAsync(bench, bench.FirstStep);
         var calls = new List<string>();
 
@@ -55,11 +65,11 @@ public sealed partial class StartRequestClaimSqlServerTests
         calls.Should().BeEmpty();
         var state = await bench.ReadAsync();
         state.Statuses.Should().AllBe("held");
-        state.Steps.Should().Equal(Enumerable.Range(bench.FirstAttempt, 3).Select(x => $"{bench.FirstStep}:interrupted:{x}"));
+        state.Steps.Should().Equal(Enumerable.Range(bench.FirstAttempt, repeats + 1).Select(x => $"{bench.FirstStep}:interrupted:{x}"));
         (await HoldReasonAsync(bench)).Should().Be(RunHoldReasonNames.InterruptedRepeatedly);
 
         // A decision starts the count again.
-        await DecideAsync(bench, new HeldStepDecision(bench.FirstStep, bench.FirstAttempt + 2, StepDecisionNames.Repeat, null));
+        await DecideAsync(bench, new HeldStepDecision(bench.FirstStep, bench.FirstAttempt + repeats, StepDecisionNames.Repeat, null));
         await InterruptAsync(bench, bench.FirstStep);
         await ContinueAsync(bench, calls);
 

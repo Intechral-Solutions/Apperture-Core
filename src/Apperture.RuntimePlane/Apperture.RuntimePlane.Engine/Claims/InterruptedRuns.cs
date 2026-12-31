@@ -20,9 +20,6 @@ internal enum StepStart
 
 internal static class InterruptedRuns
 {
-    /// <summary>A step that is safe to repeat is held when it was interrupted this many times since an operator last decided about it.</summary>
-    public const int MaxInterruptions = 3;
-
     public const string ParkRejectedMessage = "The run was held for an operator before it could be parked.";
 
     public const string StepMessage =
@@ -35,13 +32,14 @@ internal static class InterruptedRuns
     /// <summary>
     /// What to do with a step, given the attempts there were. Decided when a step begins, because every way in which a run continues passes there.
     /// </summary>
-    public static StepStart Decide(IReadOnlyCollection<IStepAttempt> attempts, bool safeToRepeat)
+    /// <param name="repeats">How often the step may run again since an operator last decided about it. 0 when it is not safe to repeat.</param>
+    public static StepStart Decide(IReadOnlyCollection<IStepAttempt> attempts, int repeats)
     {
         if (attempts.MaxBy(x => x.Attempt)?.Decision == StepDecisionNames.Done)
             return StepStart.Skip;
 
         var undecided = attempts.Count(x => x is { Status: WorkflowLifecycleStatusNames.Interrupted, Decision: null });
-        return undecided == 0 || (safeToRepeat && undecided < MaxInterruptions) ? StepStart.Run : StepStart.Hold;
+        return undecided <= repeats ? StepStart.Run : StepStart.Hold;
     }
 
     /// <summary>

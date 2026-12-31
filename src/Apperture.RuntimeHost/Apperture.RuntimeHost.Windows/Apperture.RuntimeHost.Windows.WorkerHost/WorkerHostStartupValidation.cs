@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Workflow;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Application.Execution;
 using Apperture.Core.Application.PlatformEvents;
@@ -112,14 +113,34 @@ internal static class WorkerHostStartupValidation
 
     private static void ThrowIfRepeatRulesInvalid(IReadOnlyList<IModule> modules)
     {
-        var unknown = modules
-            .SelectMany(m => DrainDefinitions(m).GetAwaiter().GetResult())
-            .SelectMany(d => d.StepsSafeToRepeat
-                .Where(step => !d.StepNames.Contains(step, StringComparer.Ordinal))
-                .Select(step => $"workflow '{d.Id.Value}' says that '{step}' is safe to repeat, which is not one of its steps"))
-            .ToList();
-        if (unknown.Count > 0)
-            throw new InvalidOperationException("The worker cannot start because of these repeat rules: " + string.Join("; ", unknown) + ".");
+        var problems = new List<string>();
+        foreach (var m in modules)
+        {
+            foreach (var d in DrainDefinitions(m).GetAwaiter().GetResult())
+            {
+                foreach (var stepName in d.StepsSafeToRepeat.Where(x => !d.StepNames.Contains(x, StringComparer.Ordinal)))
+                    problems.Add($"workflow '{d.Id.Value}' says that '{stepName}' is safe to repeat, which is not one of its steps");
+                foreach (var (stepName, limit) in d.StepRepeatLimits)
+                    Check($"workflow '{d.Id.Value}', step '{stepName}'", limit, d.StepsSafeToRepeat.Contains(stepName, StringComparer.Ordinal));
+            }
+
+            foreach (var o in DrainOperations(m).GetAwaiter().GetResult())
+            {
+                if (o.RepeatLimit is { } limit)
+                    Check($"operation '{o.Id.Value}'", limit, o.SafeToRepeat);
+            }
+        }
+
+        if (problems.Count > 0)
+            throw new InvalidOperationException("The worker cannot start because of these repeat rules: " + string.Join("; ", problems) + ".");
+
+        void Check(string what, int limit, bool safeToRepeat)
+        {
+            if (!safeToRepeat)
+                problems.Add($"{what} has a number of repeats but is not marked as safe to repeat");
+            else if (limit is < 1 or > StepRepeats.Max)
+                problems.Add($"{what} repeats {limit} times, which must be from 1 to {StepRepeats.Max}");
+        }
     }
 
     public static void ValidateHandlerOwnership(IStepHandlerRegistry registry, IReadOnlyList<IModule> modules)
