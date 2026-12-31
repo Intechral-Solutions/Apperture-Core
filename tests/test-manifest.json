@@ -100,8 +100,8 @@
     },
     {
       "id": "rt-launch-inputs", "kind": "mapped",
-      "paths": ["src/Apperture.Shared/Apperture.Shared.Kernel/Inputs/**", "**/LaunchInput*.cs", "**/LaunchFieldTokens.cs", "**/ModuleInputValidator.cs", "**/IntegrationProcedureLaunchBody.cs", "**/DeclaredInputs.cs", "src/Apperture.Modules/**/*Inputs.cs"],
-      "tests": ["InputValueTests", "InputClassTests", "InputSpecificationFaultTests", "InputSpecificationJsonTests", "InputCheckTests", "ModuleInputStartupTests", "LaunchRefusalTests", "DeclaredInputContractTests", "TypedLaunchInputProcessorTests", "TypedLaunchInputSqlServerTests", "IntegrationProcedureServiceTests", "IntegrationProcedureTestHostTests", "WorkflowRetryServiceTests", "OperationItemRetryServiceTests", "ProcedureParameterFormTests"],
+      "paths": ["src/Apperture.Shared/Apperture.Shared.Kernel/Inputs/**", "**/LaunchInput*.cs", "**/LaunchFieldTokens.cs", "**/ModuleInputValidator.cs", "**/IntegrationProcedureLaunchBody.cs", "**/DeclaredInputs.cs", "src/Apperture.Modules/**/*Inputs.cs", "**/ProcedureStartAuthorizationService.cs", "**/ScheduleLaunchRules.cs", "**/ScheduleProcedures.cs", "**/ScheduleDispatchRunner.cs", "**/ScheduleProcedureFields.razor", "**/ProcedureParameterForm.razor"],
+      "tests": ["InputValueTests", "InputClassTests", "InputSpecificationFaultTests", "InputSpecificationJsonTests", "InputCheckTests", "ModuleInputStartupTests", "LaunchRefusalTests", "DeclaredInputContractTests", "TypedLaunchInputProcessorTests", "TypedLaunchInputSqlServerTests", "IntegrationProcedureServiceTests", "IntegrationProcedureTestHostTests", "WorkflowRetryServiceTests", "OperationItemRetryServiceTests", "ProcedureParameterFormTests", "InputFromSettingTests", "LaunchInputServiceTests", "ScheduleLaunchRulesTests", "ScheduleDispatchTests", "OneLaunchPathSqlServerTests", "ManagementHostScheduleInputsHttpTests", "ManagementClientScheduleInputsTests", "ScheduleProcedureFieldsTests", "RunRouteFamilyParityTests"],
       "reason": "how launch inputs are described, checked before a run exists, read back by the worker and shown on the form"
     },
     {

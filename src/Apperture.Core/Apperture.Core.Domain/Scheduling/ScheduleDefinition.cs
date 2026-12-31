@@ -38,4 +38,16 @@ public sealed record ScheduleDefinition(
     /// </para>
     /// </remarks>
     public ResourceContextId? ResourceContextId { get; init; }
+
+    /// <summary>
+    /// The procedure this schedule starts. Null for a schedule from before schedules named one: the only procedure that starts
+    /// its target is then used, and a target that several procedures start is held until one is chosen.
+    /// </summary>
+    public string? ProcedureId { get; init; }
+
+    /// <summary>
+    /// What was entered for the procedure's inputs, as a JSON object. Only that: a value that comes from a setting or a default
+    /// is worked out at every firing, so that it follows a change. Null when nothing was entered.
+    /// </summary>
+    public string? InputsJson { get; init; }
 }

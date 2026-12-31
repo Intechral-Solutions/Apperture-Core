@@ -617,7 +617,7 @@
     private IReadOnlyDictionary<string, object?>? ResolveParameters(ExecutionDescriptor descriptor)
     {
         if (descriptor.ProcedureDetail is not null)
-            return _procedureValues.Count == 0 ? null : _procedureValues;
+            return ProcedureParameterForm.EnteredValues(descriptor.ProcedureDetail.ParameterFields, _procedureValues);
 
         if (descriptor.Fields is { Count: > 0 })
         {
@@ -632,6 +632,10 @@
                         throw new InvalidOperationException($"Field '{field.Label}' is required.");
                     continue;
                 }
+
+                // Left alone, the default is not sent: the server fills it in and records it as the default.
+                if (raw == field.DefaultValue)
+                    continue;
 
                 dict[field.Key] = field.Type.ToLowerInvariant() switch
                 {

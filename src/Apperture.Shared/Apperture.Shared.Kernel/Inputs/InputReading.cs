@@ -104,4 +104,19 @@ public static class InputReading
             ? saved.ToDictionary(p => p.Key, p => (object?)p.Value, StringComparer.Ordinal)
             : null;
     }
+
+    /// <summary><see cref="ReadSaved"/> for values that someone may have damaged in the database. False when they are not a set of named values.</summary>
+    public static bool TryReadSaved(string? parametersJson, out IReadOnlyDictionary<string, object?>? saved)
+    {
+        try
+        {
+            saved = ReadSaved(parametersJson);
+            return true;
+        }
+        catch (JsonException)
+        {
+            saved = null;
+            return false;
+        }
+    }
 }

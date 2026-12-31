@@ -80,6 +80,8 @@ internal static class InputSpecificationJson
 
         if (field.PlatformSupplied)
             json.WriteBoolean("platformSupplied", true);
+        if (field.FromSetting is not null)
+            json.WriteString("fromSetting", field.FromSetting);
         json.WriteEndObject();
     }
 
@@ -140,7 +142,7 @@ internal static class InputSpecificationJson
             return null;
         }
 
-        string? label = null, help = null;
+        string? label = null, help = null, fromSetting = null;
         bool required = false, platformSupplied = false;
         object? @default = null, min = null, max = null;
         int? minLength = null, maxLength = null;
@@ -156,6 +158,7 @@ internal static class InputSpecificationJson
                 "help" => (help = Text(value)) is not null,
                 "required" => Flag(value, out required),
                 "platformSupplied" => Flag(value, out platformSupplied),
+                "fromSetting" => (fromSetting = Text(value)) is not null,
                 "default" => InputValueConverter.TryConvert(type, value, out @default, out _) && @default is not null,
                 "min" => InputValueConverter.TryConvert(type, value, out min, out _) && min is not null,
                 "max" => InputValueConverter.TryConvert(type, value, out max, out _) && max is not null,
@@ -182,6 +185,7 @@ internal static class InputSpecificationJson
             MaxLength = maxLength,
             Choices = choices,
             PlatformSupplied = platformSupplied,
+            FromSetting = fromSetting,
         };
     }
 

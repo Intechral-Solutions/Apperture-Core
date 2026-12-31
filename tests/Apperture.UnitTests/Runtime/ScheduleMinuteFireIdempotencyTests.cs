@@ -200,6 +200,7 @@ public sealed class ScheduleMinuteFireIdempotencyTests
         services.AddSingleton<ISchedulerHostIdentity>(new DefaultSchedulerHostIdentity(hostId));
         services.AddSingleton<ISchedulerClaimOptions>(new DefaultSchedulerClaimOptions(5));
         services.AddScheduleDispatchRunnerDependencies();
+        services.AddTestLaunchInputs();
         services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
         return services;
     }

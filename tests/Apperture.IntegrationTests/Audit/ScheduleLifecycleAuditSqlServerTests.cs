@@ -234,6 +234,7 @@ public sealed class ScheduleLifecycleAuditSqlServerTests : IAsyncLifetime
             db,
             new SqlResourceOwnershipMutationGate(db),
             principal,
+            new AnyScheduleMayStart(),
             unit);
 
     private static ScheduleDefinition NewDefinition(IntegrationId? integrationId, bool enabled = false) =>

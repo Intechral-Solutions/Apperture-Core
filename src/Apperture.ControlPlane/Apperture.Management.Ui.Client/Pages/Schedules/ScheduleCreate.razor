@@ -13,7 +13,7 @@
 <div class="p-4 ui-page-stack">
     <PageHeader Eyebrow="Integrations"
                 Title="Create schedule"
-                Subtitle="Define a new scheduled workflow or operation for an integration." />
+                Subtitle="Run a procedure of an integration on a recurring basis." />
 
     @if (!_capabilitiesLoaded)
     {
@@ -24,8 +24,10 @@
         <ForbiddenState Title="Not authorized"
                         Message="You do not have permission to create schedules." />
     }
-    else if (!string.IsNullOrEmpty(_error))
+    else
     {
+        @if (!string.IsNullOrEmpty(_error))
+        {
         <ErrorState Message="@_error">
             @if (_validationErrors is { Count: > 0 })
             {
@@ -37,12 +39,11 @@
                 </ul>
             }
         </ErrorState>
-    }
-    else
-    {
+        }
+
         <ManagementSection Title="Schedule definition"
                            Layer="ManagementSection.UiLayer.Detail"
-                           Help="@($"{Epic33UiDisplayHelpers.ScheduleActionExplanatoryText} Schedules are integration-owned — select an integration first, then workflow or operation targets from that integration's module.")">
+                           Help="@($"{Epic33UiDisplayHelpers.ScheduleActionExplanatoryText} Schedules are integration-owned — select an integration first, then one of its procedures.")">
             <form class="grid gap-4 md:grid-cols-2" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
                 <div class="space-y-3">
                     <div>
@@ -79,55 +80,9 @@
                         }
                     </div>
 
-                    <div>
-                        <label class="block text-xs text-muted">Target kind</label>
-                        <div class="text-xs text-muted mt-0.5">Target options are filtered to the selected integration's module.</div>
-                        <select class="ui-input mt-1 w-full text-sm"
-                                disabled="@string.IsNullOrWhiteSpace(_selectedIntegrationId)"
-                                @onchange="OnTargetKindChanged"
-                                value="@(_targetKind == 0 ? "0" : "1")">
-                            <option value="0">Workflow</option>
-                            <option value="1">Operation</option>
-                        </select>
-                    </div>
-
-                    @if (_targetKind == 0)
+                    @if (!string.IsNullOrWhiteSpace(_selectedIntegrationId))
                     {
-                        <div>
-                            <label class="block text-xs text-muted">Workflow</label>
-                            <select class="ui-input mt-1 w-full text-sm"
-                                    disabled="@(_workflows is null || string.IsNullOrWhiteSpace(_selectedIntegrationId))"
-                                    value="@(_selectedWorkflowId ?? "")"
-                                    @onchange="OnWorkflowChanged">
-                                <option value="">Select…</option>
-                                @if (_workflows is not null)
-                                {
-                                    @foreach (var w in _workflows)
-                                    {
-                                        <option value="@w.Id">@w.Name (@w.Id)</option>
-                                    }
-                                }
-                            </select>
-                        </div>
-                    }
-                    else
-                    {
-                        <div>
-                            <label class="block text-xs text-muted">Operation</label>
-                            <select class="ui-input mt-1 w-full text-sm"
-                                    disabled="@string.IsNullOrWhiteSpace(_selectedIntegrationId)"
-                                    value="@(_selectedOperationId ?? "")"
-                                    @onchange="OnOperationChanged">
-                                <option value="">Select…</option>
-                                @if (FilteredOperations is { } ops)
-                                {
-                                    @foreach (var op in ops)
-                                    {
-                                        <option value="@op.OperationDefinitionId">@op.DisplayName (@op.OperationDefinitionId)</option>
-                                    }
-                                }
-                            </select>
-                        </div>
+                        <ScheduleProcedureFields @ref="_procedure" IntegrationId="@_selectedIntegrationId" OnChanged="StateHasChanged" />
                     }
 
                     <div>
@@ -171,13 +126,9 @@
     private bool _capabilitiesLoaded;
     private OperatorCapabilitiesDto? _capabilities;
     private IReadOnlyList<IntegrationDto>? _integrations;
-    private IReadOnlyList<WorkflowDto>? _workflows;
-    private IReadOnlyList<OperationDefinitionDto>? _operations;
     private string? _selectedIntegrationId;
-    private string? _selectedWorkflowId;
-    private string? _selectedOperationId;
+    private ScheduleProcedureFields? _procedure;
     private bool _showAllIntegrations;
-    private int _targetKind; // 0 = Workflow, 1 = Operation
     private string _name = "";
     private string _recurrence = "";
     private string _timeZone = "";
@@ -185,18 +136,12 @@
     private bool _loading;
     private string? _error;
     private IReadOnlyList<string>? _validationErrors;
-    private IReadOnlyList<OperationDefinitionDto> FilteredOperations =>
-        _operations is null
-            ? Array.Empty<OperationDefinitionDto>()
-            : _operations.Where(DoesOperationMatchSelectedIntegration).ToList();
 
     private bool CanSubmit =>
         !string.IsNullOrWhiteSpace(_name) &&
         !string.IsNullOrWhiteSpace(_recurrence) &&
         !string.IsNullOrWhiteSpace(_selectedIntegrationId) &&
-        (_targetKind == 0
-            ? !string.IsNullOrWhiteSpace(_selectedWorkflowId)
-            : !string.IsNullOrWhiteSpace(_selectedOperationId));
+        _procedure is { Problems.Count: 0 };
 
     private IntegrationDto? SelectedIntegration =>
         string.IsNullOrEmpty(_selectedIntegrationId)
@@ -210,7 +155,6 @@
         if (_capabilities?.CanManageSchedules != true)
             return;
         await LoadIntegrationsAsync();
-        await LoadOperationsAsync();
     }
 
     private async Task LoadCapabilitiesAsync()
@@ -243,80 +187,19 @@
 
         // If the previously-selected integration fell out of the reloaded list (e.g. "Show all
         // integrations" was toggled off and the selection was from a different Context), it is no
-        // longer a valid choice -- clear it and its dependent selection state, mirroring the reset
-        // OnIntegrationChanged already performs when the integration changes.
+        // longer a valid choice.
         if (!string.IsNullOrEmpty(_selectedIntegrationId) &&
             !_integrations.Any(i => string.Equals(i.Id, _selectedIntegrationId, StringComparison.Ordinal)))
         {
             _selectedIntegrationId = null;
-            _selectedWorkflowId = null;
-            _workflows = null;
-            _selectedOperationId = null;
         }
     }
 
-    private async Task LoadOperationsAsync()
-    {
-        try
-        {
-            _operations = await Client.GetOperationsAsync();
-        }
-        catch
-        {
-            _operations = Array.Empty<OperationDefinitionDto>();
-        }
-    }
-
-    private void OnTargetKindChanged(ChangeEventArgs e)
-    {
-        _targetKind = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
-        _selectedWorkflowId = null;
-        _selectedOperationId = null;
-        _workflows = null;
-    }
-
-    private async Task OnIntegrationChanged(ChangeEventArgs e)
-    {
-        _selectedIntegrationId = e.Value?.ToString();
-        _selectedWorkflowId = null;
-        _workflows = null;
-        _selectedOperationId = null;
-        if (string.IsNullOrEmpty(_selectedIntegrationId))
-            return;
-
-        var selectedIntegration = _integrations?.FirstOrDefault(i =>
-            string.Equals(i.Id, _selectedIntegrationId, StringComparison.Ordinal));
-        if (selectedIntegration is null)
-            return;
-
-        try
-        {
-            _workflows = await Client.GetWorkflowsAsync(selectedIntegration.ModuleId);
-        }
-        catch
-        {
-            _workflows = Array.Empty<WorkflowDto>();
-        }
-    }
-
-    private void OnWorkflowChanged(ChangeEventArgs e) => _selectedWorkflowId = e.Value?.ToString();
-
-    private void OnOperationChanged(ChangeEventArgs e) => _selectedOperationId = e.Value?.ToString();
-
-    private bool DoesOperationMatchSelectedIntegration(OperationDefinitionDto operation)
-    {
-        if (string.IsNullOrWhiteSpace(_selectedIntegrationId))
-            return false;
-        var selectedIntegration = _integrations?.FirstOrDefault(i =>
-            string.Equals(i.Id, _selectedIntegrationId, StringComparison.Ordinal));
-        if (selectedIntegration is null)
-            return false;
-        return string.Equals(operation.ModuleId, selectedIntegration.ModuleId, StringComparison.Ordinal);
-    }
+    private void OnIntegrationChanged(ChangeEventArgs e) => _selectedIntegrationId = e.Value?.ToString();
 
     private async Task SubmitAsync()
     {
-        if (!CanSubmit)
+        if (!CanSubmit || _procedure is null)
             return;
 
         _loading = true;
@@ -332,33 +215,13 @@
                 return;
             }
 
-            string? targetConfig;
-            if (_targetKind == 0)
-            {
-                targetConfig = System.Text.Json.JsonSerializer.Serialize(new { workflowDefinitionId = _selectedWorkflowId });
-            }
-            else
-            {
-                var selectedOperation = _operations?.FirstOrDefault(o =>
-                    string.Equals(o.OperationDefinitionId, _selectedOperationId, StringComparison.Ordinal));
-                if (selectedOperation is not null &&
-                    !string.Equals(selectedOperation.ModuleId, selectedIntegration.ModuleId, StringComparison.Ordinal))
-                {
-                    _error = "Selected operation does not belong to the selected integration.";
-                    return;
-                }
-                targetConfig = System.Text.Json.JsonSerializer.Serialize(new { operationDefinitionId = _selectedOperationId });
-            }
-
             var request = new CreateIntegrationScheduleRequest(
                 _name.Trim(),
                 _recurrence.Trim(),
                 string.IsNullOrWhiteSpace(_timeZone) ? null : _timeZone.Trim(),
                 _enabled,
-                _targetKind,
-                targetConfig,
-                ExecutionPolicyRef: null,
-                RuntimePlaneId: "local");
+                ProcedureId: _procedure.ChosenProcedureId,
+                Inputs: _procedure.EnteredInputs);
 
             var created = await Client.CreateIntegrationScheduleAsync(selectedIntegration.Id, request);
             Nav.FollowTo($"/schedules/{Uri.EscapeDataString(created.Id)}");

@@ -477,6 +477,7 @@ public sealed partial class IntegrationRowLockSqlServerTests : IClassFixture<Int
                             db,
                             new SqlResourceOwnershipMutationGate(db),
                             principal,
+                            new AnyScheduleMayStart(),
                             NewUnit(db, principal))
                         .CreateScheduleWithAssignmentAsync(
                             new ScheduleDefinition(

@@ -2274,6 +2274,9 @@ namespace Apperture.Persistence.SqlServer.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<string>("InputSourcesJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("IntegrationId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -2850,6 +2853,9 @@ namespace Apperture.Persistence.SqlServer.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("InputsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("IntegrationId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -2867,6 +2873,10 @@ namespace Apperture.Persistence.SqlServer.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ProcedureId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("RecurrenceExpression")
                         .IsRequired()
@@ -3764,6 +3774,9 @@ namespace Apperture.Persistence.SqlServer.Migrations
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("InputSourcesJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("IntegrationId")
                         .HasMaxLength(64)

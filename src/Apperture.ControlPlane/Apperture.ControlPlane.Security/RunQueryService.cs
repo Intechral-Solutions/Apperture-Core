@@ -6,6 +6,7 @@ using Apperture.Core.Domain.Workflow;
 using Apperture.ModuleSdk.Abstractions;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Apperture.ControlPlane.Security;
@@ -22,6 +23,7 @@ public sealed class RunQueryService : IRunQueryService
     private readonly IWorkflowDefinitionResolver _workflowDefinitions;
     private readonly IRuntimeModuleCompositionQueryService _composition;
     private readonly IOperationItemStore? _operationItems;
+    private readonly IProcedureRegistryService? _procedures;
 
     public RunQueryService(
         AppertureDbContext db,
@@ -31,7 +33,8 @@ public sealed class RunQueryService : IRunQueryService
         IOperationRunReadAuthorizationService operationAuthz,
         IWorkflowDefinitionResolver workflowDefinitions,
         IRuntimeModuleCompositionQueryService composition,
-        IOperationItemStore? operationItems = null)
+        IOperationItemStore? operationItems = null,
+        IProcedureRegistryService? procedures = null)
     {
         _db = db;
         _operations = operations;
@@ -41,6 +44,7 @@ public sealed class RunQueryService : IRunQueryService
         _workflowDefinitions = workflowDefinitions;
         _composition = composition;
         _operationItems = operationItems;
+        _procedures = procedures;
     }
 
     public async ValueTask<IReadOnlyList<RunSummaryDto>> ListRunsAsync(RunQueryFilter? filter = null, CancellationToken cancellationToken = default)
@@ -459,7 +463,11 @@ public sealed class RunQueryService : IRunQueryService
                 r.IntegrationId,
                 r.ProcedureId,
                 await TryGetOperationItemizationSummaryAsync(r.Id, cancellationToken).ConfigureAwait(false),
-                r.ResourceContextId);
+                r.ResourceContextId,
+                DescribeInputs(
+                    request?.ParametersJson,
+                    request?.InputSourcesJson,
+                    await LaunchInputs.ForWorkflowAsync(_procedures, r.DefinitionId, r.ProcedureId, cancellationToken).ConfigureAwait(false)));
         }
 
         var operationInstance = await _db.OperationInstances.AsNoTracking()
@@ -542,7 +550,33 @@ public sealed class RunQueryService : IRunQueryService
             r.IntegrationId,
             r.ProcedureId,
             await TryGetOperationItemizationSummaryAsync(r.Id, cancellationToken).ConfigureAwait(false),
-            r.ResourceContextId);
+            r.ResourceContextId,
+            DescribeInputs(
+                opStartRequest?.ParametersJson,
+                opStartRequest?.InputSourcesJson,
+                await _operations.GetOperationAsync(new OperationId(r.DefinitionId), cancellationToken).ConfigureAwait(false) is { } operation
+                    ? await LaunchInputs.ForOperationAsync(_procedures, operation, r.ProcedureId, cancellationToken).ConfigureAwait(false)
+                    : null));
+    }
+
+    /// <summary>The saved values in the order of the form, then any that today's form no longer has.</summary>
+    private static IReadOnlyList<RunInputDto>? DescribeInputs(string? parametersJson, string? sourcesJson, InputSpecification? inputs)
+    {
+        if (InputReading.ReadSaved(parametersJson) is not { } saved)
+            return null;
+
+        var sources = InputSources.FromJson(sourcesJson);
+        var fields = (inputs?.Fields ?? []).Where(f => saved.ContainsKey(f.Name)).ToList();
+        return fields
+            .Select(f => new RunInputDto(f.Name, string.IsNullOrWhiteSpace(f.Label) ? f.Name : f.Label, ToText(saved[f.Name]), sources.GetValueOrDefault(f.Name)))
+            .Concat(saved.Keys.Except(fields.Select(f => f.Name), StringComparer.Ordinal)
+                .Select(name => new RunInputDto(name, name, ToText(saved[name]), sources.GetValueOrDefault(name))))
+            .ToList();
+
+        // JsonElement writes a text without quotes, a number as it was saved and yes or no as "True" or "False".
+        static string ToText(object? value) => value is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.True } ? "true"
+            : value is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.False } ? "false"
+            : value?.ToString() ?? "";
     }
 
     private async Task<RunOperationItemizationSummaryDto?> TryGetOperationItemizationSummaryAsync(

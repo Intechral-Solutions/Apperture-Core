@@ -174,6 +174,7 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.IntegrationId).HasMaxLength(64);
             e.Property(x => x.ProcedureId).HasMaxLength(128);
             e.Property(x => x.ParametersJson).HasColumnType("nvarchar(max)");
+            e.Property(x => x.InputSourcesJson).HasColumnType("nvarchar(max)");
             e.Property(x => x.Status).HasMaxLength(32);
             e.Property(x => x.RequestedBy).HasMaxLength(256);
             e.Property(x => x.ClaimedBy).HasMaxLength(128);
@@ -239,6 +240,7 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.IntegrationId).HasMaxLength(64);
             e.Property(x => x.ProcedureId).HasMaxLength(128);
             e.Property(x => x.ParametersJson).HasColumnType("nvarchar(max)");
+            e.Property(x => x.InputSourcesJson).HasColumnType("nvarchar(max)");
             e.Property(x => x.Status).HasMaxLength(32);
             e.Property(x => x.RequestedBy).HasMaxLength(256);
             e.Property(x => x.ClaimedBy).HasMaxLength(128);
@@ -945,6 +947,8 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.TimeZone).HasMaxLength(128);
             e.Property(x => x.TargetJobConfigurationJson).HasColumnType("nvarchar(max)");
             e.Property(x => x.ExecutionPolicyRef).HasMaxLength(256);
+            e.Property(x => x.ProcedureId).HasMaxLength(128);
+            e.Property(x => x.InputsJson).HasColumnType("nvarchar(max)");
             e.HasIndex(x => x.ResourceContextId).HasDatabaseName("IX_ScheduleDefinitions_ResourceContextId");
             e.HasOne<ResourceContextEntity>()
                 .WithMany()

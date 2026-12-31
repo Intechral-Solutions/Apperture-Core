@@ -43,6 +43,9 @@ public sealed record InputCheckResult(IReadOnlyDictionary<string, object?> Value
 {
     public bool IsValid => Problems.Count == 0;
 
+    /// <summary>Where each value came from: one of <see cref="InputSources"/> for every name in <see cref="Values"/> that is known.</summary>
+    public IReadOnlyDictionary<string, string> Sources { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Every problem in one line of text.</summary>
     public string Message => string.Join(" ", Problems.Select(p => p.Message));
 }

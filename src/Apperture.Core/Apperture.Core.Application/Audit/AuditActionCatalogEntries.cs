@@ -2652,6 +2652,19 @@ internal static class AuditActionCatalogEntries
         },
         new()
         {
+            Action = "scheduler.schedule.blocked_by_inputs",
+            Category = AuditCategories.Operations,
+            Severity = AuditSeverities.Standard,
+            TargetType = AuditTargetTypes.Schedule,
+            Basis = AuditBases.Telemetry,
+            WriteClass = AuditWriteClass.Telemetry,
+            IntroducedIn = "INP-1.2",
+            IntroducedAfterEpic37Migration = true,
+            OutcomeMap = Map(("blocked", AuditOutcomeCodes.Blocked)),
+            Writer = "ScheduleDispatchRunner.cs",
+        },
+        new()
+        {
             Action = "scheduler.schedule.legacy_without_integration",
             Category = AuditCategories.Operations,
             Severity = AuditSeverities.Standard,

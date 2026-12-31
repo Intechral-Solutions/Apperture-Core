@@ -260,6 +260,7 @@ public sealed class ScheduleDispatchAuditSqlServerTests : IClassFixture<AuditIso
         services.AddScoped<IIntegrationDispatchReadinessEvaluator, ReadyEvaluator>();
         if (logger is not null)
             services.AddSingleton(logger);
+        services.AddTestLaunchInputs();
         services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
 
         await using var scope = services.BuildServiceProvider().CreateAsyncScope();

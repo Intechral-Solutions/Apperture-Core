@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in progress`: built and tested locally, not merged |
+| Status | `merged` (PR #60, 2026-12-31) |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [NAV-2.0 design gate](nav2-design-gate.md), section 9 and fact 7 |
 
@@ -96,4 +96,8 @@ The run records are kept with the project's delivery evidence, outside this repo
 
 ## 6. Pull request and closure
 
-The pull request, its checks and the merge are recorded here after the merge.
+| | |
+|---|---|
+| PR | #60, head `a5ec6573ab90d54a5b3e3de5d1de0159fc97c53e`, base `59ee224c` |
+| Required checks at the PR head (run 52872807663) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `47c4186127a030461ba668252cd31b6411d21f03` (2026-12-31) |

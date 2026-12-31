@@ -104,12 +104,25 @@ public static class ProcedureLaunchOperatorUiHelpers
         return $"/execute?{string.Join("&", parts)}";
     }
 
+    /// <summary>Where a value of a run came from, in words. The codes are those the API returns.</summary>
+    public static string DescribeInputSource(string? source) =>
+        source switch
+        {
+            "entered" => "Entered when the run was started",
+            "schedule" => "Saved with the schedule",
+            "setting" => "From the integration's saved setting",
+            "default" => "Default",
+            "apperture" => "Set by Apperture",
+            _ => "Source not recorded",
+        };
+
+    /// <summary>What must be entered before anything is sent. A field left empty is fine when a saved setting or a default takes its place.</summary>
     public static IReadOnlyList<string> ValidateProcedureParameters(
         IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
         IReadOnlyDictionary<string, object?> values)
     {
         var errors = new List<string>();
-        foreach (var field in fields.Where(f => f.Required))
+        foreach (var field in fields.Where(f => f.Required && string.IsNullOrEmpty(f.DefaultJson)))
         {
             if (!values.TryGetValue(field.Key, out var value) || IsEmptyValue(value))
                 errors.Add($"{field.Label ?? field.Key} is required.");

@@ -57,6 +57,7 @@ public sealed class WorkerHostStartupDiTests
         services.AddWorkerHostIntegrationRepository();
 
         services.AddScheduleDispatchRunnerDependencies();
+        services.AddTestLaunchInputs();
         services.AddScoped<IScheduleDispatchRunner, ScheduleDispatchRunner>();
 
         var provider = services.BuildServiceProvider();

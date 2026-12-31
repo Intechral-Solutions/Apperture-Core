@@ -65,6 +65,8 @@ public sealed class SqlScheduleRepository : IScheduleRepository
         e.TargetJobType = (int)d.Target.JobType;
         e.TargetJobConfigurationJson = d.Target.JobConfiguration;
         e.ExecutionPolicyRef = d.ExecutionPolicyRef;
+        e.ProcedureId = d.ProcedureId;
+        e.InputsJson = d.InputsJson;
         e.Version = d.Version;
         e.IntegrationId = d.IntegrationId?.Value;
         // Ownership changes ONLY through the narrow SetResourceContextIdAsync method (added in CTX-3B
@@ -333,8 +335,13 @@ public sealed class SqlScheduleRepository : IScheduleRepository
         {
             if (state.NextDueUtc.HasValue) e.NextDueUtc = state.NextDueUtc;
             if (state.LastAttemptedUtc.HasValue) e.LastAttemptedUtc = state.LastAttemptedUtc;
-            if (state.LastOutcome is not null) e.LastOutcome = state.LastOutcome;
-            if (state.LastOutcomeReason is not null) e.LastOutcomeReason = state.LastOutcomeReason;
+            if (state.LastOutcome is not null)
+            {
+                // The reason belongs to the outcome. Kept on its own, it would explain a success with the last failure.
+                e.LastOutcome = state.LastOutcome;
+                e.LastOutcomeReason = state.LastOutcomeReason;
+            }
+
             if (state.LastSuccessfulDispatchUtc.HasValue) e.LastSuccessfulDispatchUtc = state.LastSuccessfulDispatchUtc;
         }
         await _db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -476,7 +483,9 @@ public sealed class SqlScheduleRepository : IScheduleRepository
             life)
         {
             ResourceContextId = new ResourceContextId(
-                string.IsNullOrWhiteSpace(e.ResourceContextId) ? ResourceContextIds.SharedValue : e.ResourceContextId)
+                string.IsNullOrWhiteSpace(e.ResourceContextId) ? ResourceContextIds.SharedValue : e.ResourceContextId),
+            ProcedureId = e.ProcedureId,
+            InputsJson = e.InputsJson,
         };
     }
 
@@ -497,6 +506,8 @@ public sealed class SqlScheduleRepository : IScheduleRepository
             TargetJobType = (int)d.Target.JobType,
             TargetJobConfigurationJson = d.Target.JobConfiguration,
             ExecutionPolicyRef = d.ExecutionPolicyRef,
+            ProcedureId = d.ProcedureId,
+            InputsJson = d.InputsJson,
             Version = d.Version
         };
         if (d.Lifecycle is { } life)

@@ -70,6 +70,31 @@ public sealed class WorkflowRetryServiceTests
         recorded.OutcomeCode.Should().Be(AuditOutcomeCodes.Requested);
     }
 
+    /// <summary>A setting that changed since the first run must not change its retry, and the retry still says where each value came from.</summary>
+    [Fact]
+    public async Task A_retry_keeps_the_values_and_sources_of_the_original_when_the_setting_has_changed()
+    {
+        const string emit = "modules.sample.helloworld.demo.emitNotificationOnComplete";
+        var db = NewDb();
+        SeedTerminalRun(db, "r1", "i1", "failed");
+        var original = SeedStartRequest(db, "r1", "i1", "failed");
+        original.ProcedureId = "Sample.HelloWorld.procedures.greet";
+        original.ParametersJson = """{"name":"Ada","emitDemoPlatformEvent":false}""";
+        original.InputSourcesJson = """{"name":"schedule","emitDemoPlatformEvent":"setting"}""";
+        await db.SaveChangesAsync();
+        var inputs = TestLaunchInputs.For(new SavedTestSettings().With(emit, true), new HelloWorldModule());
+
+        await CreateService(db, allowAuthz: true, inputs: inputs).RequestRetryAsync(new OperationRunId("r1"));
+
+        var retry = await db.WorkflowStartRequests.SingleAsync(x => x.RunId != "r1");
+        using var values = System.Text.Json.JsonDocument.Parse(retry.ParametersJson!);
+        values.RootElement.GetProperty("name").GetString().Should().Be("Ada");
+        values.RootElement.GetProperty("emitDemoPlatformEvent").GetBoolean().Should().BeFalse();
+        var sources = Apperture.Shared.Kernel.Inputs.InputSources.FromJson(retry.InputSourcesJson);
+        sources["name"].Should().Be("schedule");
+        sources["emitDemoPlatformEvent"].Should().Be("setting");
+    }
+
     [Fact]
     public async Task RequestRetryAsync_FromBlockedWorkRecovery_IsRecordedUnderTheRecoveryAction()
     {
@@ -247,9 +272,9 @@ public sealed class WorkflowRetryServiceTests
         saved.Should().Contain("\"name\":\"Ada\"").And.Contain("\"simulateFailure\":false").And.NotContain("removedSince");
     }
 
-    /// <summary>A schedule asks nobody for values, so its runs may lack a required one and must stay retryable.</summary>
+    /// <summary>A scheduled run from before schedules kept inputs may lack a required value. A retry could only fail again.</summary>
     [Fact]
-    public async Task RequestRetryAsync_AScheduledRunWithoutValues_MayBeRetried()
+    public async Task RequestRetryAsync_AScheduledRunWithoutARequiredValue_IsRefusedAndNamesIt()
     {
         var db = NewDb();
         SeedTerminalRun(db, "r1", "i1", "failed");
@@ -258,7 +283,10 @@ public sealed class WorkflowRetryServiceTests
         await db.SaveChangesAsync();
         var service = CreateService(db, allowAuthz: true, inputs: TestLaunchInputs.For(new HelloWorldModule()));
 
-        (await service.RequestRetryAsync(new OperationRunId("r1")))!.RunId.Should().NotBeNull();
+        var retry = async () => await service.RequestRetryAsync(new OperationRunId("r1"));
+
+        await retry.Should().ThrowAsync<InvalidOperationException>().WithMessage("*saved inputs no longer fit*name is required*");
+        (await db.WorkflowStartRequests.CountAsync()).Should().Be(1);
     }
 
     private static void SeedGreetRequest(AppertureDbContext db, string? parametersJson)
@@ -272,7 +300,7 @@ public sealed class WorkflowRetryServiceTests
         AppertureDbContext db,
         bool allowAuthz,
         RecordingAuditedUnitOfWork? unit = null,
-        ILaunchInputCheckService? inputs = null)
+        ILaunchInputService? inputs = null)
     {
         var definitionResolver = new StubDefinitionResolver(new WorkflowDefinition(
             WorkflowId,
@@ -290,7 +318,7 @@ public sealed class WorkflowRetryServiceTests
         IWorkflowRunRetryAuthorizationService authz,
         RecordingAuditedUnitOfWork unit,
         RecordingAuditEventWriter events,
-        ILaunchInputCheckService? inputs = null) =>
+        ILaunchInputService? inputs = null) =>
         new(db, authz, dispatch, unit, events, new SignedIn(), inputs ?? TestLaunchInputs.For());
 
     private static void SeedTerminalRun(AppertureDbContext db, string runId, string instanceId, string status, string? resourceContextId = null)

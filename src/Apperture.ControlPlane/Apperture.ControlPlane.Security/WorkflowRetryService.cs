@@ -1,5 +1,6 @@
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Procedures;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
@@ -24,7 +25,7 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
     private readonly IAuditedUnitOfWork _unit;
     private readonly IAuditEventWriter _events;
     private readonly IPrincipalContext _principal;
-    private readonly ILaunchInputCheckService _inputs;
+    private readonly ILaunchInputService _inputs;
 
     public WorkflowRetryService(
         AppertureDbContext db,
@@ -33,7 +34,7 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
         IAuditedUnitOfWork unit,
         IAuditEventWriter events,
         IPrincipalContext principal,
-        ILaunchInputCheckService inputs)
+        ILaunchInputService inputs)
     {
         _db = db;
         _authz = authz;
@@ -88,13 +89,10 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
                     throw new InvalidOperationException($"Original start context for run {runId.Value} could not be recovered.");
 
                 var saved = InputReading.ReadSaved(sourceRequest.ParametersJson);
-                // A schedule starts a run without asking anyone for values, so a retry of it cannot ask for them either.
-                var scheduled = string.Equals(originalRun.ExecutionOrigin, RunExecutionOriginNames.Schedule, StringComparison.Ordinal);
-                var check = await _inputs.CheckWorkflowAsync(
-                    originalRun.DefinitionId,
-                    sourceRequest.ProcedureId,
+                var check = await _inputs.RepeatAsync(
+                    new LaunchTarget(ProcedureLaunchKind.Workflow, originalRun.DefinitionId, sourceRequest.ProcedureId),
                     saved,
-                    InputCheckOptions.Retry with { RequireValues = !scheduled },
+                    InputSources.FromJson(sourceRequest.InputSourcesJson),
                     ct);
                 if (!check.IsValid)
                     throw new InvalidOperationException($"Run {runId.Value} cannot be retried because its saved inputs no longer fit. {check.Message}");
@@ -108,7 +106,8 @@ public sealed class WorkflowRetryService : IWorkflowRetryService
                         sourceRequest.IntegrationId,
                         sourceRequest.ProcedureId,
                         ExecutionOrigin: originalRun.ExecutionOrigin,
-                        RequestedBy: transaction.Actor.RecordedValue),
+                        RequestedBy: transaction.Actor.RecordedValue,
+                        InputSources: check.Sources),
                     ct);
 
                 if (dispatchResult is null)

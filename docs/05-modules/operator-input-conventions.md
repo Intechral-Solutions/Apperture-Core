@@ -2,7 +2,7 @@
 
 How a module asks people for values, and what Apperture does with the answers. This is the approved direction for RC1 (INP-1, [program gate](../01-architecture/rc1-program-gate.md) section 6.10).
 
-**Built today:** launch inputs (INP-1.1a) and the settings and connections of an integration (INP-1.1b), each described by a class. The module authoring guide shows how to write them: [launch inputs](module-authoring-guide.md#launch-inputs-operations-and-procedures), [settings and connections](module-authoring-guide.md#describe-settings-and-connections). Everything else here is planned, and names in samples of later packages are proposals.
+**Built today:** launch inputs (INP-1.1a), the settings and connections of an integration (INP-1.1b), each described by a class, and one way to work out the values of a run, whoever starts it (INP-1.2). The module authoring guide shows how to write them: [launch inputs](module-authoring-guide.md#launch-inputs-operations-and-procedures), [settings and connections](module-authoring-guide.md#describe-settings-and-connections). Everything else here is planned, and names in samples of later packages are proposals.
 
 ## Main rule
 
@@ -51,12 +51,12 @@ INP-1.1a provides short and long text, whole number, decimal, yes or no, one cho
 
 ## Rules for values
 
-1. **Order.** An operator's value beats a saved setting, which beats the module's default. The run records each value and its source (INP-1.2).
+1. **Order.** An operator's value beats a saved setting, which beats the module's default. The run records each value and its source. This holds for every way to start a run, schedules included.
 2. **Server check.** Types, limits, conditions, lookups and permissions are checked at submission, even if the form already checked them.
 3. **No magic numbers.** "No limit" is an explicit choice, never a zero.
 4. **Secrets.** A secret is always a reference. A launch form can offer a saved secret but never accepts a typed one.
 5. **Consequences first.** A procedure that changes outside data can supply a preview, such as "75 files, oldest from March", shown before launch.
-6. **Changes over time.** Adding an optional field is safe. Renaming one must state its old name. A schedule whose saved values no longer fit is held and reported, not run.
+6. **Changes over time.** Adding an optional field is safe. Renaming one must state its old name. A schedule whose saved values no longer fit starts no run, names the input, and runs again at its next time once it is corrected.
 
 ## Wizards (INP-1.5)
 

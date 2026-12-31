@@ -127,14 +127,19 @@ internal static class InputClassReader
             || (start is not null && !canBeNull && valueType.IsValueType && Equals(startingValue, Activator.CreateInstance(valueType)));
         var optional = canBeNull || input?.Optional == true || type == InputType.YesNo;
         var @default = untouched && (!optional || start is string) ? null : start;
+        var setting = LinkedSetting(property, name, faults);
 
-        return new InputField
+        // An input that states no default of its own takes the setting's, so the description alone says what a run will use.
+        if (@default is null && setting is { Type: not InputType.Secret } && setting.Type == type)
+            @default = setting.Default;
+
+        var field = new InputField
         {
             Name = name,
             Type = type,
             Label = input?.Label ?? Words(property.Name),
             Help = input?.Help,
-            Required = mandatory || (!optional && @default is null),
+            Required = (mandatory || !optional) && @default is null,
             Default = @default,
             Min = Limit(name, valueType, type, range?.Min, "smallest", faults) ?? NarrowestWhole(valueType, "MinValue"),
             Max = Limit(name, valueType, type, range?.Max, "largest", faults) ?? NarrowestWhole(valueType, "MaxValue"),
@@ -144,7 +149,27 @@ internal static class InputClassReader
                 ? Enum.GetNames(valueType).Select(n => new InputChoice(n)).ToList()
                 : type == InputType.Choice ? choices!.Values.Select(v => new InputChoice(v)).ToList() : [],
             PlatformSupplied = input?.PlatformSupplied == true,
+            FromSetting = setting?.Name,
         };
+        if (setting is not null)
+            faults.AddRange(field.FindSettingFaults(setting).Select(m => new InputProblem(name, m)));
+        return field;
+    }
+
+    /// <summary>The setting that an input names, read from its class without following any link that class may hold itself.</summary>
+    private static InputField? LinkedSetting(PropertyInfo property, string name, List<InputProblem> faults)
+    {
+        if (property.GetCustomAttribute<FromSettingAttribute>() is not { } link)
+            return null;
+
+        // Reported when the settings class is used itself. Here it only means that there is nothing to link to.
+        var ignored = new List<InputProblem>();
+        var target = link.Settings?.GetProperty(link.Property ?? "", BindingFlags.Public | BindingFlags.Instance);
+        var sample = target is null || target.IsDefined(typeof(FromSettingAttribute)) ? null : CreateSample(link.Settings!, ignored);
+        var setting = sample is null ? null : ReadField(target!, sample, new NullabilityInfoContext(), ignored);
+        if (setting is null)
+            faults.Add(new InputProblem(name, $"Input '{name}' takes its value from the setting '{link.Settings?.Name}.{link.Property}', which is not a setting that can be read."));
+        return setting;
     }
 
     private static InputType? TypeOf(Type type, bool longText, bool hasChoices)

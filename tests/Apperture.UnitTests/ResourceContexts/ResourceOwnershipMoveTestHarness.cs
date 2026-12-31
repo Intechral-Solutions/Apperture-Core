@@ -112,6 +112,7 @@ public sealed class ResourceOwnershipMoveTestHarness : IAsyncDisposable
             _db,
             ownershipGate,
             new FixedPrincipalContext(),
+            new AnyScheduleMayStart(),
             new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
 
         Service = new ResourceOwnershipMoveService(

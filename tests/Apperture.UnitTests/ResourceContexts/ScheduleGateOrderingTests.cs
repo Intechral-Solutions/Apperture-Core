@@ -78,6 +78,7 @@ public sealed class ScheduleGateOrderingTests : IAsyncDisposable
             _db,
             new SqlResourceOwnershipMutationGate(_db),
             new ActingPrincipalContext(),
+            new AnyScheduleMayStart(),
             new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
 
         var recordingResourceContextRepository = new RecordingResourceContextRepository(new SqlResourceContextRepository(_db), _tracker);
@@ -93,6 +94,7 @@ public sealed class ScheduleGateOrderingTests : IAsyncDisposable
             _db,
             Gate,
             new ActingPrincipalContext(),
+            new AnyScheduleMayStart(),
             new Apperture.UnitTests.Audit.RecordingAuditedUnitOfWork());
     }
 

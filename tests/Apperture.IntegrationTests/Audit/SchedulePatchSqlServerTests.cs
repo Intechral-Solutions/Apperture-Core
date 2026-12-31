@@ -330,6 +330,7 @@ public sealed class SchedulePatchSqlServerTests : IClassFixture<SchedulePatchSql
             db,
             new SqlResourceOwnershipMutationGate(db),
             principal,
+            new AnyScheduleMayStart(),
             NewUnit(db, principal));
 
     private static Task<ScheduleDefinition> Patch(AuditSqlScratch scratch, IPrincipalContext principal, string id, SchedulePatch patch) =>

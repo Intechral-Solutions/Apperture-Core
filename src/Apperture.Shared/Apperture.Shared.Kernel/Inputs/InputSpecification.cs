@@ -69,13 +69,29 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
 
     /// <summary>
     /// Reads each value as its declared type, fills in defaults and reports every problem together. Values may be .NET values or
-    /// <see cref="System.Text.Json.JsonElement"/>s.
+    /// <see cref="System.Text.Json.JsonElement"/>s. Settings are not looked at: see <see cref="Resolve"/>.
     /// </summary>
-    public InputCheckResult Check(IReadOnlyDictionary<string, object?>? values, InputCheckOptions options)
+    public InputCheckResult Check(IReadOnlyDictionary<string, object?>? values, InputCheckOptions options) =>
+        Resolve(values, options, InputSources.Entered, null);
+
+    /// <summary>
+    /// Works out every value of a run and where it came from, in this order: what was given, the integration's saved setting, the
+    /// default. All problems are reported together.
+    /// </summary>
+    /// <param name="values">What was given. Blank values count as not given.</param>
+    /// <param name="options">What to check.</param>
+    /// <param name="givenSource">Where the given values came from: one of <see cref="InputSources"/>.</param>
+    /// <param name="savedSettings">The setting saved under a name, or null when none is saved. Null when no settings apply.</param>
+    public InputCheckResult Resolve(
+        IReadOnlyDictionary<string, object?>? values,
+        InputCheckOptions options,
+        string givenSource,
+        Func<string, SavedSetting?>? savedSettings)
     {
         ThrowIfFaulty();
         var given = values ?? new Dictionary<string, object?>();
         var result = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
         var problems = new List<InputProblem>();
 
         foreach (var name in given.Keys)
@@ -99,19 +115,41 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
                 continue;
             }
 
+            var source = field.PlatformSupplied ? InputSources.Apperture : givenSource;
+            if (field.FromSetting is not null && savedSettings is not null && (value is null || (value is string text && string.IsNullOrWhiteSpace(text))))
+            {
+                value = null;
+                if (savedSettings(field.FromSetting) is { } saved)
+                {
+                    source = InputSources.Setting;
+                    var reason = saved.Problem;
+                    if (reason is null && !field.TryRead(saved.Value, out value, out var unreadable))
+                        reason = unreadable!.Message;
+                    if (reason is not null)
+                    {
+                        problems.Add(new InputProblem(field.Name, $"{field.DisplayName} comes from the setting '{field.FromSetting}', whose saved value cannot be used. {reason}"));
+                        continue;
+                    }
+                }
+            }
+
             if (value is null)
             {
                 if (field.Default is not null && !field.PlatformSupplied)
+                {
                     result[field.Name] = field.Default;
+                    sources[field.Name] = InputSources.Default;
+                }
                 else if (field.Required && options.RequireValues)
                     problems.Add(new InputProblem(field.Name, $"{field.DisplayName} is required."));
                 continue;
             }
 
             result[field.Name] = value;
+            sources[field.Name] = source;
         }
 
-        return new InputCheckResult(result, problems);
+        return new InputCheckResult(result, problems) { Sources = sources };
     }
 
     public bool Equals(InputSpecification? other) =>

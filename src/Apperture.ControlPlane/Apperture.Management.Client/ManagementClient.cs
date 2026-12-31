@@ -1194,7 +1194,7 @@ public sealed class ManagementClient : IManagementClient
             request,
             ApiJsonReadOptions,
             cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        await EnsureScheduleSavedAsync(response, cancellationToken).ConfigureAwait(false);
         var result = await response.Content.ReadFromJsonAsync<ScheduleDto>(ApiJsonReadOptions, cancellationToken).ConfigureAwait(false);
         return result ?? throw new InvalidOperationException("Unexpected null response from CreateIntegrationSchedule.");
     }
@@ -1215,7 +1215,7 @@ public sealed class ManagementClient : IManagementClient
     public async Task EnableScheduleAsync(string id, CancellationToken cancellationToken = default)
     {
         var response = await _http.PostAsync($"schedules/{Uri.EscapeDataString(id)}/enable", content: null, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessOrThrowAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DisableScheduleAsync(string id, CancellationToken cancellationToken = default)
@@ -1242,12 +1242,12 @@ public sealed class ManagementClient : IManagementClient
             request.TargetJobConfiguration,
             request.ExecutionPolicyRef,
             RuntimePlaneId = request.RuntimePlaneId ?? "local",
-            request.IntegrationId
+            request.IntegrationId,
+            request.ProcedureId,
+            request.Inputs
         };
         var response = await _http.PostAsJsonAsync("schedules", body, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            throw await ParseValidationExceptionAsync(response, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        await EnsureScheduleSavedAsync(response, cancellationToken).ConfigureAwait(false);
         var created = await response.Content.ReadFromJsonAsync<ScheduleDto>(cancellationToken).ConfigureAwait(false);
         return created ?? throw new InvalidOperationException("Server returned no schedule body.");
     }
@@ -1259,14 +1259,21 @@ public sealed class ManagementClient : IManagementClient
             request.Name,
             request.RecurrenceExpression,
             request.TimeZone,
-            request.Enabled
+            request.Enabled,
+            request.ProcedureId,
+            request.Inputs
         };
         var response = await _http.PatchAsJsonAsync($"schedules/{Uri.EscapeDataString(id)}", body, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            throw await ParseValidationExceptionAsync(response, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        await EnsureScheduleSavedAsync(response, cancellationToken).ConfigureAwait(false);
         var updated = await response.Content.ReadFromJsonAsync<ScheduleDto>(cancellationToken).ConfigureAwait(false);
         return updated ?? throw new InvalidOperationException("Server returned no schedule body.");
+    }
+
+    private static async Task EnsureScheduleSavedAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+            throw await ParseValidationExceptionAsync(response, cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessOrThrowAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<ScheduleValidationException> ParseValidationExceptionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -1280,6 +1287,10 @@ public sealed class ManagementClient : IManagementClient
                 foreach (var e in arr.EnumerateArray())
                     if (e.ValueKind == JsonValueKind.String)
                         errors.Add(e.GetString() ?? "Unknown error");
+            }
+            else if (json.TryGetProperty("error", out var single) && single.ValueKind == JsonValueKind.String)
+            {
+                errors.Add(single.GetString()!);
             }
         }
         catch

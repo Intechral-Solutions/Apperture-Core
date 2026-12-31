@@ -3,6 +3,7 @@ using System.Text;
 using Apperture.Core.Application.Audit;
 using Apperture.Core.Application.OperationItems;
 using Apperture.Core.Application.Services;
+using Apperture.Core.Domain.Procedures;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Persistence.SqlServer;
 using Apperture.RuntimePlane.Abstractions;
@@ -103,7 +104,7 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
     private readonly IWorkflowRunRetryAuthorizationService _retryAuthz;
     private readonly IWorkflowStartDispatchService _dispatch;
     private readonly IAuditedUnitOfWork _unit;
-    private readonly ILaunchInputCheckService _inputs;
+    private readonly ILaunchInputService _inputs;
 
     public OperationItemRetryService(
         AppertureDbContext db,
@@ -114,7 +115,7 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
         IWorkflowRunRetryAuthorizationService retryAuthz,
         IWorkflowStartDispatchService dispatch,
         IAuditedUnitOfWork unit,
-        ILaunchInputCheckService inputs)
+        ILaunchInputService inputs)
     {
         _db = db;
         _items = items;
@@ -330,11 +331,9 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
         }
 
         var procedureId = plan.ProcedureId ?? group.ProcedureId;
-        var check = await _inputs.CheckWorkflowAsync(
-            plan.WorkflowDefinitionId.Value,
-            procedureId,
+        var check = await _inputs.ResolvePlatformStartAsync(
+            new LaunchTarget(ProcedureLaunchKind.Workflow, plan.WorkflowDefinitionId.Value, procedureId),
             plan.Parameters,
-            InputCheckOptions.PlatformStart,
             cancellationToken).ConfigureAwait(false);
         if (!check.IsValid)
         {
@@ -360,7 +359,8 @@ public sealed class OperationItemRetryService : IOperationItemRetryService
                 IntegrationId: plan.IntegrationId ?? group.IntegrationId,
                 ProcedureId: procedureId,
                 ExecutionOrigin: RunExecutionOriginNames.Manual,
-                RequestedBy: actorId),
+                RequestedBy: actorId,
+                InputSources: check.Sources),
             cancellationToken).ConfigureAwait(false);
 
         if (dispatchResult is null)

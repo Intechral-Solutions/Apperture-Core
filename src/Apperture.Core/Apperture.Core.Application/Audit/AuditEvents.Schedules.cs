@@ -62,7 +62,9 @@ public static partial class AuditEvents
         bool enabled,
         string? runtimePlaneId,
         int assignmentsCreated,
-        string? resourceContextId)
+        string? resourceContextId,
+        string? procedureId = null,
+        IReadOnlyList<string>? inputNames = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(assignmentsCreated);
         return AuditEvent.Create(
@@ -74,12 +76,14 @@ public static partial class AuditEvents
                 ("integrationId", integrationId),
                 ("enabled", enabled),
                 ("runtimePlaneId", BoundedId(runtimePlaneId)),
-                ("assignmentsCreated", assignmentsCreated)),
+                ("assignmentsCreated", assignmentsCreated),
+                ("procedureId", BoundedId(procedureId)),
+                ("inputNames", DescribeParameters(inputNames).Names)),
             ScheduleRelated(scheduleId, resourceContextId));
     }
 
     /// <summary>
-    /// A schedule's name, recurrence or time zone changed without a change of the enabled flag. <paramref name="changed"/> names
+    /// A schedule's name, recurrence, time zone, procedure or inputs changed without a change of the enabled flag. <paramref name="changed"/> names
     /// the fields that differ (never their values) and is never empty.
     /// </summary>
     public static AuditEvent ScheduleUpdated(
@@ -87,14 +91,15 @@ public static partial class AuditEvents
         string name,
         string? integrationId,
         IReadOnlyList<string> changed,
-        string? resourceContextId)
+        string? resourceContextId,
+        IReadOnlyList<string>? inputNames = null)
     {
         var fields = ValidatedChanges(changed, AuditDetailSchemas.ScheduleChangeFields, "schedule", requireAny: true);
         return AuditEvent.Create(
             AuditActionCatalog.Default.Get(AuditActionNames.ScheduleUpdated),
             Target(AuditTargetTypes.Schedule, scheduleId),
             AuditOutcomeCodes.Succeeded,
-            Fields(("name", name), ("integrationId", integrationId), ("changed", fields)),
+            Fields(("name", name), ("integrationId", integrationId), ("changed", fields), ("inputNames", DescribeParameters(inputNames).Names)),
             ScheduleRelated(scheduleId, resourceContextId));
     }
 
@@ -108,14 +113,15 @@ public static partial class AuditEvents
         string name,
         string? integrationId,
         IReadOnlyList<string> changed,
-        string? resourceContextId)
+        string? resourceContextId,
+        IReadOnlyList<string>? inputNames = null)
     {
         var fields = ValidatedChanges(changed, AuditDetailSchemas.ScheduleChangeFields, "schedule", requireAny: false);
         return AuditEvent.Create(
             AuditActionCatalog.Default.Get(enabled ? AuditActionNames.ScheduleEnabled : AuditActionNames.ScheduleDisabled),
             Target(AuditTargetTypes.Schedule, scheduleId),
             AuditOutcomeCodes.Succeeded,
-            Fields(("name", name), ("integrationId", integrationId), ("changed", fields.Count == 0 ? null : fields)),
+            Fields(("name", name), ("integrationId", integrationId), ("changed", fields.Count == 0 ? null : fields), ("inputNames", DescribeParameters(inputNames).Names)),
             ScheduleRelated(scheduleId, resourceContextId));
     }
 
