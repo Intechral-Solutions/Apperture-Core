@@ -225,26 +225,10 @@ public sealed partial class StartRequestClaimSqlServerTests
         bench.SafeToRepeat = false;
         await bench.SeedAsync();
         await InterruptAsync(bench, bench.FirstStep);
-        Task<Exception?>? park = null;
-        var commit = new BeforeCommit(async () =>
-        {
-            park = Task.Run(() => Record.ExceptionAsync(() => ParkAsync(bench)));
-            await Task.WhenAny(park, Task.Delay(TimeSpan.FromSeconds(2)));
-        });
-        BeforeSaving saving = null!;
-        saving = new BeforeSaving(db =>
-        {
-            commit.Armed = db.ChangeTracker.Entries<OperationRunEntity>().Any(x => x.Entity.Status == WorkflowLifecycleStatusNames.Held);
-            saving.Armed = !commit.Armed;
-            return Task.CompletedTask;
-        }) { Armed = true };
-        var worker = bench.Worker("B", (_, _) => Task.CompletedTask, saving, commit);
 
-        (await worker.TryClaimAsync()).Should().BeTrue();
-        await worker.ProcessAsync();
+        var park = await HoldWhileAsync(bench, () => ParkAsync(bench));
 
-        commit.Fired.Should().Be(1);
-        (await park!).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("not eligible for park from status 'held'");
+        park.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("not eligible for park from status 'held'");
         (await bench.ReadAsync()).Statuses.Should().AllBe("held");
         (await bench.Scratch.ScalarAsync<int>("SELECT COUNT(*) FROM WorkflowExternalControlRequests")).Should().Be(0);
     }
@@ -275,6 +259,71 @@ public sealed partial class StartRequestClaimSqlServerTests
         (await bench.ReadAsync()).Statuses.Should().OnlyContain(x => x == "held" || x == "parked");
         (await bench.Scratch.ScalarAsync<int>("SELECT COUNT(*) FROM WorkflowExternalControlRequests WHERE Status = N'queued'"))
             .Should().Be(0, "no worker would ever answer it");
+    }
+
+    /// <summary>A worker has written that the run is held and has not committed yet when someone cancels the run.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_cancel_that_arrives_while_the_run_is_being_held_ends_it(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, bench.FirstStep);
+
+        var cancel = await HoldWhileAsync(bench, () => CancelAsync(bench, workflow));
+
+        cancel.Should().BeNull();
+        await ShouldBeCancelledAsync(bench);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_cancel_that_is_being_saved_is_not_left_open_by_a_hold(bool workflow, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow, rcsi);
+        bench.SafeToRepeat = false;
+        await bench.SeedAsync();
+        await InterruptAsync(bench, bench.FirstStep);
+        var worker = bench.Worker("B", (_, _) => Task.CompletedTask);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        Task? work = null;
+        var saving = new BeforeSaving(async _ =>
+        {
+            work = Task.Run(() => worker.ProcessAsync());
+            await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(2)));
+        }) { Armed = true };
+
+        await CancelAsync(bench, workflow, saving);
+        await work!;
+
+        saving.Fired.Should().Be(1);
+        (await bench.ReadAsync()).Statuses.Should().AllBe("cancelled");
+        (await bench.Worker("C", (_, _) => Task.CompletedTask).TryClaimAsync()).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(StepDecisionNames.Repeat, false)]
+    [InlineData(StepDecisionNames.Repeat, true)]
+    [InlineData(StepDecisionNames.Done, true)]
+    public async Task One_decision_answers_the_attempts_under_every_name_of_an_operation(string decision, bool rcsi)
+    {
+        await using var bench = await Bench.CreateAsync(workflow: false, rcsi);
+        await bench.SeedAsync();
+        await InterruptAsync(bench, "Act");
+        bench.OperationName = "Act now";
+        await InterruptAsync(bench, "Act now");
+        bench.SafeToRepeat = false;
+        var calls = new List<string>();
+        await ContinueAsync(bench, calls);
+        calls.Should().BeEmpty();
+        (await bench.ReadAsync()).Steps.Should().Equal("Act:interrupted:0", "Act now:interrupted:1");
+
+        await DecideAsync(bench, new HeldStepDecision("Act now", 1, decision, "Checked."));
+        await ContinueAsync(bench, calls);
+
+        calls.Should().Equal(decision == StepDecisionNames.Repeat ? ["Act now"] : Array.Empty<string>());
+        (await bench.ReadAsync()).Statuses.Should().AllBe("completed");
     }
 
     /// <summary>Two people choose differently, each on a connection of their own. One counts, and the other is told.</summary>
@@ -446,6 +495,31 @@ public sealed partial class StartRequestClaimSqlServerTests
         await worker.ProcessAsync();
     }
 
+    /// <summary>
+    /// A worker holds the run, and <paramref name="other"/> starts when the hold is written but not committed. Returns what the other one threw.
+    /// </summary>
+    private static async Task<Exception?> HoldWhileAsync(Bench bench, Func<Task> other)
+    {
+        Task<Exception?>? result = null;
+        var commit = new BeforeCommit(async () =>
+        {
+            result = Task.Run(() => Record.ExceptionAsync(other));
+            await Task.WhenAny(result, Task.Delay(TimeSpan.FromSeconds(2)));
+        });
+        BeforeSaving saving = null!;
+        saving = new BeforeSaving(db =>
+        {
+            commit.Armed = db.ChangeTracker.Entries<OperationRunEntity>().Any(x => x.Entity.Status == WorkflowLifecycleStatusNames.Held);
+            saving.Armed = !commit.Armed;
+            return Task.CompletedTask;
+        }) { Armed = true };
+        var worker = bench.Worker("B", (_, _) => Task.CompletedTask, saving, commit);
+        (await worker.TryClaimAsync()).Should().BeTrue();
+        await worker.ProcessAsync();
+        commit.Fired.Should().Be(1);
+        return await result!;
+    }
+
     private static async Task<string> DecideAsync(Bench bench, HeldStepDecision decision)
     {
         var user = NewUserId();
@@ -465,11 +539,11 @@ public sealed partial class StartRequestClaimSqlServerTests
         await new WorkflowExternalControlService(db, new Rights(allowed: true), NewUnit(db, new Principal(user))).RequestParkAsync(new OperationRunId(Run));
     }
 
-    private static async Task CancelAsync(Bench bench, bool workflow)
+    private static async Task CancelAsync(Bench bench, bool workflow, params IInterceptor[] interceptors)
     {
         var user = NewUserId();
         await bench.Scratch.AddUserAsync(user, NewUsername("canceller"));
-        await using var db = bench.Scratch.NewDb();
+        await using var db = bench.Scratch.NewDb(interceptors);
         var unit = NewUnit(db, new Principal(user));
         (workflow
             ? await new WorkflowCancelService(db, new Rights(allowed: true), unit).RequestCancelAsync(new OperationRunId(Run))
