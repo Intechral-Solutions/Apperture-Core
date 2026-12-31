@@ -1328,7 +1328,8 @@ public sealed record PlatformSettingResolvedDto(
     bool IsSensitive = false,
     bool IsSecretConfigured = false,
     bool HasPlatformOverride = false,
-    string? Problem = null);
+    string? Problem = null,
+    bool IsAdvanced = false);
 
 public sealed record UpdatePlatformSettingRequest(
     string? Value = null,

@@ -43,7 +43,7 @@ public sealed class ModuleSettingsSqlServerTests : IClassFixture<AuditIsolationC
     private static readonly IntegrationConfigurationRegistry Configurations = new(Modules
         .Select(m => new ModuleIntegrationConfigurationBinding(m.GetManifest().Id, ((IIntegrationConfigurationContributor)m).GetIntegrationConfiguration())));
 
-    private static readonly CompositeIntegrationSettingDefinitionRegistry Definitions = new(new IntegrationSettingDefinitionRegistry(), Configurations);
+    private static readonly CompositeIntegrationSettingDefinitionRegistry Definitions = new(new IntegrationSettingDefinitionRegistry(), Configurations, Modules);
 
     private readonly AuditIsolationCatalogs _catalogs;
 

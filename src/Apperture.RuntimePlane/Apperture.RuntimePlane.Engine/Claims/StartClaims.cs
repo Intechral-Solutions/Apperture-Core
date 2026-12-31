@@ -21,10 +21,17 @@ internal enum StepEnd
     Threw,
 
     /// <summary>The handler was told to stop, because the claim ended or the worker is stopping, and did not finish. Nothing is known about its work.</summary>
-    Interrupted
+    Interrupted,
+
+    /// <summary>The handler was told to stop at its time limit, and did not finish.</summary>
+    TimedOut,
+
+    /// <summary>The handler was told to stop because a cancel was asked for, and did not finish.</summary>
+    Cancelled
 }
 
-internal sealed record StepRun(StepEnd End, object? Result, Exception? Error, StepEventBuffer Events);
+/// <param name="StillRunning">The handler ignored the signal to stop, and was left behind.</param>
+internal sealed record StepRun(StepEnd End, object? Result, Exception? Error, StepEventBuffer Events, bool StillRunning = false);
 
 /// <summary>
 /// The claims one worker holds on one kind of start request, and the only way it saves anything for them. Shared by the workflow and the
@@ -34,22 +41,27 @@ internal sealed class StartClaims<TRequest>
     where TRequest : class, IClaimableStartRequest
 {
     private const int MaxConcurrencyAttempts = 3;
+    private static readonly TimeSpan LongestPause = TimeSpan.FromSeconds(5);
 
     private readonly AppertureDbContext _db;
     private readonly string _table;
     private readonly string _workerId;
     private readonly StartRequestLeaseOptions _lease;
+    private readonly StepExecutionOptions _steps;
     private readonly ILogger? _logger;
     private readonly Dictionary<string, StartClaim> _claims = new(StringComparer.Ordinal);
 
-    public StartClaims(AppertureDbContext db, string table, string workerId, StartRequestLeaseOptions lease, ILogger? logger)
+    public StartClaims(AppertureDbContext db, string table, string workerId, StartRequestLeaseOptions lease, StepExecutionOptions steps, ILogger? logger)
     {
         if (lease.FindProblem() is { } problem)
             throw new ArgumentException(problem, nameof(lease));
+        if (steps.FindProblem() is { } stepProblem)
+            throw new ArgumentException(stepProblem, nameof(steps));
         _db = db;
         _table = table;
         _workerId = workerId;
         _lease = lease;
+        _steps = steps;
         _logger = logger;
     }
 
@@ -80,14 +92,18 @@ internal sealed class StartClaims<TRequest>
     /// Makes one short, complete change to a claimed run: checks the claim, loads the request, applies <paramref name="change"/> and commits.
     /// The change may run more than once, each time on freshly loaded rows, so it may only alter tracked rows.
     /// </summary>
-    public async Task<ClaimedSave<T>> SaveAsync<T>(
-        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken cancellationToken)
+    public Task<ClaimedSave<T>> SaveAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken cancellationToken) =>
+        SaveAsync(claim, change, new SentSave<T>(), cancellationToken);
+
+    private async Task<ClaimedSave<T>> SaveAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, SentSave<T> sent, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                var saved = await SaveOnceAsync(claim, change, cancellationToken).ConfigureAwait(false);
+                var saved = await SaveOnceAsync(claim, change, sent, cancellationToken).ConfigureAwait(false);
                 if (!saved.Held)
                 {
                     _logger?.LogWarning(
@@ -101,35 +117,75 @@ internal sealed class StartClaims<TRequest>
             {
                 // Something other than a worker changed one of the rows between the load and the save. Load again.
             }
+            catch (DbUpdateException ex) when (attempt < MaxConcurrencyAttempts && StepEvents.IsKnownKeyRefusal(ex))
+            {
+                // Another writer saved an event with the same dedupe key in that time. The next look finds it and leaves the event out.
+            }
         }
     }
 
-    private Task<ClaimedSave<T>> SaveOnceAsync<T>(
-        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken cancellationToken)
+    /// <summary>
+    /// Saves how a step ended. When the database cannot be reached, this goes on trying for up to the length of a claim: giving up means that
+    /// the step runs again. A claim that ran out in the meantime still counts, unless another worker has taken the run. A stopping worker tries
+    /// once more and then leaves it.
+    /// </summary>
+    public async Task<ClaimedSave<T>> SaveOutcomeAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken stopping)
     {
-        byte[]? savedVersion = null;
-        T value = default!;
+        var pause = _lease.RenewInterval < LongestPause ? _lease.RenewInterval : LongestPause;
+        var began = Stopwatch.GetTimestamp();
+        var sent = new SentSave<T>();
+        while (true)
+        {
+            try
+            {
+                return await SaveAsync(claim, change, sent, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (RetryLimitExceededException ex) when (!stopping.IsCancellationRequested && Stopwatch.GetElapsedTime(began) < _lease.LeaseDuration)
+            {
+                _logger?.LogWarning(ex, "The outcome of a step of run {RunId} could not be saved yet. It is tried again.", claim.RunId);
+                await Task.Delay(pause, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+    }
+
+    /// <summary>The last commit that was sent for a change. While its answer is unknown, the change may not be made again.</summary>
+    private sealed class SentSave<T>
+    {
+        public byte[]? RowVersion { get; set; }
+
+        public T Value { get; set; } = default!;
+    }
+
+    private Task<ClaimedSave<T>> SaveOnceAsync<T>(
+        StartClaim claim, Func<TRequest, CancellationToken, Task<T>> change, SentSave<T> sent, CancellationToken cancellationToken)
+    {
         return _db.Database.CreateExecutionStrategy().ExecuteAsync(
             claim,
-            (_, _, token) =>
+            async (_, _, token) =>
             {
+                // Left by an earlier call that ran out of retries before it had an answer.
+                if (await CheckAsync(token).ConfigureAwait(false) is { IsSuccessful: true } earlier)
+                    return earlier.Result;
                 _db.ChangeTracker.Clear();
-                savedVersion = null;
+                sent.RowVersion = null;
                 return _db.Database.IsRelational()
-                    ? SqlContact.InTransactionAsync(_db, commit => SaveAsync(commit, token), token)
-                    : SaveAsync(null, token);
+                    ? await SqlContact.InTransactionAsync(_db, commit => SaveAsync(commit, token), token).ConfigureAwait(false)
+                    : await SaveAsync(null, token).ConfigureAwait(false);
             },
             // The connection can fail after the commit reached the server. Look before doing it again.
-            (_, _, token) => SqlContact.TalkAsync(async () =>
-            {
-                if (savedVersion is null)
-                    return new ExecutionResult<ClaimedSave<T>>(false, default);
-                _db.ChangeTracker.Clear();
-                var current = await StartClaimSql.ReadRowVersionAsync(_db, claim, token).ConfigureAwait(false);
-                var committed = current is not null && current.AsSpan().SequenceEqual(savedVersion);
-                return new ExecutionResult<ClaimedSave<T>>(committed, committed ? new ClaimedSave<T>(true, value) : default);
-            }),
+            (_, _, token) => CheckAsync(token),
             cancellationToken);
+
+        async Task<ExecutionResult<ClaimedSave<T>>> CheckAsync(CancellationToken token)
+        {
+            if (sent.RowVersion is not { } version)
+                return new ExecutionResult<ClaimedSave<T>>(false, default);
+            _db.ChangeTracker.Clear();
+            var current = await SqlContact.CheckAsync(() => StartClaimSql.ReadRowVersionAsync(_db, claim, token)).ConfigureAwait(false);
+            var committed = current is not null && current.AsSpan().SequenceEqual(version);
+            return new ExecutionResult<ClaimedSave<T>>(committed, committed ? new ClaimedSave<T>(true, sent.Value) : default);
+        }
 
         async Task<ClaimedSave<T>> SaveAsync(Func<Task>? commit, CancellationToken token)
         {
@@ -143,52 +199,165 @@ internal sealed class StartClaims<TRequest>
                 || !string.Equals(request.Status, WorkflowLifecycleStatusNames.Running, StringComparison.Ordinal))
                 return default;
 
-            value = await change(request, token).ConfigureAwait(false);
+            sent.Value = await change(request, token).ConfigureAwait(false);
             await _db.SaveChangesAsync(token).ConfigureAwait(false);
             if (commit is not null)
             {
-                savedVersion = (byte[]?)_db.Entry(request).Property("RowVersion").CurrentValue;
+                sent.RowVersion = (byte[]?)_db.Entry(request).Property("RowVersion").CurrentValue;
                 await commit().ConfigureAwait(false);
             }
 
             claim.Confirm(sentAt);
-            return new ClaimedSave<T>(true, value);
+            return new ClaimedSave<T>(true, sent.Value);
         }
     }
 
     /// <summary>
-    /// Runs a step while its claim is renewed. The step is told to stop when the claim ends or the worker stops. The handler is called
-    /// exactly once: nothing here retries it.
+    /// Runs a step while its claim is renewed. The step is told to stop when its claim ends, when it reaches its time limit, when a cancel is
+    /// asked for, or some time after the worker starts to stop. A step that does not stop is left behind after a grace time: nothing it
+    /// still does is saved. The handler is called exactly once: nothing here retries it.
     /// </summary>
     public async Task<StepRun> RunStepAsync(
-        StartClaim claim, Func<StepEventBuffer, CancellationToken, ValueTask<object?>> run, CancellationToken stopping)
+        StartClaim claim,
+        string stepName,
+        TimeSpan timeLimit,
+        Func<AppertureDbContext, CancellationToken, Task<bool>> isCancelRequested,
+        Func<StepEventBuffer, CancellationToken, ValueTask<object?>> run,
+        CancellationToken stopping)
     {
         var events = new StepEventBuffer();
-        object? result = null;
-        Exception? error = null;
-        bool toldToStop;
-        await using (var heartbeat = new ClaimHeartbeat(_db.Database.IsRelational() ? NewDb : null, claim, _lease, _logger))
+        var stop = new StepStop(_logger, claim.RunId);
+        using var ended = new CancellationTokenSource();
+        Task<StepRun> step;
+        bool stillRunning;
+        var shared = _db.Database.IsRelational();
+        await using (var heartbeat = new ClaimHeartbeat(shared ? NewDb : null, claim, _lease, _logger))
+        await using (heartbeat.Lost.Register(() => stop.Give(StopReason.ClaimLost)))
         {
-            using var stop = CancellationTokenSource.CreateLinkedTokenSource(stopping, heartbeat.Lost);
-            try
-            {
-                result = await run(events, stop.Token).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                error = ex;
-            }
+            // On the thread pool, so a handler that never yields can still be left behind.
+            step = Task.Run(CallAsync, CancellationToken.None);
+            var watches = Task.WhenAll(
+                StopAfterAsync(timeLimit, StopReason.TimeLimit),
+                StopWithWorkerAsync(),
+                shared ? StopOnCancelAsync() : Task.CompletedTask);
 
-            toldToStop = stop.IsCancellationRequested;
+            await Task.WhenAny(step, stop.Given).ConfigureAwait(false);
+            if (!step.IsCompleted)
+                await Task.WhenAny(step, Task.Delay(_steps.StopGrace, ended.Token)).ConfigureAwait(false);
+            stillRunning = !step.IsCompleted;
+            await ended.CancelAsync().ConfigureAwait(false);
+            await watches.ConfigureAwait(false);
         }
 
         events.Close();
-        if (error is null)
-            return new StepRun(StepEnd.Returned, result, null, events);
+        if (!stillRunning)
+            return await step.ConfigureAwait(false);
 
-        // After the signal, an exception says that the step stopped, not that it failed. That includes a failure the module declares: a
-        // handler that catches everything turns the cancellation itself into one.
-        return new StepRun(toldToStop ? StepEnd.Interrupted : StepEnd.Threw, null, error, events);
+        _logger?.LogError(
+            "Step {StepName} of run {RunId} was told to stop ({Reason}) and did not within {StopGrace}. The worker goes on without it.",
+            stepName, claim.RunId, stop.Reason, _steps.StopGrace);
+        _ = step.ContinueWith(
+            x => _logger?.LogWarning("Step {StepName} of run {RunId}, which was left behind, has ended ({End}).", stepName, claim.RunId, x.Result.End),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+        return new StepRun(EndFor(stop.Reason), null, null, events, StillRunning: true);
+
+        async Task<StepRun> CallAsync()
+        {
+            try
+            {
+                return new StepRun(StepEnd.Returned, await run(events, stop.Token).ConfigureAwait(false), null, events);
+            }
+            catch (Exception ex)
+            {
+                // After the signal, an exception says that the step stopped, not that it failed. That includes a failure the module declares: a
+                // handler that catches everything turns the cancellation itself into one.
+                return new StepRun(EndFor(stop.Reason), null, ex, events);
+            }
+        }
+
+        async Task StopAfterAsync(TimeSpan time, StopReason reason)
+        {
+            if (await WaitAsync(time).ConfigureAwait(false))
+                stop.Give(reason);
+        }
+
+        async Task StopWithWorkerAsync()
+        {
+            var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var onStopping = stopping.Register(() => asked.TrySetResult()).ConfigureAwait(false);
+            await using var onEnded = ended.Token.Register(() => asked.TrySetResult()).ConfigureAwait(false);
+            await asked.Task.ConfigureAwait(false);
+            await StopAfterAsync(_steps.ShutdownWait, StopReason.WorkerStopping).ConfigureAwait(false);
+        }
+
+        async Task StopOnCancelAsync()
+        {
+            while (await WaitAsync(_steps.CancelCheckInterval).ConfigureAwait(false))
+            {
+                try
+                {
+                    await using var db = NewDb();
+                    if (!await isCancelRequested(db, ended.Token).ConfigureAwait(false))
+                        continue;
+                    stop.Give(StopReason.Cancelled);
+                    return;
+                }
+                catch (Exception ex) when (!ended.IsCancellationRequested)
+                {
+                    _logger?.LogWarning(ex, "Looking for a cancel of run {RunId} failed. It is tried again.", claim.RunId);
+                }
+                catch (Exception)
+                {
+                    return;
+                }
+            }
+        }
+
+        // False when the step ended first.
+        async Task<bool> WaitAsync(TimeSpan time)
+        {
+            try
+            {
+                await Task.Delay(time, ended.Token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+    }
+
+    private static StepEnd EndFor(StopReason reason) => reason switch
+    {
+        StopReason.None => StepEnd.Threw,
+        StopReason.TimeLimit => StepEnd.TimedOut,
+        StopReason.Cancelled => StepEnd.Cancelled,
+        _ => StepEnd.Interrupted
+    };
+
+    /// <summary>
+    /// Lets another worker continue the run at once instead of after the claim has run out. Only for a worker that is stopping and has nothing
+    /// of the run still going on. When this fails, the claim runs out by itself.
+    /// </summary>
+    public async Task HandOverAsync(StartClaim claim)
+    {
+        try
+        {
+            await SaveAsync(
+                claim,
+                (request, _) =>
+                {
+                    // Long past by any clock.
+                    request.ClaimExpiresAt = DateTimeOffset.UnixEpoch;
+                    return Task.FromResult(true);
+                },
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Run {RunId} could not be handed over. Another worker continues it when its claim has run out.", claim.RunId);
+        }
     }
 
     private AppertureDbContext NewDb() =>

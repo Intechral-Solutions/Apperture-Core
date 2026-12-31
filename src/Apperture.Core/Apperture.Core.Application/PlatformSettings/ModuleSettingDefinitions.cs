@@ -12,7 +12,7 @@ public static class ModuleSettingDefinitions
         return settings.Fields.Select(f => For(moduleId, f)).ToList();
     }
 
-    private static PlatformSettingDefinition For(string moduleId, InputField field)
+    internal static PlatformSettingDefinition For(string moduleId, InputField field)
     {
         var (valueType, inputKind) = field.Type switch
         {

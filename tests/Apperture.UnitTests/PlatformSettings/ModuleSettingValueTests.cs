@@ -309,7 +309,7 @@ public sealed class ModuleSettingValueTests
                 new ModuleIntegrationConfigurationBinding(ModuleA, Declared),
                 new ModuleIntegrationConfigurationBinding(ModuleB, IntegrationConfiguration.Empty.WithSettings<Other>()),
             ]);
-            Registry = new CompositeIntegrationSettingDefinitionRegistry(new IntegrationSettingDefinitionRegistry(), configurations);
+            Registry = new CompositeIntegrationSettingDefinitionRegistry(new IntegrationSettingDefinitionRegistry(), configurations, []);
             var resolver = new IntegrationSettingsResolver(Registry, Repository);
 
             var integrations = new Mock<IIntegrationRepository>();
