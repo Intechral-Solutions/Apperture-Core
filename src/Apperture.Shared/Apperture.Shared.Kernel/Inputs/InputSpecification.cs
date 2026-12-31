@@ -90,6 +90,9 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
     /// <summary>The class that this was read from. Null when it was made in another way.</summary>
     internal Type? Class { get; init; }
 
+    /// <summary>The classes that describe the columns of its tables.</summary>
+    internal IReadOnlyList<Type> RowClasses { get; init; } = [];
+
     /// <summary>What is wrong with this description. Empty for a usable one.</summary>
     public IReadOnlyList<InputProblem> Faults { get; }
 
@@ -120,7 +123,7 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
         ThrowIfFaulty();
         var faults = new List<InputProblem>();
         var (fields, groups) = InputFile.Apply(Id, Version, Fields, json, fileName, faults);
-        return new InputSpecification(Id, Version, fields, groups, faults, rulesChecked: true) { Class = Class };
+        return new InputSpecification(Id, Version, fields, groups, faults, rulesChecked: true) { Class = Class, RowClasses = RowClasses };
     }
 
     public string ToJson()
@@ -137,6 +140,10 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
                 Version,
                 Fields.Where(f => !f.PlatformSupplied),
                 Groups.Select(g => g with { Fields = g.Fields.Where(n => Find(n) is { PlatformSupplied: false }).ToList() }).Where(g => g.Fields.Count > 0))
+            {
+                Class = Class,
+                RowClasses = RowClasses,
+            }
             : this;
 
     public InputField? Find(string name) => _byName.GetValueOrDefault(name);

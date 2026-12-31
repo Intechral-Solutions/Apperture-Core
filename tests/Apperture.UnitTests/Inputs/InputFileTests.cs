@@ -170,6 +170,11 @@ public sealed class InputFileTests
     }
 
     [Fact]
+    public void A_fault_of_the_class_is_not_blamed_on_a_file_that_only_changes_its_wording() =>
+        InputSpecification.For<FaultyInputs>().Faults.Should().ContainSingle()
+            .Which.Message.Should().StartWith("Input 'lines' has a default that is not allowed").And.Contain("How many");
+
+    [Fact]
     public void The_files_of_the_samples_are_found_beside_their_classes()
     {
         InputSpecification.For<ImportInputs>().Groups.Select(g => g.Title).Should().Equal("What to import", "When a row fails");

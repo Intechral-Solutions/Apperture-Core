@@ -344,7 +344,7 @@
         ? (string.IsNullOrWhiteSpace(EditValue)
             ? "Enter a new value to replace the secret. Leaving blank keeps the current secret."
             : (Row.IsSecretConfigured ? "Replace the stored secret." : "Store the secret."))
-        : IsDirty && IsEmptied ? "There is no value to save. Use Reset to remove the saved one."
+        : IsDirty && IsEmptied ? (CanReset ? "There is no value to save. Use Reset to remove the saved one." : "There is no value to save.")
         : (IsDirty ? null : "Change the value to enable save.")!;
 
     private bool CanClearSecret => Row.HasPlatformOverride || PlatformSettingUiHelpers.IsScopedOverride(Row.Source);

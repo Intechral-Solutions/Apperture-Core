@@ -61,8 +61,9 @@ internal static class InputClassReader
                 .Select(m => new InputProblem(field.Name, own.Contains(m) ? m : $"The input file '{file?.Name}' has a fault. {m}")));
         }
 
+        var rowClasses = bindings.Where(b => b.Field.Type == InputType.Rows).Select(b => InputCollectionTypes.ElementOf(b.Property.PropertyType)!).ToList();
         return new InputClassPlan(
-            new InputSpecification(id, version, fields, groups, faults, rulesChecked: file is not null) { Class = type },
+            new InputSpecification(id, version, fields, groups, faults, rulesChecked: file is not null) { Class = type, RowClasses = rowClasses },
             bindings,
             faults);
     }
@@ -75,7 +76,7 @@ internal static class InputClassReader
 
     /// <summary>The id of every class in an assembly that could describe inputs.</summary>
     public static IReadOnlySet<string> IdsIn(Assembly assembly) =>
-        InputFiles.ClassesIn(assembly).Select(IdOf).ToHashSet(StringComparer.Ordinal);
+        InputFiles.ClassesIn(assembly, out _).Select(IdOf).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A fresh instance shows the starting value of each property, which is the default the author wrote.</summary>
     private static object? CreateSample(Type type, List<InputProblem> faults)
@@ -189,16 +190,18 @@ internal static class InputClassReader
 
         // An untouched starting value (0, or an empty text) is not a default: the author did not choose it, so the operator must.
         object? startingValue = null;
+        object? start = null;
         try
         {
             startingValue = mandatory ? null : property.GetValue(sample);
+            // This reads the properties of a default row, which can fail too.
+            start = Canonical(startingValue);
         }
         catch (TargetInvocationException ex)
         {
             faults.Add(new InputProblem(name, $"Input '{name}' cannot be described, because reading its starting value failed: {ex.InnerException?.Message}"));
         }
 
-        var start = Canonical(startingValue);
         var isEmpty = start is string { Length: 0 } or InputList { Count: 0 };
         var untouched = (isEmpty && type != InputType.Secret)
             || (start is not null && !canBeNull && valueType.IsValueType && Equals(startingValue, Activator.CreateInstance(valueType)));
@@ -352,6 +355,8 @@ internal static class InputClassReader
             : new InputRow(InputSpecification.RowPlanFor(item.GetType()).Bindings
                 // An empty cell takes the default of its column, as it does when an operator leaves it empty.
                 .Select(b => (b.Field.Name, Value: Canonical(b.Property.GetValue(item)) is { } cell and not "" ? cell : b.Field.Default))
+                // A name that is used twice is reported by the rules.
+                .DistinctBy(c => c.Name, StringComparer.Ordinal)
                 .ToDictionary(c => c.Name, c => c.Value, StringComparer.Ordinal));
 
     public static string NameOf(PropertyInfo property) =>

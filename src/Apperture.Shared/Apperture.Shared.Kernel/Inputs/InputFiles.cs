@@ -52,10 +52,20 @@ public static class InputFiles
         return specification.Class?.Assembly;
     }
 
-    /// <summary>The classes of an assembly that can be made. A class that cannot be loaded here is left out.</summary>
-    public static IReadOnlyList<Type> ClassesIn(Assembly assembly)
+    /// <summary>Every assembly with a class that a specification was read from, including those of the rows of its tables.</summary>
+    public static IEnumerable<Assembly> AssembliesOf(InputSpecification specification)
+    {
+        ArgumentNullException.ThrowIfNull(specification);
+        return specification.RowClasses.Append(specification.Class).OfType<Type>().Select(c => c.Assembly).Distinct();
+    }
+
+    /// <summary>The classes of an assembly that can be made.</summary>
+    /// <param name="assembly">The assembly.</param>
+    /// <param name="isComplete">False when a class was left out, because something it needs is not on this machine.</param>
+    public static IReadOnlyList<Type> ClassesIn(Assembly assembly, out bool isComplete)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        isComplete = true;
         Type?[] types;
         try
         {
@@ -64,6 +74,7 @@ public static class InputFiles
         catch (ReflectionTypeLoadException ex)
         {
             types = ex.Types;
+            isComplete = false;
         }
 
         return types.OfType<Type>().Where(t => t is { IsClass: true, IsAbstract: false }).ToList();

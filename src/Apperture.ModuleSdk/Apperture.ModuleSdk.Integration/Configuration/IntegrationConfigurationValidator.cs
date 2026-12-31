@@ -58,13 +58,14 @@ public static class IntegrationConfigurationValidator
     /// <summary>Looks in the assembly of every module and of every class that describes inputs, which may be another one.</summary>
     private static IEnumerable<string> InputFileFaults(List<IModule> modules, List<InputSpecification> used)
     {
-        var assemblies = modules.Select(m => m.GetType().Assembly).Concat(used.Select(InputFiles.AssemblyOf).OfType<Assembly>()).Distinct();
+        var assemblies = modules.Select(m => m.GetType().Assembly).Concat(used.SelectMany(InputFiles.AssembliesOf)).Distinct();
         foreach (var assembly in assemblies)
         {
             var here = modules.Where(m => m.GetType().Assembly == assembly).ToList();
             // Only with all modules of an assembly present is it certain that nothing else uses a file.
             var isComplete = here.Count > 0 && !assembly.IsDynamic
-                && InputFiles.ClassesIn(assembly).Where(typeof(IModule).IsAssignableFrom).All(t => here.Any(m => m.GetType() == t));
+                && InputFiles.ClassesIn(assembly, out var allLoaded).Where(typeof(IModule).IsAssignableFrom).All(t => here.Any(m => m.GetType() == t))
+                && allLoaded;
             var owner = here.Count > 0 ? $"module '{here[0].GetManifest().Id}'" : $"assembly '{assembly.GetName().Name}'";
             foreach (var fault in InputFiles.FindFaults(assembly, isComplete ? used.Where(s => InputFiles.AssemblyOf(s) == assembly) : null))
                 yield return $"{owner}: {fault}";

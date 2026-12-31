@@ -1,0 +1,4 @@
+{
+  "id": "Test.UnusedInputFile.faulty",
+  "fields": { "lines": { "columns": { "copies": { "label": "How many" } } } }
+}

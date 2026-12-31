@@ -133,6 +133,19 @@ public sealed class InputCollectionTests
     }
 
     [Fact]
+    public void A_cleared_text_takes_the_default_of_its_column() =>
+        Check(InputSpecification.For<WithDefaults>(), """{"none":["x"],"lines":[{"account":"A","kind":""}]}""").Values["lines"]
+            .Should().BeOfType<InputList>().Which[0].Should().BeOfType<InputRow>().Which["kind"].Should().Be("normal");
+
+    /// <summary>A faulty class is listed with its faults. It never stops the reading.</summary>
+    [Fact]
+    public void A_default_row_of_a_faulty_class_does_not_hide_what_is_wrong()
+    {
+        InputSpecification.For<TwiceNamed>().Faults.Should().Contain(f => f.Message.Contains("has a faulty column. Input 'x' is declared more than once"));
+        InputSpecification.For<Unreadable>().Faults.Should().Contain(f => f.Message.Contains("reading its starting value failed: not ready"));
+    }
+
+    [Fact]
     public void A_required_list_must_hold_something()
     {
         var spec = InputSpecification.For<Mandatory>();
@@ -270,6 +283,34 @@ public sealed class InputCollectionTests
         public IReadOnlyList<DefaultLine> Lines { get; init; } = [new DefaultLine { Account = "A-1", Amount = 5m, Kind = null }];
 
         public IReadOnlyList<string> None { get; init; } = [];
+    }
+
+    private sealed class TwiceNamed
+    {
+        public IReadOnlyList<TwiceNamedLine> Lines { get; init; } = [new TwiceNamedLine()];
+    }
+
+    private sealed class TwiceNamedLine
+    {
+        [Input(Name = "x")]
+        public string? One { get; init; }
+
+        [Input(Name = "x")]
+        public string? Two { get; init; }
+    }
+
+    private sealed class Unreadable
+    {
+        public IReadOnlyList<UnreadableLine> Lines { get; init; } = [new UnreadableLine { IsReady = false }];
+    }
+
+    private sealed class UnreadableLine
+    {
+        private readonly string? _name;
+
+        public bool IsReady { get; init; } = true;
+
+        public string? Name { get => IsReady ? _name : throw new InvalidOperationException("not ready"); init => _name = value; }
     }
 
     private sealed class DefaultLine

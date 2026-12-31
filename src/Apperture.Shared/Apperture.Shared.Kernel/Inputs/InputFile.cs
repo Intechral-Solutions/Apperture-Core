@@ -73,12 +73,16 @@ internal static class InputFile
 
         (IReadOnlyList<InputField>, IReadOnlyList<InputGroup>) Checked(IReadOnlyList<InputGroup> kept)
         {
-            var before = new InputSpecification(id, version, fields).Faults;
+            // With the new labels, because a message may name an input by its label.
+            var before = new InputSpecification(id, version, fields.Select((f, i) => WithLabelsOf(f, changed[i]))).Faults;
             faults.AddRange(new InputSpecification(id, version, changed, kept).Faults
                 .Select(f => before.Contains(f) ? f : f with { Message = $"The input file '{fileName}' has a fault. {f.Message}" }));
             return (changed, kept);
         }
     }
+
+    private static InputField WithLabelsOf(InputField field, InputField other) =>
+        field with { Label = other.Label, Columns = field.Columns.Select((c, i) => WithLabelsOf(c, other.Columns[i])).ToList() };
 
     /// <summary>One input as its file describes it. The faults of the file are reported where the whole specification is used.</summary>
     public static InputField ApplyToOne(InputField field, string json, string fileName)
