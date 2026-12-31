@@ -1397,10 +1397,6 @@ namespace Apperture.Persistence.SqlServer.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
-                    b.Property<string>("RenderedActionUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("nvarchar(2048)");
-
                     b.Property<string>("RenderedBodyHtml")
                         .HasMaxLength(65536)
                         .HasColumnType("nvarchar(max)");
@@ -1444,6 +1440,18 @@ namespace Apperture.Persistence.SqlServer.Migrations
                     b.Property<string>("SuppressionReason")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("TargetType")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("TargetView")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("TemplateVersionHash")
                         .IsRequired()

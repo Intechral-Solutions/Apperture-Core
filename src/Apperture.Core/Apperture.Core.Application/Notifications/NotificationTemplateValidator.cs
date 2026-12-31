@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Notifications;
 
 namespace Apperture.Core.Application.Notifications;
@@ -63,7 +65,7 @@ public sealed partial class NotificationTemplateValidator : INotificationTemplat
         ValidateString(document.BodyText, $"{pathPrefix}.bodyText", allowlist, issues);
         ValidateString(document.BodyHtml, $"{pathPrefix}.bodyHtml", allowlist, issues);
         ValidateString(document.ActionText, $"{pathPrefix}.actionText", allowlist, issues);
-        ValidateActionUrl(document.ActionUrl, $"{pathPrefix}.actionUrl", allowlist, issues);
+        ValidateTarget(document.Target, document.Unknown, pathPrefix, allowlist, issues);
 
         if (!string.IsNullOrWhiteSpace(document.BodyHtml) && !_redaction.AllowHtmlBody(document))
             issues.Add(new($"{pathPrefix}.bodyHtml", "HTML body is not allowed for this template."));
@@ -83,7 +85,7 @@ public sealed partial class NotificationTemplateValidator : INotificationTemplat
         ValidateString(variant.BodyText, $"{pathPrefix}.bodyText", allowlist, issues);
         ValidateString(variant.BodyHtml, $"{pathPrefix}.bodyHtml", allowlist, issues);
         ValidateString(variant.ActionText, $"{pathPrefix}.actionText", allowlist, issues);
-        ValidateActionUrl(variant.ActionUrl, $"{pathPrefix}.actionUrl", allowlist, issues);
+        ValidateTarget(variant.Target, variant.Unknown, pathPrefix, allowlist, issues);
     }
 
     private static void ValidateString(
@@ -105,25 +107,41 @@ public sealed partial class NotificationTemplateValidator : INotificationTemplat
         }
     }
 
-    private static void ValidateActionUrl(
-        string? actionUrl,
-        string path,
+    private static void ValidateTarget(
+        NotificationTemplateTarget? target,
+        IDictionary<string, JsonElement>? unknown,
+        string pathPrefix,
         IReadOnlySet<string> allowlist,
         List<NotificationValidationIssue> issues)
     {
-        if (string.IsNullOrWhiteSpace(actionUrl))
+        if (unknown?.Keys.Any(k => string.Equals(k, "actionUrl", StringComparison.OrdinalIgnoreCase)) == true)
+            issues.Add(new($"{pathPrefix}.actionUrl", "actionUrl is no longer supported. Name what to open in target."));
+
+        if (target is null)
             return;
 
-        ValidateString(actionUrl, path, allowlist, issues);
-        if (actionUrl.Contains("{{", StringComparison.Ordinal))
-            return;
+        foreach (var name in target.Unknown?.Keys ?? [])
+            issues.Add(new($"{pathPrefix}.target", $"target has no property named {name}."));
 
-        if (actionUrl.StartsWith("/", StringComparison.Ordinal))
+        if (target.Source == NotificationTargetSources.None)
+        {
+            if (target.View is not null)
+                issues.Add(new($"{pathPrefix}.target.view", "A view needs a target source."));
             return;
-        if (actionUrl.StartsWith("{{instance.baseUrl}}", StringComparison.Ordinal))
-            return;
+        }
 
-        issues.Add(new(path, "actionUrl must be relative (/...) or start with {{instance.baseUrl}}."));
+        if (target.Source is null || !NotificationTargetSources.Items.Contains(target.Source, StringComparer.Ordinal))
+        {
+            issues.Add(new(
+                $"{pathPrefix}.target.source",
+                $"target.source must be one of: {string.Join(", ", NotificationTargetSources.Items)}, {NotificationTargetSources.None}."));
+            return;
+        }
+
+        if (allowlist.Count > 0 && !allowlist.Contains(NotificationTargetSources.IdVariable(target.Source)))
+            issues.Add(new($"{pathPrefix}.target.source", $"This event does not say which {target.Source} it is about."));
+        if (!ItemLink.TryCreate(target.Source, "id", target.View, out _))
+            issues.Add(new($"{pathPrefix}.target.view", "target.view is not a valid view name."));
     }
 
     internal static IEnumerable<string> ExtractTokens(string template)

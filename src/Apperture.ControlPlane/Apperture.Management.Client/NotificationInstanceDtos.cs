@@ -1,3 +1,5 @@
+using Apperture.Core.Domain.Navigation;
+
 namespace Apperture.Management.Client;
 
 public sealed record NotificationInstanceSummaryDto(
@@ -28,7 +30,7 @@ public sealed record NotificationInstanceDetailDto(
     string RenderedBodyText,
     string? RenderedBodyHtml,
     string? RenderedActionText,
-    string? RenderedActionUrl,
+    ItemLink? Target,
     string? RenderedContentFieldsJson,
     string TemplateVersionHash,
     string RenderContextJson,

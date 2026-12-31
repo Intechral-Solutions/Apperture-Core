@@ -37,7 +37,11 @@ public sealed class NotificationDefinitionAuthoringModel
     public string Summary { get; set; } = "";
     public string BodyText { get; set; } = "";
     public string? ActionText { get; set; }
-    public string? ActionUrl { get; set; }
+
+    /// <summary>The kind of item the notification opens, or empty for none. See <see cref="NotificationTargetOptions"/>.</summary>
+    public string? TargetSource { get; set; }
+    public string? TargetView { get; set; }
+
     public List<NotificationTemplateContentFieldRow> ContentFields { get; } = [];
 
     public bool UseAdvancedRuleJson { get; set; }
@@ -79,7 +83,8 @@ public sealed class NotificationDefinitionAuthoringModel
             Summary = templateState.Summary;
             BodyText = templateState.BodyText;
             ActionText = templateState.ActionText;
-            ActionUrl = templateState.ActionUrl;
+            TargetSource = templateState.TargetSource;
+            TargetView = templateState.TargetView;
             ContentFields.Clear();
             ContentFields.AddRange(templateState.ContentFields);
             UseAdvancedTemplateJson = false;
@@ -118,7 +123,8 @@ public sealed class NotificationDefinitionAuthoringModel
             Summary,
             BodyText,
             ActionText,
-            ActionUrl,
+            TargetSource,
+            TargetView,
             ContentFields);
     }
 

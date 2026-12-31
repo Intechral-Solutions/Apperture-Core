@@ -282,7 +282,7 @@ public sealed class NotificationDefinitionsController : ControllerBase
             r.Issues.Select(i => new NotificationValidationIssueDto(i.Code, i.Message, i.Path)).ToList());
 
     private static RenderedNotificationSnapshotDto ToSnapshotDto(RenderedNotificationSnapshot s) =>
-        new(s.Subject, s.Summary, s.BodyText, s.BodyHtml, s.ActionText, s.ActionUrl, s.TemplateVersionHash);
+        new(s.Subject, s.Summary, s.BodyText, s.BodyHtml, s.ActionText, s.Target?.Source, s.Target?.View, s.TemplateVersionHash);
 
     private static NotificationRenderSample ToSample(NotificationRenderSampleDto dto) =>
         new(

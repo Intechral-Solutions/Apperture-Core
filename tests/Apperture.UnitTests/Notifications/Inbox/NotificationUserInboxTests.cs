@@ -272,7 +272,7 @@ public sealed class NotificationUserInboxTests
     }
 
     [Fact]
-    public async Task ListForUser_includes_rendered_action_url_from_instance()
+    public async Task ListForUser_includes_what_the_notification_opens()
     {
         await using var db = CreateDb();
         var now = DateTimeOffset.Parse("2026-05-18T12:00:00Z");
@@ -286,7 +286,9 @@ public sealed class NotificationUserInboxTests
             RenderedSubject = "Subject",
             RenderedSummary = "Summary",
             RenderedBodyText = "Body",
-            RenderedActionUrl = "/integrations/int-1/schedule-diagnostics",
+            TargetType = "integration",
+            TargetId = "int-1",
+            TargetView = "schedule-diagnostics",
             RenderedActionText = "Review schedule diagnostics",
             TemplateVersionHash = "h",
             RenderContextJson = "{}",
@@ -311,7 +313,7 @@ public sealed class NotificationUserInboxTests
 
         var items = await sut.ListForUserAsync("user-a", new PersonalNotificationListQuery(), CancellationToken.None);
         items.Should().ContainSingle();
-        items[0].RenderedActionUrl.Should().Be("/integrations/int-1/schedule-diagnostics");
+        items[0].Target.Should().Be(new Apperture.Core.Domain.Navigation.ItemLink("integration", "int-1", "schedule-diagnostics"));
         items[0].RenderedActionText.Should().Be("Review schedule diagnostics");
     }
 

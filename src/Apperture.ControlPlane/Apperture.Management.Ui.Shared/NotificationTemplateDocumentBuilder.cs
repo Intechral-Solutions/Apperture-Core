@@ -7,7 +7,8 @@ public sealed record ParsedTemplateState(
     string Summary,
     string BodyText,
     string? ActionText,
-    string? ActionUrl,
+    string? TargetSource,
+    string? TargetView,
     IReadOnlyList<NotificationTemplateContentFieldRow> ContentFields);
 
 public static class NotificationTemplateDocumentBuilder
@@ -19,7 +20,8 @@ public static class NotificationTemplateDocumentBuilder
         string summary,
         string bodyText,
         string? actionText,
-        string? actionUrl,
+        string? targetSource,
+        string? targetView,
         IReadOnlyList<NotificationTemplateContentFieldRow> contentFields)
     {
         var document = new Dictionary<string, object?>
@@ -32,8 +34,13 @@ public static class NotificationTemplateDocumentBuilder
 
         if (!string.IsNullOrWhiteSpace(actionText))
             document["actionText"] = actionText;
-        if (!string.IsNullOrWhiteSpace(actionUrl))
-            document["actionUrl"] = actionUrl;
+        if (!string.IsNullOrWhiteSpace(targetSource))
+        {
+            var target = new Dictionary<string, string> { ["source"] = targetSource };
+            if (!string.IsNullOrWhiteSpace(targetView))
+                target["view"] = targetView;
+            document["target"] = target;
+        }
 
         var rows = contentFields
             .Where(r => !string.IsNullOrWhiteSpace(r.Label) || !string.IsNullOrWhiteSpace(r.Value))
@@ -51,7 +58,7 @@ public static class NotificationTemplateDocumentBuilder
 
     public static bool TryParse(string templateJson, out ParsedTemplateState state)
     {
-        state = new ParsedTemplateState("", "", "", null, null, []);
+        state = new ParsedTemplateState("", "", "", null, null, null, []);
         try
         {
             using var doc = JsonDocument.Parse(templateJson);
@@ -64,7 +71,12 @@ public static class NotificationTemplateDocumentBuilder
             var summary = root.TryGetProperty("summary", out var su) ? su.GetString() ?? "" : "";
             var body = root.TryGetProperty("bodyText", out var b) ? b.GetString() ?? "" : "";
             var actionText = root.TryGetProperty("actionText", out var at) ? at.GetString() : null;
-            var actionUrl = root.TryGetProperty("actionUrl", out var au) ? au.GetString() : null;
+            string? targetSource = null, targetView = null;
+            if (root.TryGetProperty("target", out var target) && target.ValueKind == JsonValueKind.Object)
+            {
+                targetSource = target.TryGetProperty("source", out var ts) ? ts.GetString() : null;
+                targetView = target.TryGetProperty("view", out var tv) ? tv.GetString() : null;
+            }
 
             if (root.TryGetProperty("variants", out _) && root.GetProperty("variants").EnumerateObject().Any())
                 return false;
@@ -82,7 +94,7 @@ public static class NotificationTemplateDocumentBuilder
                 }
             }
 
-            state = new ParsedTemplateState(subject, summary, body, actionText, actionUrl, contentFields);
+            state = new ParsedTemplateState(subject, summary, body, actionText, targetSource, targetView, contentFields);
             return true;
         }
         catch (JsonException)

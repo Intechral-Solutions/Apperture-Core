@@ -1,3 +1,5 @@
+using Apperture.Core.Domain.Navigation;
+
 namespace Apperture.Management.Client;
 
 public sealed class PersonalNotificationInboxItemDto
@@ -16,7 +18,10 @@ public sealed class PersonalNotificationInboxItemDto
     public string? IntegrationId { get; init; }
     public DateTimeOffset InstanceCreatedAtUtc { get; init; }
     public bool CanOpenAdminInstanceDetail { get; init; }
-    public string? RenderedActionUrl { get; init; }
+
+    /// <summary>The item this notification opens, or null when it opens none.</summary>
+    public ItemLink? Target { get; init; }
+
     public string? RenderedActionText { get; init; }
 }
 

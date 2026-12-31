@@ -104,7 +104,7 @@ public sealed class NavigationBaselineTests
         "/governance/catalog /governance/roles /governance/roles/r1 /governance/users /governance/users/u1 "
         + "/governance/users/u1/effective-access /account /account/security /account/profile /account/notifications "
         + "/account/preferences /preferences /account/verify-email /account/setup-password /account/reset-password "
-        + "/account/forgot-password /me/notifications /login /login/local /access-request /demo/nested-nav /demo/nested-nav/a/b "
+        + "/account/forgot-password /me/notifications /open/run/r1 /open/integration/i1/runs /login /login/local /access-request /demo/nested-nav /demo/nested-nav/a/b "
         + "/configuration /not-a-page")]
     public void Active_area_is_as_approved(string area, string paths)
     {
@@ -193,6 +193,7 @@ public sealed class NavigationBaselineTests
     [InlineData("/account/reset-password", "Reset password")]
     [InlineData("/account/forgot-password", "Forgot password")]
     [InlineData("/me/notifications", "My notifications")]
+    [InlineData("/open/run/r1", null)]
     [InlineData("/login", null)]
     [InlineData("/demo/nested-nav/a", null)]
     [InlineData("/not-a-page", null)]

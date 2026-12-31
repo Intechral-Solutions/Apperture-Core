@@ -15,7 +15,7 @@ Templates define **what** recipients see. They are first-class on `NotificationD
   "bodyTextTemplate": "Integration: {{integration.displayName}}\nCondition: expected_run_missing\n...",
   "bodyHtmlTemplate": null,
   "actionText": "View schedule diagnostics",
-  "actionUrlTemplate": "{{instance.baseUrl}}/integrations/{{integration.id}}/schedule-diagnostics",
+  "target": { "source": "integration", "view": "schedule-diagnostics" },
   "contentFields": [
     {
       "key": "evaluationStatus",
@@ -39,9 +39,22 @@ Templates define **what** recipients see. They are first-class on `NotificationD
 | `bodyTextTemplate` | yes | 8000 rendered |
 | `bodyHtmlTemplate` | no | 16000 rendered |
 | `actionText` | no | 80 |
-| `actionUrlTemplate` | no | 2000 |
+| `target` | no | See [Target](#target) |
 | `contentFields` | no | 20 fields |
 | `variants` | no | Override per `notification.kind` |
+
+## Target
+
+A template names what the notification opens. It never holds an address: `actionUrl` is refused when a template is saved.
+
+| Field | Value |
+|-------|-------|
+| `source` | `run`, `integration`, `schedule` or `none`. The event supplies the id, so a source is accepted only when the event offers `{source}.id` as a variable |
+| `view` | Optional. A page of that item, such as `schedule-diagnostics`. A view the item does not have opens its main page |
+
+- A variant without a `target` keeps the template's target. `none` drops it.
+- When the event that fires carries no id for the source, the notification is still sent, without a target.
+- The notification stores `TargetType`, `TargetId` and `TargetView`. The client turns them into the page's current address.
 
 ## Template syntax
 
@@ -117,7 +130,7 @@ Built by `INotificationRenderContextFactory` from envelope + read-only queries:
 | Render dry-run | Preview API | Build context from sample event or last real event |
 | Length | Render | Enforce max rendered lengths; truncate with ellipsis |
 | HTML sanitize | Render | If `bodyHtmlTemplate` set, sanitize tags (allowlist: `p`, `br`, `a`, `table`, `tr`, `td`, `th`, `strong`, `em`) |
-| URL | Render | `actionUrlTemplate` must resolve to relative path or `instance.baseUrl` prefix |
+| Target | Save | The source is one the event supplies, and there is no `actionUrl` |
 
 ## Content fields
 
@@ -156,7 +169,7 @@ Persist on `NotificationInstances` create:
 | `RenderedBodyText` | Final plain body |
 | `RenderedBodyHtml` | Final HTML or null |
 | `RenderedActionText` | CTA label |
-| `RenderedActionUrl` | Resolved URL |
+| `TargetType`, `TargetId`, `TargetView` | The item it opens, or empty |
 | `RenderedContentFieldsJson` | Array of `{ key, label, value }` |
 | `RenderContextJson` | Frozen `NotificationRenderContext` |
 | `TemplateDefinitionVersion` | Hash or version of template at render time |
@@ -180,7 +193,7 @@ Modules ship default template in manifest alongside static rule:
         "summaryTemplate": "Sync failed for {{integration.displayName}}.",
         "bodyTextTemplate": "Run {{run.id}} failed.\nCode: {{event.data.code}}\n",
         "actionText": "View run",
-        "actionUrlTemplate": "{{instance.baseUrl}}/runs/{{run.id}}"
+        "target": { "source": "run" }
       }
     }
   ]

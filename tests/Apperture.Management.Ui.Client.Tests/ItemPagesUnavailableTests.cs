@@ -52,6 +52,7 @@ public sealed class ItemPagesUnavailableTests : ItemPageTestContext
     [
         "EntraDirectoryUsers", "EntraDirectoryGroups", // search tools over an outside directory
         "NestedNavDemo", // developer sample
+        "OpenItem", // only forwards to the item's page
         "DemoCustomersLegacyRedirect", "GovernanceRedirects", // old addresses that only forward
     ];
 

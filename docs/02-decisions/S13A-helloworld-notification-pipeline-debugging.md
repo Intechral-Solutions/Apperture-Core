@@ -39,7 +39,7 @@ Same as platform pipeline (see S12 / Epic 77 runbook):
 
 - `PlatformEvents:Enabled=true` (Worker + Management Host)
 - `Notifications:Evaluation/Instances/Delivery:Enabled=true`
-- `Notifications:Email` + `ShellUi:ManagementHostUrl` for email
+- `Notifications:Email` + `ShellUi:ManagementUiUrl` for email
 - Operator email preference enabled for HelloWorld definition
 
 ## Diagnostics

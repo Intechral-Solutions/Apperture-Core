@@ -206,7 +206,7 @@ Templates live on the definition as `template` JSON (`apperture.notification.tem
 | `bodyTextTemplate` | Plain text body |
 | `bodyHtmlTemplate` | Optional HTML body |
 | `actionText` | CTA label (e.g. “View integration”) |
-| `actionUrlTemplate` | Deep link into Management UI |
+| `target` | The item to open: a source (`run`, `integration`, `schedule`) and an optional view. Replaced `actionUrlTemplate` in NAV-2.8 (2026-12-31) |
 | `contentFields` | Structured key/value rows for email tables and UI |
 
 **NotificationRenderContext** — normalized, safe view model built per evaluation:
@@ -231,7 +231,7 @@ Templates live on the definition as `template` JSON (`apperture.notification.tem
 - Log-derived types: message excerpt max 500 chars; no stack traces in email by default
 - `bodyHtmlTemplate` disabled for `source` containing `/logs/` unless admin enables
 
-**Snapshots:** On notification instance creation, persist `RenderedNotificationSnapshot` (subject, summary, bodyText, bodyHtml, actionText, actionUrl, contentFields JSON, context JSON). `NotificationDeliveries` reference snapshot id; historical records stay truthful if integration name or team membership changes.
+**Snapshots:** On notification instance creation, persist `RenderedNotificationSnapshot` (subject, summary, bodyText, bodyHtml, actionText, target, contentFields JSON, context JSON). `NotificationDeliveries` reference snapshot id; historical records stay truthful if integration name or team membership changes.
 
 ### 7. Module-authored built-in definitions
 
