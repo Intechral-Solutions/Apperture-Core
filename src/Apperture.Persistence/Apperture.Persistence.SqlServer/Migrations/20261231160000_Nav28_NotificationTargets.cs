@@ -100,17 +100,17 @@ public partial class Nav28_NotificationTargets : Migration
 
             DECLARE @Found TABLE (
                 [Row] int IDENTITY PRIMARY KEY, [DefinitionId] nvarchar(64) NOT NULL, [Parent] nvarchar(4000) NOT NULL,
-                [KeyName] nvarchar(400) NOT NULL, [Address] nvarchar(max) NULL);
+                [Address] nvarchar(max) NULL);
             WITH [Templates] AS (
                 SELECT [Id], CASE WHEN ISJSON([TemplateJson]) = 1 THEN [TemplateJson] ELSE N'{}' END AS [Json]
                 FROM [NotificationDefinitions])
-            INSERT INTO @Found ([DefinitionId], [Parent], [KeyName], [Address])
-            SELECT t.[Id], N'$', p.[key], p.[value]
+            INSERT INTO @Found ([DefinitionId], [Parent], [Address])
+            SELECT t.[Id], N'$', p.[value]
             FROM [Templates] t
             CROSS APPLY OPENJSON(t.[Json]) p
             WHERE p.[key] COLLATE Latin1_General_100_CI_AS = N'actionUrl'
             UNION ALL
-            SELECT t.[Id], N'$."' + s.[key] + N'"."' + v.[key] + N'"', p.[key], p.[value]
+            SELECT t.[Id], N'$."' + s.[key] + N'"."' + v.[key] + N'"', p.[value]
             FROM [Templates] t
             CROSS APPLY OPENJSON(t.[Json]) s
             CROSS APPLY OPENJSON(CASE WHEN s.[type] = 5 THEN s.[value] ELSE N'{}' END) v
@@ -123,9 +123,9 @@ public partial class Nav28_NotificationTargets : Migration
             DECLARE @Row int = 1, @Last int = (SELECT MAX([Row]) FROM @Found), @Converted int = 0, @Cleared int = 0;
             WHILE @Row <= @Last
             BEGIN
-                DECLARE @DefinitionId nvarchar(64), @Parent nvarchar(4000), @KeyName nvarchar(400), @Address nvarchar(max);
-                DECLARE @Source nvarchar(64) = NULL, @ViewName nvarchar(64) = NULL, @Target nvarchar(max) = NULL;
-                SELECT @DefinitionId = [DefinitionId], @Parent = [Parent], @KeyName = [KeyName],
+                DECLARE @DefinitionId nvarchar(64), @Parent nvarchar(4000), @Address nvarchar(max);
+                DECLARE @Object nvarchar(max), @Source nvarchar(64) = NULL, @ViewName nvarchar(64) = NULL, @Target nvarchar(max) = NULL;
+                SELECT @DefinitionId = [DefinitionId], @Parent = [Parent],
                        @Address = REPLACE([Address], N' ', N'')
                 FROM @Found WHERE [Row] = @Row;
 
@@ -143,14 +143,24 @@ public partial class Nav28_NotificationTargets : Migration
                     IF @Address <> N'' SET @Cleared += 1;
                 END
 
-                UPDATE [NotificationDefinitions]
-                SET [TemplateJson] = JSON_MODIFY([TemplateJson], @Parent + N'."' + @KeyName + N'"', NULL), [UpdatedAtUtc] = SYSUTCDATETIME()
-                WHERE [Id] = @DefinitionId;
+                -- The object is written again without the address. JSON_MODIFY cannot remove it: when the address is all an object
+                -- holds and the next object has one too, SQL Server also removes what lies between them.
+                SELECT @Object = CASE WHEN @Parent = N'$' THEN [TemplateJson] ELSE JSON_QUERY([TemplateJson], @Parent) END
+                FROM [NotificationDefinitions] WHERE [Id] = @DefinitionId;
+                SELECT @Object = N'{' + ISNULL(STRING_AGG(CONVERT(nvarchar(max), N'"' + STRING_ESCAPE(p.[Name], 'json') + N'":' + p.[Json]), N','), N'') + N'}'
+                FROM (
+                    SELECT [key] AS [Name],
+                           CASE [type] WHEN 0 THEN N'null' WHEN 1 THEN N'"' + STRING_ESCAPE([value], 'json') + N'"' ELSE [value] END AS [Json]
+                    FROM OPENJSON(@Object)
+                    WHERE [key] COLLATE Latin1_General_100_CI_AS NOT IN (N'actionUrl', N'target')
+                    UNION ALL
+                    SELECT N'target', @Target WHERE @Target IS NOT NULL
+                ) p;
 
-                IF @Target IS NOT NULL
-                    UPDATE [NotificationDefinitions]
-                    SET [TemplateJson] = JSON_MODIFY([TemplateJson], @Parent + N'.target', JSON_QUERY(@Target))
-                    WHERE [Id] = @DefinitionId;
+                UPDATE [NotificationDefinitions]
+                SET [TemplateJson] = CASE WHEN @Parent = N'$' THEN @Object ELSE JSON_MODIFY([TemplateJson], @Parent, JSON_QUERY(@Object)) END,
+                    [UpdatedAtUtc] = SYSUTCDATETIME()
+                WHERE [Id] = @DefinitionId;
 
                 SET @Row += 1;
             END

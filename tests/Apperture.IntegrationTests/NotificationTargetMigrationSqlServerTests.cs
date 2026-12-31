@@ -71,6 +71,7 @@ public sealed class NotificationTargetMigrationSqlServerTests
         await TemplateAsync("outside", """{"subject":"keep","actionUrl":"//evil.example/{{integration.id}}"}""");
         await TemplateAsync("fixed", """{"subject":"keep","actionUrl":"/integrations/int-1"}""");
         await TemplateAsync("cased", """{"Subject":"keep","ActionURL":"/schedules/{{schedule.id}}","Variants":{"activation":{"ACTIONURL":null}}}""");
+        await TemplateAsync("neighbours", """{"variants":{"activation":{"actionUrl":null},"reminder":{"subject":"\"r\" / é","n":[1,{"a":true}],"actionUrl":null}}}""");
         await TemplateAsync("without", """{"subject":"keep"}""");
         const string loose = """{"subject":"keep","actionUrl":"https://evil.example",}""";
         await TemplateAsync("loose", loose);
@@ -104,6 +105,7 @@ public sealed class NotificationTargetMigrationSqlServerTests
         Same(await TemplateOfAsync("outside"), """{"subject":"keep"}""");
         Same(await TemplateOfAsync("fixed"), """{"subject":"keep"}""");
         Same(await TemplateOfAsync("cased"), """{"Subject":"keep","Variants":{"activation":{}},"target":{"source":"schedule"}}""");
+        Same(await TemplateOfAsync("neighbours"), """{"variants":{"activation":{},"reminder":{"subject":"\"r\" / é","n":[1,{"a":true}]}}}""");
         Same(await TemplateOfAsync("without"), """{"subject":"keep"}""");
         (await TemplateOfAsync("loose")).Should().Be(loose, "SQL Server cannot read it, and the address in it is no longer read");
 
