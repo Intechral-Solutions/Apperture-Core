@@ -111,13 +111,16 @@ public sealed class TrailRenderTests : BunitContext
     {
         _client.Setup(c => c.GetIntegrationAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ItemRead.Forbidden<IntegrationDto>());
+        _client.Setup(c => c.GetConnectionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ItemRead.Failed<ConnectionDto>());
         Nav.NavigateTo("/connections/d?trail=integration~a~connections~~connection~c~~integration~b~connections");
         var bar = Render<TopBarOrientation>();
         bar.WaitForAssertion(() => bar.FindAll("nav a").Should().NotContain(a => a.TextContent == "Integration"));
 
         bar.Find("button[aria-label='Show earlier places']").Click();
 
-        Text(bar).Should().Be("Integrations / Integration / Connections ↪ Connection ↪ Integration / Connections ↪ Connection");
+        bar.WaitForAssertion(() => Text(bar)
+            .Should().Be("Integrations / Integration / Connections ↪ Connection ↪ Integration / Connections ↪ Connection"));
     }
 
     [Fact]

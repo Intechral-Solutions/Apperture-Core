@@ -70,6 +70,7 @@ public sealed class ItemNameService(IManagementClient client)
     private async Task LoadAsync(TrailSubject subject, object read)
     {
         ItemName? name = null;
+        var isLatest = false;
         try
         {
             name = Readers.TryGetValue(subject.PageKey, out var reader) ? await reader(client, subject.Id) : null;
@@ -78,13 +79,15 @@ public sealed class ItemNameService(IManagementClient client)
         {
             // The trail keeps showing the item's type.
         }
+        finally
+        {
+            isLatest = _loading.GetValueOrDefault(subject) == read;
+            if (isLatest)
+                _loading.Remove(subject);
+        }
 
-        // The item was visited or asked for again since, so this answer may be old.
-        if (!_loading.TryGetValue(subject, out var latest) || latest != read)
-            return;
-
-        _loading.Remove(subject);
-        if (name is null)
+        // After a visit or a newer read, this answer may be old.
+        if (name is null || !isLatest)
             return;
 
         _names[subject] = name;

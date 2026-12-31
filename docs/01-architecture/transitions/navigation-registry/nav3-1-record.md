@@ -12,7 +12,7 @@
 - **Where a page belongs comes from the page list.** About one hundred hand-written address matchers are gone. `NavigationRegistry` now also says which pages are forms (`IsAction`), which menu heading sits above a page (`BreadcrumbHeading`), which page is an area's own page (`IsAreaHome`) and which pages show no trail (`HasTrail`).
 - **The address carries the trail** in the query parameter `trail`. It holds item types, page keys and ids, separated by `~~`. It never holds a name or an address. An unknown, damaged or repeated entry is left out.
 - **One shared link.** Pages use `TrailLink`, or `DrillInLink` and `ItemLinkAnchor`, which wrap it. Code that opens a page uses `Nav.FollowTo`. Menus, search, the notification bell and sign-in pages keep plain links and start afresh.
-- **Real names.** `ItemNameService` reads each earlier item with the person's own permission. An item they may not see shows its type without a link. A deleted item drops out. When a name cannot be read, the trail shows the type and keeps the link.
+- **Real names.** `ItemNameService` reads each earlier item with the person's own permission. An item they may not see shows its type without a link. A deleted item drops out. When a name cannot be read, the trail shows the type, or a customer's key, and keeps the link.
 - **The current page is the last crumb.** Before, the trail ended at its parent.
 - **Back buttons are gone** from every page inside the application, with a few links that repeated the crumb above them.
 - **After a launch** the run takes the form's place in the browser history, so Back does not reopen a form that was sent.
@@ -44,7 +44,7 @@
 | Every page has a trail that starts at its area, and a page about one item has a container | `NavigationTrailTests`, `NavigationRegistryTests`. A new page needs a container or a place in the list of top-level pages |
 | Pages open pages with the shared link and have no Back link of their own | `PageLinkSourceTests`, which names each file that may use a plain link or start afresh |
 | A damaged, unknown or outside entry never becomes a link | `NavigationTrailTests` |
-| Names follow the person's own permission, and every kind of item except runtimes has a name to read | `TrailRenderTests` |
+| Names follow the person's own permission, and every kind of item except runtimes and their shutdown requests has a name to read | `TrailRenderTests` |
 | A screen reader hears "opened from", and earlier contexts open in place | `TrailRenderTests` |
 | The trail in the running application: links, a reload, the way back and a phone | `BreadcrumbTrailBrowserTests` |
 | The area link still follows the person's menu | `TopBarAreaLinkRenderTests` |
@@ -69,6 +69,8 @@ A first review read `347c7017` and asked for changes.
 | 8 "View all" in the notice about a view dropped the trail | Fixed |
 | 9 The source check let every replacing navigation pass | Fixed: files are named |
 | 10 The launched run is a button, not a link | Kept, see section 1 |
+
+A second look at the fixes, up to `9ce5edf9`, accepted them. It named three optional points. A name is now asked for again after an unexpected fault. Left for NAV-3.2: an opened trail folds when a filter changes, and the trail shows no outline when it receives the focus from the ellipsis button.
 
 ## 5. Evidence
 
