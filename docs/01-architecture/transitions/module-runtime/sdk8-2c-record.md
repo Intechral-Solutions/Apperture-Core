@@ -85,7 +85,18 @@ Each mistake was made in a disposable clone at `22893f09` and made at least one 
 | H13 | Anyone may decide | 2 of 2 |
 | H14 | The run is not locked for a decision. The database still lets only one count, but the other person gets an unclear error | 2 of 2 |
 
-## 5. Review
+## 5. Local runs
+
+Each project in a container, at `2e199d1d`, which contains NAV-3.1.
+
+| Tests | Result |
+|---|---|
+| Unit | 6,923 passed, 4 skipped |
+| Management UI components | 743 passed |
+| Management UI shared | 1,719 passed |
+| Architecture | 39 passed |
+
+## 6. Review
 
 An independent reviewer read the code at `7ebbce3b` first.
 
