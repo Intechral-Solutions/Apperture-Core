@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `in review`, not merged |
+| Status | `accepted` by an independent review, not merged |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.7, amended on 2026-12-31 |
 | How it works | [Start request claims](../../current-architecture-tracking.md#start-request-claims-current-baseline). For module authors: [Interrupted steps](../../../05-modules/module-authoring-guide.md#interrupted-steps) and [Data for later steps](../../../05-modules/module-authoring-guide.md#data-for-later-steps) |
@@ -66,7 +66,7 @@ Stop the workers, start the Management Host, then start the workers. An earlier 
 
 ## 4. Mutation evidence
 
-Each mistake was made in a disposable clone, H01 to H14 at `22893f09` and the last two at `f10d6242`, and made at least one SQL Server test fail. Without a mistake, the same clone passed. Row versioning was off, except for H04, H13 and half of H10, H15 and H16.
+Each mistake was made in a disposable clone, H01 to H14 at `22893f09`, H15 and H16 at `f10d6242`, H17 and H18 at `1013c61d`, and made at least one SQL Server test fail. Without a mistake, the same clone passed. Row versioning was off, except for H04, H13 and half of H10 and of H15 to H18.
 
 | Id | Mistake | Failed of run |
 |---|---|---|
@@ -86,6 +86,8 @@ Each mistake was made in a disposable clone, H01 to H14 at `22893f09` and the la
 | H14 | The run is not locked for a decision. The database still lets only one count, but the other person gets an unclear error | 2 of 2 |
 | H15 | Attempts from before an operation was renamed do not count | 6 of 6 |
 | H16 | A park does not wait for the worker that is holding the run | 3 of 4 |
+| H17 | A cancel does not lock the run | 6 of 8 |
+| H18 | A decision counts only for the attempts under an operation's last name | 2 of 3 |
 
 ## 5. Local runs
 
@@ -98,6 +100,7 @@ Each project in a container, at `2e199d1d`, which contains NAV-3.1.
 | Management UI shared | 1,719 passed |
 | Architecture | 39 passed |
 | SQL Server: start requests, park and resume, operator actions, typed inputs, operation items, missing handlers | 303 passed |
+| SQL Server, the held, parked and cancelled runs again at `1013c61d`, which added tests only | 65 passed |
 
 ## 6. Review
 
@@ -116,3 +119,20 @@ An independent reviewer read the code at `7ebbce3b` first.
 | F9 | Low | The dialog on the run page lost the focus and, after a failed refresh, what was typed | Fixed |
 
 Five smaller remarks were followed too: the signal catalog, the authorization document, the message after a cancel, held runs of a schedule on Control Center, and a comment in the polling sample.
+
+The reviewer then built `70e0b6eb` themselves and ran it: all suites above, 378 SQL Server and HTTP tests, 44 cases of their own, and 10 mistakes of their own. All tests passed and each mistake was caught. They found no defect in the final code and accepted it with three obligations:
+
+- **The hosted checks pass on the commit that is merged.** See section 8.
+- **Not seen in a browser:** that the keyboard focus returns to the button after the dialog closes. The code and a component test say so.
+- **Two rules had no test** (N3): a cancel locks the run, and a decision counts for every name of an operation. The tests were added in `1013c61d`, with H17 and H18.
+
+## 7. Remaining risks
+
+- **A schedule goes on while a run is held.** Each later run can be held too, and there is no list to decide about several at once.
+- **A step that is marked as safe but is not** does its work twice. Apperture cannot check what a module says.
+- **An operator who confirms a step by mistake** lets the run go on without that work. The reason is required and audited.
+- The known limits in section 3.
+
+## 8. Pull request and closure
+
+To be completed after the merge.
