@@ -78,7 +78,7 @@
                                                 <span class="text-muted">—</span>
                                             }
                                         </td>
-                                        <td><a class="underline" href="@($"/config/applications/{app.Id}")">Open</a></td>
+                                        <td><TrailLink class="underline" Href="@($"/config/applications/{app.Id}")">Open</TrailLink></td>
                                     </tr>
                                 }
                             </tbody>
@@ -146,7 +146,7 @@
 
     private Task HandleNewApplicationClick(MouseEventArgs _)
     {
-        Nav.NavigateTo("/config/applications/new");
+        Nav.FollowTo("/config/applications/new");
         return Task.CompletedTask;
     }
 

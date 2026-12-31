@@ -15,7 +15,7 @@
         <Toolbar>
             @if (_capabilities?.CanManageIntegrations == true)
             {
-                <a href="/integrations/new" class="ui-toolbar-btn">Create Integration</a>
+                <TrailLink Href="/integrations/new" class="ui-toolbar-btn">Create Integration</TrailLink>
             }
             <button type="button"
                     class="ui-toolbar-btn"
@@ -72,10 +72,10 @@
             <EmptyState Title="No integrations"
                         Message="@($"No integrations in {scopedContextName}.")">
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <a href="@ViewAllHref" class="ui-toolbar-btn">View all</a>
+                    <TrailLink Href="@ViewAllHref" class="ui-toolbar-btn">View all</TrailLink>
                     @if (!scopedContextIsArchived && _capabilities?.CanManageIntegrations == true)
                     {
-                        <a href="@($"/integrations/new?context={Uri.EscapeDataString(_context.QueryValue!)}")" class="ui-toolbar-btn">Create integration in @scopedContextName</a>
+                        <TrailLink Href="@($"/integrations/new?context={Uri.EscapeDataString(_context.QueryValue!)}")" class="ui-toolbar-btn">Create integration in @scopedContextName</TrailLink>
                     }
                 </div>
             </EmptyState>
@@ -88,7 +88,7 @@
                         Message="Integrations group module configuration, connections, and schedules for one operational unit.">
                 @if (_capabilities?.CanManageIntegrations == true)
                 {
-                    <a href="/integrations/new" class="mt-3 inline-block ui-toolbar-btn">Create integration</a>
+                    <TrailLink Href="/integrations/new" class="mt-3 inline-block ui-toolbar-btn">Create integration</TrailLink>
                 }
             </EmptyState>
         }
@@ -219,7 +219,7 @@
                     @foreach (var row in DisplayFleet)
                     {
                         <tr class="cursor-pointer"
-                            @onclick="@(() => Nav.NavigateTo("/integrations/" + Uri.EscapeDataString(row.Id)))">
+                            @onclick="@(() => Nav.FollowTo("/integrations/" + Uri.EscapeDataString(row.Id)))">
                             <td class="px-3 py-2">
                                 <div class="font-medium">@row.DisplayName</div>
                                 <div class="text-xs text-muted">@row.OperationalState</div>
@@ -245,14 +245,14 @@
                                         </div>
                                         @if (!string.IsNullOrWhiteSpace(row.OperationalRuns.MostRecentFailedRunId))
                                         {
-                                            <a class="text-xs underline"
-                                               href="@("/runs/" + Uri.EscapeDataString(row.OperationalRuns.MostRecentFailedRunId!))">Last failed run</a>
+                                            <TrailLink class="text-xs underline"
+                                                       Href="@("/runs/" + Uri.EscapeDataString(row.OperationalRuns.MostRecentFailedRunId!))">Last failed run</TrailLink>
                                         }
                                         @if (row.OperationalRuns.EvidenceWindowStartUtc is { } since)
                                         {
                                             <div>
-                                                <a class="text-xs underline"
-                                                   href="@RunsListHref(row.Id, since)">Recent runs</a>
+                                                <TrailLink class="text-xs underline"
+                                                           Href="@RunsListHref(row.Id, since)">Recent runs</TrailLink>
                                             </div>
                                         }
                                     </div>
@@ -282,7 +282,7 @@
                                     }
 
                                     <div class="mt-1">
-                                        <a class="text-xs underline" href="@($"/integrations/{Uri.EscapeDataString(row.Id)}/notifications")">Notifications</a>
+                                        <TrailLink class="text-xs underline" Href="@($"/integrations/{Uri.EscapeDataString(row.Id)}/notifications")">Notifications</TrailLink>
                                     </div>
                                     @if (row.HasActiveExpectedRunMissingIncident)
                                     {
@@ -298,15 +298,15 @@
                                         @if (!string.IsNullOrWhiteSpace(row.ExpectedRuns.LastScheduleOriginAuthorizedRunId))
                                         {
                                             <div class="mt-1">
-                                                <a class="text-xs underline"
-                                                   href="@("/runs/" + Uri.EscapeDataString(row.ExpectedRuns.LastScheduleOriginAuthorizedRunId!))">Last schedule-fired run</a>
+                                                <TrailLink class="text-xs underline"
+                                                           Href="@("/runs/" + Uri.EscapeDataString(row.ExpectedRuns.LastScheduleOriginAuthorizedRunId!))">Last schedule-fired run</TrailLink>
                                             </div>
                                         }
                                         @if (!string.IsNullOrWhiteSpace(row.ExpectedRuns.ReferenceScheduleId))
                                         {
                                             <div class="mt-1 flex flex-wrap gap-x-2 gap-y-1">
-                                                <a class="text-xs underline" href="@("/schedules/" + Uri.EscapeDataString(row.ExpectedRuns.ReferenceScheduleId!))">Schedule</a>
-                                                <a class="text-xs underline" href="@($"/integrations/{Uri.EscapeDataString(row.Id)}#schedules")">Integration schedules</a>
+                                                <TrailLink class="text-xs underline" Href="@("/schedules/" + Uri.EscapeDataString(row.ExpectedRuns.ReferenceScheduleId!))">Schedule</TrailLink>
+                                                <TrailLink class="text-xs underline" Href="@($"/integrations/{Uri.EscapeDataString(row.Id)}#schedules")">Integration schedules</TrailLink>
                                             </div>
                                         }
                                     }
@@ -336,7 +336,7 @@
                                 </td>
                             }
                             <td class="px-3 py-2 whitespace-nowrap" @onclick:stopPropagation="true">
-                                <a href="@("/integrations/" + Uri.EscapeDataString(row.Id))" class="mr-2 underline text-sm">Open</a>
+                                <TrailLink Href="@("/integrations/" + Uri.EscapeDataString(row.Id))" class="mr-2 underline text-sm">Open</TrailLink>
                                 @if (_capabilities?.CanManageIntegrations == true &&
                                      (string.Equals(row.OperationalState, "Active", StringComparison.OrdinalIgnoreCase) ||
                                       string.Equals(row.OperationalState, "Inactive", StringComparison.OrdinalIgnoreCase)))

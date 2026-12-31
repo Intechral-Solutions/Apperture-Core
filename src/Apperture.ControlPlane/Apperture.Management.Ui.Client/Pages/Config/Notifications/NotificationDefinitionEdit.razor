@@ -20,10 +20,6 @@
         <ChildContent>
             <div class="mt-1 font-mono text-xs text-muted break-all">@DefinitionId</div>
         </ChildContent>
-        <Toolbar>
-            <DrillInLink Href="@DetailHref">Back to detail</DrillInLink>
-            <DrillInLink Href="/config/notifications/definitions">Definitions</DrillInLink>
-        </Toolbar>
     </PageHeader>
 
     @if (!_capabilitiesLoaded)
@@ -55,9 +51,6 @@
             <PageMessage Kind="PageMessageKind.Warning"
                          Title="Cannot edit rule or template"
                          Message="This definition is not fully editable." />
-            <div class="mt-2 text-xs">
-                <DrillInLink Href="@DetailHref">Back to detail</DrillInLink>
-            </div>
         </ManagementSection>
     }
     else
@@ -133,7 +126,7 @@
 
     private Task OnSavedAsync(string definitionId)
     {
-        Nav.NavigateTo(DetailHref);
+        Nav.FollowTo(DetailHref);
         return Task.CompletedTask;
     }
 }

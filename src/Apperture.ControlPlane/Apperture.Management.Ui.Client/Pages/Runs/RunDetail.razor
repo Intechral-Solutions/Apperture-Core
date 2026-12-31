@@ -69,7 +69,7 @@
             @if (!string.IsNullOrEmpty(_newRunId))
             {
                 <div class="mt-2">
-                    <DrillInLink Href="@PreserveRunHref($"/runs/{_newRunId}")">Open new run: @_newRunId</DrillInLink>
+                    <DrillInLink Href="@($"/runs/{_newRunId}")">Open new run: @_newRunId</DrillInLink>
                 </div>
             }
         </ActionFeedback>
@@ -85,17 +85,6 @@
     }
     else
     {
-        @if (_returnAffordance is not null)
-        {
-            <div class="flex flex-wrap items-center gap-3 text-sm">
-                <a class="ui-toolbar-btn"
-                   href="@_returnAffordance.Href"
-                   aria-label="@_returnAffordance.AriaLabel">
-                    @_returnAffordance.Label
-                </a>
-            </div>
-        }
-
         @if (!string.IsNullOrEmpty(_anchorNotice))
         {
             <PageMessage Kind="PageMessageKind.Info" Message="@_anchorNotice" />
@@ -109,7 +98,6 @@
         <RunOperationItemizationPanel RunId="@RunId"
                                       Summary="@_detail.OperationItemization"
                                       Anchor="@_anchor"
-                                      ReturnContext="@_returnContext"
                                       OnRetryCompleted="RefreshAsync"
                                       OnAnchorNotice="OnAnchorNoticeAsync" />
 
@@ -636,8 +624,6 @@
     private string? _dataLoadKey;
     private string? _navObservationKey;
     private AffectedRecordAnchor _anchor = AffectedRecordAnchor.Empty;
-    private ManagementNavigationReturnContext? _returnContext;
-    private ManagementNavigationReturnAffordance? _returnAffordance;
     private string? _anchorNotice;
     private readonly NavigationLoadGuard _loadGuard = new();
     private bool _listenToLocation;
@@ -679,23 +665,17 @@
         });
     }
 
-    /// <summary>Returns true when observed path+query (or resolved context) changed.</summary>
+    /// <summary>Returns true when observed path+query changed.</summary>
     private bool ApplyNavigationContext()
     {
         var key = ManagementShellOrientationTracker.GetObservationKey(Nav.Uri);
-        AffectedRecordNavigation.TryParseAffectedRecordNavigation(Nav.Uri, out var anchor, out var returnContext);
-        var affordance = AffectedRecordNavigation.TryResolveReturnAffordance(returnContext, out var resolved)
-            ? resolved
-            : null;
+        AffectedRecordNavigation.TryParseAffectedRecordNavigation(Nav.Uri, out var anchor);
 
         var changed = !string.Equals(key, _navObservationKey, StringComparison.Ordinal)
-                      || !Equals(anchor, _anchor)
-                      || !Equals(returnContext, _returnContext);
+                      || !Equals(anchor, _anchor);
 
         _navObservationKey = key;
         _anchor = anchor;
-        _returnContext = returnContext;
-        _returnAffordance = affordance;
         if (changed)
             _anchorNotice = null;
         return changed;
@@ -706,9 +686,6 @@
         _anchorNotice = message;
         return Task.CompletedTask;
     }
-
-    private string PreserveRunHref(string href) =>
-        AffectedRecordNavigation.PreserveReturnContextOnRunHref(href, _returnContext);
 
     protected override Task OnAfterRenderAsync(bool firstRender)
     {
@@ -737,11 +714,7 @@
             : "While running, CurrentStepName reflects current step progression.";
 
     private string RunPageTitle =>
-        EntityShellTitles.Detail(
-            !string.IsNullOrWhiteSpace(_detail?.ProcedureId)
-                ? _detail.ProcedureId
-                : _detail?.ExecutionDefinitionId,
-            "Run");
+        EntityShellTitles.Detail(ItemNameService.NameOf(_detail), "Run");
 
     private string RunHeaderSubtitle =>
         _detail is null

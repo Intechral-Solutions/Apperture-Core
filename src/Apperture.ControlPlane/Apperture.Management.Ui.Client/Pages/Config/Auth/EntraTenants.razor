@@ -43,8 +43,7 @@
             }
 
             <p class="text-xs text-muted max-w-3xl">
-                <a class="underline" href="/config/auth">← Back to authentication overview</a>
-                · OID = last OpenID discovery validation. Dir = last Microsoft Graph browse. These do not create platform users.
+                OID = last OpenID discovery validation. Dir = last Microsoft Graph browse. These do not create platform users.
             </p>
 
             <div class="ui-data-table">
@@ -80,8 +79,8 @@
                                 <td class="p-2">@(r.ClientSecretConfigured || r.DeploymentSecretConfigured ? "ok" : "missing")</td>
                                 <td class="p-2 space-y-1 whitespace-nowrap text-right">
                                     <div class="space-x-2">
-                                        <a class="underline" href="/config/auth/entra/@r.Id/users">Users</a>
-                                        <a class="underline" href="/config/auth/entra/@r.Id/groups">Groups</a>
+                                        <TrailLink class="underline" Href="@($"/config/auth/entra/{r.Id}/users")">Users</TrailLink>
+                                        <TrailLink class="underline" Href="@($"/config/auth/entra/{r.Id}/groups")">Groups</TrailLink>
                                     </div>
                                     @if (_canManage)
                                     {

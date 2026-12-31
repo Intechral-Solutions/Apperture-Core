@@ -15,7 +15,7 @@
         <Toolbar>
             @if (_canManage)
             {
-                <a href="/config/contacts/new" class="btn btn-primary">Create custom contact</a>
+                <TrailLink Href="/config/contacts/new" class="btn btn-primary">Create custom contact</TrailLink>
             }
             <button type="button"
                     class="ui-toolbar-btn"
@@ -79,7 +79,7 @@
                                 <td>@(c.IsEnabled ? "Yes" : "No")</td>
                                 <td>@c.UserLinkStatus</td>
                                 <td>@c.NotificationUsabilityStatus</td>
-                                <td><a class="underline" href="@($"/config/contacts/{Uri.EscapeDataString(c.Id)}")">Open</a></td>
+                                <td><TrailLink class="underline" Href="@($"/config/contacts/{Uri.EscapeDataString(c.Id)}")">Open</TrailLink></td>
                             </tr>
                         }
                     </tbody>

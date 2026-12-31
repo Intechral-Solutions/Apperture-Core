@@ -20,6 +20,10 @@ public static partial class NavigationRegistry
     public static NavigationPage? Find(string? key) =>
         key is not null && ByKey.Value.TryGetValue(key, out var page) ? page : null;
 
+    /// <summary>The menu heading with this key, or null.</summary>
+    public static NavigationGroup? FindGroup(string? key) =>
+        key is null ? null : Groups.FirstOrDefault(g => g.Key == key);
+
     /// <summary>
     /// The page that serves <paramref name="path"/>, or null. As in the router, a literal segment beats a parameter.
     /// </summary>
@@ -132,11 +136,23 @@ public static partial class NavigationRegistry
 
     private static int Weight(string segment) => IsCatchAll(segment) ? 0 : IsParameter(segment) ? 1 : 2;
 
-    private static bool IsParameter(string segment) => segment.StartsWith('{');
+    internal static bool IsParameter(string segment) => segment.StartsWith('{');
 
     private static bool IsCatchAll(string segment) => segment.StartsWith("{*", StringComparison.Ordinal);
 
-    private static string[] Split(string path) => path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    internal static string[] Split(string path) => path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>The name in a parameter segment, without the marks for an optional or a remaining part.</summary>
+    internal static string ParameterName(string segment) => segment.Trim('{', '}', '*', '?');
+
+    internal static IEnumerable<string> ParameterNames(string pattern) => Split(pattern).Where(IsParameter).Select(ParameterName);
+
+    /// <summary>The pattern with each parameter replaced by its escaped value. A missing optional value is left out.</summary>
+    internal static string FillParameters(string pattern, Func<string, string?> valueOf)
+    {
+        var segments = Split(pattern).Select(s => IsParameter(s) ? Uri.EscapeDataString(valueOf(ParameterName(s)) ?? "") : s);
+        return "/" + string.Join('/', segments.Where(s => s.Length > 0));
+    }
 
     private sealed record Entry(string Key, string Domain, string Label, string Href, MenuPlacement Menu);
 }

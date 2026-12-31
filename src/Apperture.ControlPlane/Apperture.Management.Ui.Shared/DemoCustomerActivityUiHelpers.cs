@@ -97,13 +97,12 @@ public static class DemoCustomerActivityUiHelpers
             entry.OperationItemId);
     }
 
-    public static string? BuildAffectedHref(string businessKey, DemoCustomerActivityEntryDto entry)
+    public static string? BuildAffectedHref(DemoCustomerActivityEntryDto entry)
     {
         if (string.IsNullOrWhiteSpace(entry.RunId))
             return null;
 
         return AffectedRecordNavigation.BuildDemoCustomerSourceHref(
-            businessKey,
             entry.RunId,
             entry.OperationGroupId,
             entry.OperationItemId);

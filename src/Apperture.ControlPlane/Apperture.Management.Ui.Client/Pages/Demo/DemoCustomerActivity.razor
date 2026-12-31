@@ -9,8 +9,6 @@
                 Subtitle="@DemoCustomerActivityUiHelpers.PageSubtitle">
         <Toolbar>
             <StatusPill Label="@DemoCustomerUiHelpers.DemoBadge" Semantic="@ManagementStatusSemantic.Neutral" />
-            <a href="@DemoCustomerUiRoutes.Detail(BusinessKey)" class="ui-toolbar-btn text-sm">← Customer</a>
-            <a href="@DemoCustomerUiRoutes.List" class="ui-toolbar-btn text-sm">Customers</a>
             <button type="button"
                     class="ui-toolbar-btn text-sm"
                     disabled="@_loading"
@@ -104,7 +102,7 @@
                 <ul class="space-y-3">
                     @foreach (var entry in _items)
                     {
-                        var href = DemoCustomerActivityUiHelpers.BuildAffectedHref(BusinessKey, entry);
+                        var href = DemoCustomerActivityUiHelpers.BuildAffectedHref(entry);
                         var actionLabel = DemoCustomerActivityUiHelpers.ResolveActionLabel(entry);
                         <li class="ui-detail-block">
                             <div class="flex flex-wrap items-start justify-between gap-2">
@@ -128,7 +126,7 @@
                                     }
                                     @if (href is not null)
                                     {
-                                        <a class="text-link text-sm" href="@href">@actionLabel</a>
+                                        <TrailLink class="text-link text-sm" Href="@href">@actionLabel</TrailLink>
                                     }
                                 </div>
                             </div>

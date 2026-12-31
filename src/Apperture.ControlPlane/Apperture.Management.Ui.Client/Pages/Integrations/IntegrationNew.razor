@@ -9,11 +9,7 @@
 @inject ResourceContextViewState ViewState
 
 <div class="p-4">
-    <PageHeader Title="Integration Authoring Wizard" Subtitle="Create an integration, then continue directly to bindings, readiness remediation, schedules, and procedures.">
-        <Toolbar>
-            <a href="/integrations" class="ui-toolbar-btn">Back to list</a>
-        </Toolbar>
-    </PageHeader>
+    <PageHeader Title="Integration Authoring Wizard" Subtitle="Create an integration, then continue directly to bindings, readiness remediation, schedules, and procedures." />
 
     @if (!_capabilitiesLoaded)
     {
@@ -342,7 +338,7 @@
                 string.IsNullOrWhiteSpace(_scopeKey) ? null : _scopeKey.Trim(),
                 ResourceContextId: string.IsNullOrWhiteSpace(_selectedResourceContextId) ? null : _selectedResourceContextId);
             var integration = await Client.CreateIntegrationAsync(request);
-            Nav.NavigateTo("/integrations/" + Uri.EscapeDataString(integration.Id) + "?wizard=1&step=bindings");
+            Nav.FollowTo("/integrations/" + Uri.EscapeDataString(integration.Id) + "?wizard=1&step=bindings");
         }
         catch (HttpRequestException ex)
         {

@@ -16,7 +16,7 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
     public void Resolve_list_routes_are_deterministic(string path)
     {
         var a = ManagementBreadcrumbResolver.Resolve(path);
-        var b = ManagementBreadcrumbResolver.Resolve(path, ManagementBreadcrumbNavigationContext.None);
+        var b = ManagementBreadcrumbResolver.Resolve(path);
         a.Should().NotBeEmpty();
         a.Select(c => c.Label).Should().Equal(b.Select(c => c.Label));
         a.Should().ContainSingle(c => c.IsCurrent);
@@ -78,18 +78,6 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
     public void Resolve_unknown_route_falls_back_to_empty()
     {
         ManagementBreadcrumbResolver.Resolve("/does/not/exist").Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Resolve_optional_navigation_context_does_not_change_uix2_trail()
-    {
-        var plain = ManagementBreadcrumbResolver.Resolve("/runs/run-1");
-        var withContext = ManagementBreadcrumbResolver.Resolve(
-            "/runs/run-1",
-            ManagementBreadcrumbNavigationContext.None);
-        plain.Select(c => (c.Label, c.Href, c.IsCurrent))
-            .Should()
-            .Equal(withContext.Select(c => (c.Label, c.Href, c.IsCurrent)));
     }
 
     [Fact]
@@ -230,7 +218,6 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
         content.Should().Contain("@key=\"item.StableKey\"");
         content.Should().Contain("href=\"@item.Href\"");
         content.Should().Contain("aria-current");
-        content.Should().NotContain("@onclick");
         content.Should().NotContain("preventDefault");
         content.Should().NotContain("NavigateTo");
         content.Should().NotContain("LocationChanged +=");
@@ -250,10 +237,10 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
     }
 
     [Fact]
-    public void TopBarOrientation_owns_single_location_subscription_and_passes_parents()
+    public void TopBarOrientation_owns_single_location_subscription_and_passes_the_trail()
     {
         var content = File.ReadAllText(ClientPath("Molecules", "TopBarOrientation.razor"));
-        content.Should().Contain("<ManagementBreadcrumbs Items=\"@_parents\"");
+        content.Should().Contain("<ManagementBreadcrumbs Items=\"@_trail\"");
         content.Should().Contain("LocationChanged +=");
         content.Should().Contain("LocationChanged -=");
         content.Should().Contain("ShellOrientation.Changed -=");
@@ -332,7 +319,7 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
         var content = File.ReadAllText(ClientPath("Molecules", "ManagementSummaryCard.razor"));
         content.Should().Contain("OnNavigateClick");
         content.Should().Contain("type=\"button\"");
-        content.Should().Contain("Nav.NavigateTo");
+        content.Should().Contain("Nav.FollowTo");
         content.Should().Contain("Task.Delay(1)");
         content.Should().Contain("Sync void so onGlobalEvent finishes");
         content.Should().Contain("no href");

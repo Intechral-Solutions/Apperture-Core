@@ -22,7 +22,7 @@
             <OwnershipChip ResourceContextId="@_integration?.ResourceContextId" />
         </ChildContent>
         <Toolbar>
-            <a href="@($"/execute?integrationId={Uri.EscapeDataString(IntegrationId)}")" class="ui-toolbar-btn">Execute</a>
+            <TrailLink Href="@($"/execute?integrationId={Uri.EscapeDataString(IntegrationId)}")" class="ui-toolbar-btn">Execute</TrailLink>
             <button type="button" class="ui-toolbar-btn" disabled="@_loading" @onclick="RefreshAsync">Refresh</button>
             @if (_capabilities?.CanManageIntegrations == true && _integration is not null)
             {
@@ -187,11 +187,11 @@
                     <div class="mt-2 flex gap-2">
                         @if (string.Equals(_wizard.CurrentStepId, WizardStepBindings, StringComparison.Ordinal))
                         {
-                            <a class="btn btn-primary text-xs" href="@($"{IntegrationUiRoutes.Connections(IntegrationId)}?wizard=1")">Open Connections</a>
+                            <TrailLink class="btn btn-primary text-xs" Href="@($"{IntegrationUiRoutes.Connections(IntegrationId)}?wizard=1")">Open Connections</TrailLink>
                         }
                         else if (string.Equals(_wizard.CurrentStepId, WizardStepSchedules, StringComparison.Ordinal))
                         {
-                            <a class="btn btn-secondary text-xs" href="@($"{IntegrationUiRoutes.Schedules(IntegrationId)}?wizard=1")">Open Schedules</a>
+                            <TrailLink class="btn btn-secondary text-xs" Href="@($"{IntegrationUiRoutes.Schedules(IntegrationId)}?wizard=1")">Open Schedules</TrailLink>
                         }
                         <button type="button" class="btn btn-secondary text-xs" @onclick="WizardPreviousAsync">Previous step</button>
                         <button type="button" class="btn btn-secondary text-xs" disabled="@(!WizardCanAdvance())" @onclick="WizardAdvanceAsync">Next step</button>
@@ -778,7 +778,7 @@
 
             var successMsg = ProcedureLaunchOperatorUiHelpers.FormatLaunchSuccessMessage(outcome.Result.RunId, outcome.Result.Status);
             Toasts.Show(ToastSeverity.Success, successMsg);
-            Nav.NavigateTo(ProcedureLaunchOperatorUiHelpers.GetRunDetailHref(outcome.Result.RunId));
+            Nav.FollowTo(ProcedureLaunchOperatorUiHelpers.GetRunDetailHref(outcome.Result.RunId));
         }
         catch (HttpRequestException ex)
         {
@@ -980,7 +980,7 @@
         {
             await Client.DeleteIntegrationAsync(IntegrationId);
             Toasts.Show(ToastSeverity.Success, "Integration deleted.");
-            Nav.NavigateTo("/integrations");
+            Nav.FollowTo("/integrations");
         }
         finally
         {

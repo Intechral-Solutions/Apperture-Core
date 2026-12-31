@@ -19,8 +19,8 @@
             <OwnershipChip ResourceContextId="@_integrationResourceContextId" />
         </ChildContent>
         <Toolbar>
-            <a href="@IntegrationUiRoutes.ScheduleDiagnostics(IntegrationId)" class="ui-toolbar-btn text-sm">Schedule diagnostics</a>
-            <a href="@ConfigDiagnosticsHref" class="ui-toolbar-btn text-sm">Full diagnostics</a>
+            <TrailLink Href="@IntegrationUiRoutes.ScheduleDiagnostics(IntegrationId)" class="ui-toolbar-btn text-sm">Schedule diagnostics</TrailLink>
+            <TrailLink Href="@ConfigDiagnosticsHref" class="ui-toolbar-btn text-sm">Full diagnostics</TrailLink>
             <button type="button" class="ui-toolbar-btn text-sm disabled:opacity-50" disabled="@_busy" @onclick="LoadAsync">Refresh</button>
         </Toolbar>
     </PageHeader>
@@ -69,10 +69,10 @@
                 <h2 class="text-sm font-semibold text-heading">Notification definitions</h2>
                 @if (_canManageSubscriptions)
                 {
-                    <a class="ui-toolbar-btn text-xs hover:bg-surface"
-                       href="@($"/integrations/{Uri.EscapeDataString(IntegrationId)}/notifications/definitions/new")">
+                    <TrailLink class="ui-toolbar-btn text-xs hover:bg-surface"
+                               Href="@($"/integrations/{Uri.EscapeDataString(IntegrationId)}/notifications/definitions/new")">
                         Create definition
-                    </a>
+                    </TrailLink>
                 }
             </div>
             @if (_definitions.Count == 0)
@@ -118,10 +118,10 @@
                                 </td>
                                 <td class="p-1">@d.RecentInstanceCount</td>
                                 <td class="p-1 space-x-2">
-                                    <a class="underline" href="@NotificationUiRoutes.DefinitionDetail(d.Summary.Id)">Detail</a>
+                                    <TrailLink class="underline" Href="@NotificationUiRoutes.DefinitionDetail(d.Summary.Id)">Detail</TrailLink>
                                     @if (_canManageSubscriptions && string.Equals(d.Mutability, "fullyEditable", StringComparison.Ordinal))
                                     {
-                                        <a class="underline" href="@NotificationUiRoutes.DefinitionEdit(d.Summary.Id)">Edit</a>
+                                        <TrailLink class="underline" Href="@NotificationUiRoutes.DefinitionEdit(d.Summary.Id)">Edit</TrailLink>
                                     }
                                 </td>
                             </tr>
@@ -235,7 +235,7 @@
                         {
                             <tr class="border-t border-default">
                                 <td class="p-1 font-mono break-all">
-                                    <a class="underline" href="@NotificationUiRoutes.DefinitionDetail(s.NotificationDefinitionId)">@s.NotificationDefinitionId</a>
+                                    <TrailLink class="underline" Href="@NotificationUiRoutes.DefinitionDetail(s.NotificationDefinitionId)">@s.NotificationDefinitionId</TrailLink>
                                 </td>
                                 <td class="p-1">@s.RecipientKind</td>
                                 <td class="p-1 font-mono">@s.RecipientRef</td>
@@ -327,9 +327,9 @@
                                 <td class="p-1">@i.Status</td>
                                 <td class="p-1">@(i.SuppressionReason ?? "—")</td>
                                 <td class="p-1 font-mono">
-                                    <a class="underline" href="@NotificationUiRoutes.DefinitionDetail(i.NotificationDefinitionId)">@i.NotificationDefinitionId</a>
+                                    <TrailLink class="underline" Href="@NotificationUiRoutes.DefinitionDetail(i.NotificationDefinitionId)">@i.NotificationDefinitionId</TrailLink>
                                 </td>
-                                <td class="p-1"><a class="underline" href="@NotificationUiRoutes.InstanceDetail(i.Id)">Open</a></td>
+                                <td class="p-1"><TrailLink class="underline" Href="@NotificationUiRoutes.InstanceDetail(i.Id)">Open</TrailLink></td>
                             </tr>
                         }
                     </tbody>
@@ -730,7 +730,7 @@
     {
         if (!string.IsNullOrWhiteSpace(_postCreateDefinitionId))
             _addDefinitionId = _postCreateDefinitionId;
-        Nav.NavigateTo($"/integrations/{Uri.EscapeDataString(IntegrationId)}/notifications#explicit-subscriptions", replace: true);
+        Nav.FollowTo($"/integrations/{Uri.EscapeDataString(IntegrationId)}/notifications#explicit-subscriptions", replace: true);
         return Task.CompletedTask;
     }
 
@@ -745,7 +745,7 @@
     {
         _showPostCreatePrompt = false;
         CreatedDefinitionIdQuery = null;
-        Nav.NavigateTo($"/integrations/{Uri.EscapeDataString(IntegrationId)}/notifications", replace: true);
+        Nav.FollowTo($"/integrations/{Uri.EscapeDataString(IntegrationId)}/notifications", replace: true);
         return Task.CompletedTask;
     }
 

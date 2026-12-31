@@ -14,11 +14,7 @@
     <PageHeader @key="@(Id ?? "new")"
                 Eyebrow="Config — Contacts"
                 Title="@(_isCreate ? "Create custom contact" : EntityShellTitles.Detail(_detail?.DisplayName, "Managed contact"))"
-                Subtitle="Details, identity link, and optional link to a platform user.">
-        <Toolbar>
-            <a href="/config/contacts" class="ui-toolbar-btn text-sm">← Managed contacts</a>
-        </Toolbar>
-    </PageHeader>
+                Subtitle="Details, identity link, and optional link to a platform user." />
 
     @if (!_canView)
     {
@@ -222,7 +218,7 @@
                 _error = "Create failed.";
                 return;
             }
-            Nav.NavigateTo($"/config/contacts/{Uri.EscapeDataString(created.Id)}");
+            Nav.FollowTo($"/config/contacts/{Uri.EscapeDataString(created.Id)}");
         }
         catch (HttpRequestException ex)
         {

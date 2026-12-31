@@ -13,9 +13,6 @@
     <PageHeader Eyebrow="Config — Notifications"
                 Title="@(_detail?.RenderedSubject ?? "Notification instance")"
                 Subtitle="@InstanceSubtitle">
-        <Toolbar>
-            <a href="/config/notifications/instances" class="ui-toolbar-btn text-sm">← Instances</a>
-        </Toolbar>
         <ChildContent>
             <div class="mt-1 font-mono text-xs text-muted break-all">@InstanceId</div>
         </ChildContent>
@@ -66,12 +63,12 @@
                     </MetadataItem>
                     <MetadataItem Label="Template hash" Monospace="true" Value="@_detail.TemplateVersionHash" />
                     <MetadataItem Label="Definition">
-                        <a class="underline font-mono" href="@NotificationUiRoutes.DefinitionDetail(_detail.NotificationDefinitionId)">@_detail.NotificationDefinitionId</a>
+                        <TrailLink class="underline font-mono" Href="@NotificationUiRoutes.DefinitionDetail(_detail.NotificationDefinitionId)">@_detail.NotificationDefinitionId</TrailLink>
                     </MetadataItem>
                     <MetadataItem Label="Integration">
                         @if (!string.IsNullOrWhiteSpace(_detail.IntegrationId))
                         {
-                            <a class="underline font-mono" href="@NotificationUiRoutes.IntegrationNotifications(_detail.IntegrationId)">@_detail.IntegrationId</a>
+                            <TrailLink class="underline font-mono" Href="@NotificationUiRoutes.IntegrationNotifications(_detail.IntegrationId)">@_detail.IntegrationId</TrailLink>
                         }
                         else
                         {
@@ -81,7 +78,7 @@
                     <MetadataItem Label="Incident">
                         @if (!string.IsNullOrWhiteSpace(_detail.AttentionIncidentId) && !string.IsNullOrWhiteSpace(_detail.IntegrationId))
                         {
-                            <a class="underline font-mono" href="@NotificationUiRoutes.IntegrationScheduleDiagnostics(_detail.IntegrationId, _detail.AttentionIncidentId)">@_detail.AttentionIncidentId</a>
+                            <TrailLink class="underline font-mono" Href="@NotificationUiRoutes.IntegrationScheduleDiagnostics(_detail.IntegrationId, _detail.AttentionIncidentId)">@_detail.AttentionIncidentId</TrailLink>
                         }
                         else
                         {
@@ -94,8 +91,8 @@
                 @if (!string.IsNullOrWhiteSpace(_detail.IntegrationId))
                 {
                     <div class="mt-2 flex flex-wrap gap-3 text-xs">
-                        <a class="underline" href="@NotificationUiRoutes.IntegrationNotifications(_detail.IntegrationId)">Integration notifications</a>
-                        <a class="underline" href="@NotificationUiRoutes.IntegrationScheduleDiagnostics(_detail.IntegrationId)">Schedule diagnostics</a>
+                        <TrailLink class="underline" Href="@NotificationUiRoutes.IntegrationNotifications(_detail.IntegrationId)">Integration notifications</TrailLink>
+                        <TrailLink class="underline" Href="@NotificationUiRoutes.IntegrationScheduleDiagnostics(_detail.IntegrationId)">Schedule diagnostics</TrailLink>
                     </div>
                 }
             </ManagementSection>

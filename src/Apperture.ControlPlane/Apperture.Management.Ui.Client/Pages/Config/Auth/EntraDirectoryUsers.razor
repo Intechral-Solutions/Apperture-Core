@@ -14,8 +14,7 @@
                 Title="Entra directory users"
                 Subtitle="Browse users from Microsoft Graph. Import selected rows as managed contacts (no automatic login users).">
         <Toolbar>
-            <a href="/config/auth/tenants" class="ui-toolbar-btn text-sm">← Entra tenant setup</a>
-            <a href="/config/contacts" class="ui-toolbar-btn text-sm">Managed contacts</a>
+            <TrailLink Href="/config/contacts" class="ui-toolbar-btn text-sm">Managed contacts</TrailLink>
             @if (_canImport)
             {
                 <button type="button"

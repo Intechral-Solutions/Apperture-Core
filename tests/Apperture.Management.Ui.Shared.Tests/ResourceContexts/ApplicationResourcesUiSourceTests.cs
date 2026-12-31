@@ -107,7 +107,7 @@ public sealed class ApplicationResourcesUiSourceTests
         content.Should().Contain("ResourcesSection(\"this application\")").And.Contain("ResourcesSection(\"Shared\")");
         content.Should().Contain("ApplicationResourcesPresentation.LiveCounts(_summary)");
         content.Should().Contain("id=\"application-resources\"");
-        content.Should().Contain("href=\"@ResourcesAnchorHref\"").And.Contain("ApplicationResourcesPresentation.AnchorHref(Nav.Uri)");
+        content.Should().Contain("Href=\"@ResourcesAnchorHref\"").And.Contain("ApplicationResourcesPresentation.AnchorHref(Nav.Uri)");
         content.Should().NotContain("href=\"#application-resources\"",
             "a bare fragment resolves against <base href=\"/\"> and would navigate to the home route");
     }

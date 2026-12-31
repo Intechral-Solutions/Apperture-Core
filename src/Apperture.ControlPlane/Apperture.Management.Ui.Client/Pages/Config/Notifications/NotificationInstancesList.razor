@@ -77,12 +77,12 @@
                                 <td>@i.Status</td>
                                 <td>@i.NotificationKind</td>
                                 <td class="font-mono text-xs break-all">
-                                    <a class="underline" href="@NotificationUiRoutes.DefinitionDetail(i.NotificationDefinitionId)">@i.NotificationDefinitionId</a>
+                                    <TrailLink class="underline" Href="@NotificationUiRoutes.DefinitionDetail(i.NotificationDefinitionId)">@i.NotificationDefinitionId</TrailLink>
                                 </td>
                                 <td class="font-mono text-xs break-all">
                                     @if (!string.IsNullOrWhiteSpace(i.IntegrationId))
                                     {
-                                        <a class="underline" href="@NotificationUiRoutes.IntegrationNotifications(i.IntegrationId)">@i.IntegrationId</a>
+                                        <TrailLink class="underline" Href="@NotificationUiRoutes.IntegrationNotifications(i.IntegrationId)">@i.IntegrationId</TrailLink>
                                     }
                                     else
                                     {
@@ -92,7 +92,7 @@
                                 <td class="font-mono text-xs break-all">
                                     @if (!string.IsNullOrWhiteSpace(i.AttentionIncidentId) && !string.IsNullOrWhiteSpace(i.IntegrationId))
                                     {
-                                        <a class="underline" href="@NotificationUiRoutes.IntegrationScheduleDiagnostics(i.IntegrationId, i.AttentionIncidentId)">@i.AttentionIncidentId</a>
+                                        <TrailLink class="underline" Href="@NotificationUiRoutes.IntegrationScheduleDiagnostics(i.IntegrationId, i.AttentionIncidentId)">@i.AttentionIncidentId</TrailLink>
                                     }
                                     else
                                     {
@@ -100,7 +100,7 @@
                                     }
                                 </td>
                                 <td class="text-xs">@i.CreatedAtUtc.UtcDateTime.ToString("u")</td>
-                                <td><a class="underline" href="@NotificationUiRoutes.InstanceDetail(i.Id)">View</a></td>
+                                <td><TrailLink class="underline" Href="@NotificationUiRoutes.InstanceDetail(i.Id)">View</TrailLink></td>
                             </tr>
                         }
                     </tbody>

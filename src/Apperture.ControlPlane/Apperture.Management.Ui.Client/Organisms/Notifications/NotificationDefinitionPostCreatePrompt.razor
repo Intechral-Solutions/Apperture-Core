@@ -17,12 +17,12 @@
                     disabled="@Disabled" @onclick="OnPreviewRecipients">
                 Preview recipients
             </button>
-            <a class="ui-toolbar-btn text-xs" href="@ViewDefinitionHref">View definition</a>
+            <TrailLink class="ui-toolbar-btn text-xs" Href="@ViewDefinitionHref">View definition</TrailLink>
             @if (!string.IsNullOrWhiteSpace(IntegrationNotificationsHref))
             {
-                <a class="ui-toolbar-btn text-xs" href="@IntegrationNotificationsHref">
+                <TrailLink class="ui-toolbar-btn text-xs" Href="@IntegrationNotificationsHref">
                     Open integration notifications
-                </a>
+                </TrailLink>
             }
             <button type="button" class="underline text-muted disabled:opacity-50" disabled="@Disabled" @onclick="OnDismiss">
                 Dismiss

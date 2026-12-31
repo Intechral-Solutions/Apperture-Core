@@ -1509,6 +1509,40 @@ a.ui-toolbar-btn--danger:hover {
   user-select: none;
 }
 
+/* "Opened from": a different shape from the slash, not only a different color. */
+.ui-breadcrumbs__arrow {
+  display: inline-flex;
+  margin: 0 0.35rem;
+  color: var(--color-text);
+  user-select: none;
+}
+
+.ui-breadcrumbs__more {
+  padding: 0 0.35rem;
+  border-radius: 0.25rem;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.ui-breadcrumbs__more:hover {
+  background-color: color-mix(in oklch, var(--color-text) 10%, transparent);
+}
+
+/* A phone keeps the one link that leads back. A trail without a link stays as it is. */
+@media (max-width: 40rem) {
+  .ui-breadcrumbs__list:has(.ui-breadcrumbs__item--nearest) > .ui-breadcrumbs__item:not(.ui-breadcrumbs__item--nearest),
+  .ui-breadcrumbs__item--nearest > .ui-breadcrumbs__sep,
+  .ui-breadcrumbs__item--nearest > .ui-breadcrumbs__arrow {
+    display: none;
+  }
+
+  .ui-breadcrumbs__item--nearest::before {
+    content: "‹";
+    content: "‹" / "";
+    margin-inline-end: 0.35rem;
+  }
+}
+
 /* --- Dark theme overhaul: shared interaction primitives --- */
 
 .ui-page-header {

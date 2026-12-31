@@ -147,11 +147,11 @@
                                             }
                                             @if (!string.IsNullOrWhiteSpace(binding.ConnectionId))
                                             {
-                                                <a class="ui-toolbar-btn text-xs"
-                                                   href="@($"/connections/{Uri.EscapeDataString(binding.ConnectionId)}")"
-                                                   aria-label="@($"Verify connection for {req.DisplayName}")">
+                                                <TrailLink class="ui-toolbar-btn text-xs"
+                                                           Href="@($"/connections/{Uri.EscapeDataString(binding.ConnectionId)}")"
+                                                           aria-label="@($"Verify connection for {req.DisplayName}")">
                                                     Verify
-                                                </a>
+                                                </TrailLink>
                                             }
                                         }
                                     </div>

@@ -76,7 +76,7 @@
         {
             <EmptyState Title="No matches"
                         Message="No runs match the current filters. Clear filters or adjust criteria.">
-                <a href="/runs" class="mt-3 inline-block ui-toolbar-btn">Clear filters</a>
+                <TrailLink Href="/runs" class="mt-3 inline-block ui-toolbar-btn">Clear filters</TrailLink>
             </EmptyState>
         }
         else
@@ -267,7 +267,7 @@
                     @if (HasUrlFilters)
                     {
                         <div>
-                            <a href="/runs" class="text-xs underline">Clear URL filters</a>
+                            <TrailLink Href="/runs" class="text-xs underline">Clear URL filters</TrailLink>
                         </div>
                     }
                 </div>
@@ -398,7 +398,7 @@
     private void OnStatusFacetChanged(ChangeEventArgs e)
     {
         var next = e.Value?.ToString();
-        Nav.NavigateTo(Epic33UiDisplayHelpers.BuildRunsListUrl(
+        Nav.FollowTo(Epic33UiDisplayHelpers.BuildRunsListUrl(
             correlationKey: QueryCorrelationKey,
             status: next,
             createdFrom: QueryCreatedFromRaw,
@@ -450,7 +450,7 @@
         }
     }
 
-    private void Open(string runId) => Nav.NavigateTo($"/runs/{runId}");
+    private void Open(string runId) => Nav.FollowTo($"/runs/{runId}");
 
     public void Dispose() => DisplayTimeZone.Changed -= OnDisplayZoneChanged;
 }

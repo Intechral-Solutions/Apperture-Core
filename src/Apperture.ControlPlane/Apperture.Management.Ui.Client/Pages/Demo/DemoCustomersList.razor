@@ -10,7 +10,6 @@
                 Subtitle="@DemoCustomerUiHelpers.PageSubtitle">
         <Toolbar>
             <StatusPill Label="@DemoCustomerUiHelpers.DemoBadge" Semantic="@ManagementStatusSemantic.Neutral" />
-            <a href="@ShellSectionRoutes.BusinessDataHome" class="ui-toolbar-btn text-sm">← Collections</a>
             <button type="button"
                     class="ui-toolbar-btn text-sm"
                     disabled="@(_loading || _busy)"
@@ -149,10 +148,10 @@
                                         <TimestampDisplay Value="@row.LastObservedAtUtc" ShowUtcDetail="true" />
                                     </td>
                                     <td>
-                                        <a class="text-link text-sm"
-                                           href="@DemoCustomerUiRoutes.Detail(row.BusinessKey)">
+                                        <TrailLink class="text-link text-sm"
+                                                   Href="@DemoCustomerUiRoutes.Detail(row.BusinessKey)">
                                             Open
-                                        </a>
+                                        </TrailLink>
                                     </td>
                                 </tr>
                             }
