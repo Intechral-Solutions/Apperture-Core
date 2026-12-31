@@ -193,6 +193,11 @@ public sealed class NavigationTrailTests
     }
 
     [Fact]
+    public void A_hidden_customer_shows_its_type_and_not_its_key() =>
+        Trail("/runs/r1?trail=page~customers.detail~C-100", _ => ItemName.Hidden)
+            .Should().Be("Business Data / Customers / Customer ↪ Run");
+
+    [Fact]
     public void A_deleted_item_drops_out_of_the_trail()
     {
         var uri = Open("/integrations/p1", "/schedules/s1", "/runs/r1");
@@ -222,8 +227,6 @@ public sealed class NavigationTrailTests
             var shown = NavigationRegistry.Find(page.AliasOf) ?? page;
             if (shown.Domain is { } area)
                 crumbs[0].Label.Should().Be(area, page.Key);
-            if (shown.RoutePattern.Contains('{'))
-                shown.BreadcrumbParent.Should().NotBeNull("'{0}' is about one item, so a list or another item holds it", page.Key);
         }
     }
 

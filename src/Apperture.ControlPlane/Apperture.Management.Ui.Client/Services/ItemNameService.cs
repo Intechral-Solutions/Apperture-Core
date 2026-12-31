@@ -11,8 +11,30 @@ namespace Apperture.Management.Ui.Client.Services;
 /// </summary>
 public sealed class ItemNameService(IManagementClient client)
 {
+    private static readonly Dictionary<string, Func<IManagementClient, string, Task<ItemName?>>> Readers = new(StringComparer.Ordinal)
+    {
+        ["integrations.detail"] = async (client, id) => Name(await client.GetIntegrationAsync(id), i => i.DisplayName),
+        ["connections.detail"] = async (client, id) => Name(await client.GetConnectionAsync(id), c => c.Name),
+        ["schedules.detail"] = async (client, id) => Name(await client.GetScheduleAsync(id), s => s.Name),
+        ["runs.detail"] = async (client, id) => Name(await client.GetRunAsync(id), NameOf),
+        ["applications.detail"] = async (client, id) => Name(await client.GetResourceContextAsync(id), a => a.Name),
+        ["governance.users.detail"] = async (client, id) => Name(await client.GetUserAsync(id), u => u.DisplayName),
+        ["governance.roles.detail"] = async (client, id) => Name(await client.GetRoleAsync(id), r => r.Name),
+        ["modules.detail"] = async (client, id) => Name(await client.GetModuleAsync(id), m => m.Name),
+        ["customers.detail"] = async (client, id) => Name(await client.GetDemoCustomerRecordAsync(id), DemoCustomerUiHelpers.CustomerDisplayName),
+        ["attention.teams.detail"] = async (client, id) => Name(await client.GetOperationalTeamAsync(id), t => t.Name),
+        ["contacts.detail"] = async (client, id) => Name(await client.GetManagedContactAsync(id), c => c.DisplayName),
+        ["notifications.definitions.detail"] = async (client, id) => Name(await client.GetNotificationDefinitionAsync(id), d => d.DisplayName),
+        ["notifications.instances.detail"] = async (client, id) => Name(await client.GetNotificationInstanceAsync(id), i => i.RenderedSubject),
+        ["components.detail"] = async (client, id) => ItemLink.TrySplitNestedId(id, out var kind, out var nativeId)
+            ? Name(await client.GetComponentAsync(kind, nativeId), c => c.DisplayName)
+            : null,
+    };
+
     private readonly Dictionary<TrailSubject, ItemName> _names = [];
-    private readonly HashSet<TrailSubject> _loading = [];
+
+    // The value tells one read of an item from a later one.
+    private readonly Dictionary<TrailSubject, object> _loading = [];
 
     /// <summary>Raised when a name arrives.</summary>
     public event Action? Changed;
@@ -25,63 +47,48 @@ public sealed class ItemNameService(IManagementClient client)
     {
         foreach (var subject in subjects.Distinct().Where(s => !_names.ContainsKey(s)).ToList())
         {
-            if (_loading.Add(subject))
-                _ = LoadAsync(subject);
+            var read = new object();
+            if (_loading.TryAdd(subject, read))
+                _ = LoadAsync(subject, read);
         }
     }
 
     /// <summary>The person is looking at the item itself and may change its name there.</summary>
-    public void Forget(TrailSubject subject) => _names.Remove(subject);
+    public void Forget(TrailSubject subject)
+    {
+        _names.Remove(subject);
+        _loading.Remove(subject);
+    }
+
+    /// <summary>Keys of the pages whose item has a name to read.</summary>
+    public static IReadOnlyCollection<string> NamedPages => Readers.Keys;
 
     /// <summary>The name of a run: what it ran.</summary>
     public static string? NameOf(RunDetailDto? run) =>
         string.IsNullOrWhiteSpace(run?.ProcedureId) ? run?.ExecutionDefinitionId : run.ProcedureId;
 
-    private async Task LoadAsync(TrailSubject subject)
+    private async Task LoadAsync(TrailSubject subject, object read)
     {
         ItemName? name = null;
         try
         {
-            name = await ReadAsync(subject);
+            name = Readers.TryGetValue(subject.PageKey, out var reader) ? await reader(client, subject.Id) : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
             // The trail keeps showing the item's type.
         }
-        finally
-        {
-            _loading.Remove(subject);
-        }
 
+        // The item was visited or asked for again since, so this answer may be old.
+        if (!_loading.TryGetValue(subject, out var latest) || latest != read)
+            return;
+
+        _loading.Remove(subject);
         if (name is null)
             return;
 
         _names[subject] = name;
         Changed?.Invoke();
-    }
-
-    private async Task<ItemName?> ReadAsync(TrailSubject subject)
-    {
-        var id = subject.Id;
-        switch (subject.PageKey)
-        {
-            case "integrations.detail": return Name(await client.GetIntegrationAsync(id), i => i.DisplayName);
-            case "connections.detail": return Name(await client.GetConnectionAsync(id), c => c.Name);
-            case "schedules.detail": return Name(await client.GetScheduleAsync(id), s => s.Name);
-            case "runs.detail": return Name(await client.GetRunAsync(id), NameOf);
-            case "applications.detail": return Name(await client.GetResourceContextAsync(id), a => a.Name);
-            case "governance.users.detail": return Name(await client.GetUserAsync(id), u => u.DisplayName);
-            case "governance.roles.detail": return Name(await client.GetRoleAsync(id), r => r.Name);
-            case "modules.detail": return Name(await client.GetModuleAsync(id), m => m.Name);
-            case "customers.detail": return Name(await client.GetDemoCustomerRecordAsync(id), DemoCustomerUiHelpers.CustomerDisplayName);
-            case "attention.teams.detail": return Name(await client.GetOperationalTeamAsync(id), t => t.Name);
-            case "contacts.detail": return Name(await client.GetManagedContactAsync(id), c => c.DisplayName);
-            case "notifications.definitions.detail": return Name(await client.GetNotificationDefinitionAsync(id), d => d.DisplayName);
-            case "notifications.instances.detail": return Name(await client.GetNotificationInstanceAsync(id), i => i.RenderedSubject);
-            case "components.detail" when ItemLink.TrySplitNestedId(id, out var kind, out var nativeId):
-                return Name(await client.GetComponentAsync(kind, nativeId), c => c.DisplayName);
-            default: return null;
-        }
     }
 
     private static ItemName? Name<T>(ItemRead<T> read, Func<T, string?> nameOf)

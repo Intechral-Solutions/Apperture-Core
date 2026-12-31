@@ -25,9 +25,8 @@ public sealed class PageLinkSourceTests
         "Organisms/ControlPanel.razor",
         "Organisms/PersonalNotificationMenu.razor",
 
-        // Leaves an item that cannot be shown, or the chosen view of a list.
+        // Leaves an item that cannot be shown.
         "Molecules/ItemUnavailable.razor",
-        "Molecules/ResourceContextViewNotices.razor",
 
         // Sign-in, and the pages shown before it.
         "Molecules/LocalLoginFormSection.razor",
@@ -39,6 +38,23 @@ public sealed class PageLinkSourceTests
         "Pages/Config/Auth/AuthOverview.razor",
         "Pages/Login.razor",
         "Pages/LoginLocal.razor",
+    ];
+
+    /// <summary>Files that open a page without the trail: menus, sign-in, and addresses that only redirect.</summary>
+    private static readonly string[] FreshStarts =
+    [
+        "AuthRouteGate.razor",
+        "Molecules/UserAccountMenu.razor",
+        "Organisms/NavRail.razor",
+        "Organisms/PersonalNotificationMenu.razor",
+        "Pages/Account/AccountRedirect.razor",
+        "Pages/Config/Inventory.razor",
+        "Pages/Config/Security/SignInExperienceRedirect.razor",
+        "Pages/Control/BlockedWork.razor",
+        "Pages/Dashboard/DashboardHome.razor",
+        "Pages/Demo/DemoCustomersLegacyRedirect.razor",
+        "Pages/Governance/GovernanceRedirects.razor",
+        "Pages/OperatorLanding.razor",
     ];
 
     [Fact]
@@ -56,13 +72,13 @@ public sealed class PageLinkSourceTests
     [Fact]
     public void Pages_move_to_pages_with_FollowTo()
     {
-        var offenders = Sources("*.razor")
-            .Where(s => s.Path.StartsWith("Pages/", StringComparison.Ordinal))
-            .SelectMany(s => Regex.Matches(s.Text, @"\bNav\w*\.NavigateTo\((?<call>[^;]*);")
-                .Where(m => !Regex.IsMatch(m.Groups["call"].Value, @"\b(forceLoad|replace): true"))
-                .Select(m => $"{s.Path}: {m.Value}"));
+        // A full load leaves the application, so there is no trail to keep.
+        var found = Sources("*.razor")
+            .Where(s => Regex.Matches(s.Text, @"\bNav\w*\.NavigateTo\((?<call>[^;]*);")
+                .Any(m => !m.Groups["call"].Value.Contains("forceLoad: true", StringComparison.Ordinal)))
+            .Select(s => s.Path);
 
-        offenders.Should().BeEmpty("NavigateTo drops the trail. It is for redirects and for leaving the app");
+        found.Should().BeEquivalentTo(FreshStarts, "NavigateTo drops the trail. A page uses FollowTo");
     }
 
     [Fact]

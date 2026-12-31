@@ -24,25 +24,25 @@ public sealed class BreadcrumbTrailBrowserTests(BrowserHarness harness)
 
         // From the list to a user stays inside the list.
         await page.Locator("tbody tr", new() { HasText = BrowserHarness.OperatorUsername }).Locator(".ui-user-ref a").ClickAsync();
-        await TrailBecomesAsync(page, crumbs => crumbs.Count == 4 && crumbs[..3].SequenceEqual(["Config", "/Governance", "/Users"]));
-        var user = (await CrumbsAsync(page))[3][1..];
+        const string user = BrowserHarness.OperatorDisplayName;
+        await TrailBecomesAsync(page, "Config", "/Governance", "/Users", "/" + user);
 
         // From the user to a role is "opened from", and the user is called by name.
         await page.Locator($"main a[href^='{RoleAddress}'], a.font-mono[href^='{RoleAddress}']").First.ClickAsync();
         string[] opened = ["Config", "/Governance", "/Users", "/" + user, ">Platform Administrator"];
-        await TrailBecomesAsync(page, crumbs => crumbs.SequenceEqual(opened));
-        new Uri(page.Url).Query.Should().Contain("trail=user~").And.NotContain(user, "the address holds no name");
+        await TrailBecomesAsync(page, opened);
+        new Uri(page.Url).Query.Should().Contain("trail=user~").And.NotContain("Operator", "the address holds no name");
 
         await page.ReloadAsync();
-        await TrailBecomesAsync(page, crumbs => crumbs.SequenceEqual(opened));
+        await TrailBecomesAsync(page, opened);
 
         // On a phone only the way back remains.
         await page.SetViewportSizeAsync(390, 800);
-        await TrailBecomesAsync(page, crumbs => crumbs.SequenceEqual(["/" + user]));
+        await TrailBecomesAsync(page, "/" + user);
         await page.Locator(".ui-breadcrumbs a:visible").ClickAsync();
         await page.WaitForURLAsync(u => new Uri(u).AbsolutePath.StartsWith(UserAddress, StringComparison.Ordinal));
         await page.SetViewportSizeAsync(1280, 900);
-        await TrailBecomesAsync(page, crumbs => crumbs.SequenceEqual(["Config", "/Governance", "/Users", "/" + user]));
+        await TrailBecomesAsync(page, "Config", "/Governance", "/Users", "/" + user);
         new Uri(page.Url).Query.Should().NotContain("trail=");
     }
 
@@ -53,13 +53,13 @@ public sealed class BreadcrumbTrailBrowserTests(BrowserHarness harness)
                 + i.querySelector('.truncate').textContent.trim())
             """)];
 
-    private static async Task TrailBecomesAsync(IPage page, Func<List<string>, bool> expected)
+    private static async Task TrailBecomesAsync(IPage page, params string[] expected)
     {
         List<string> last = [];
         for (var i = 0; i < 300; i++)
         {
             last = await CrumbsAsync(page);
-            if (expected(last))
+            if (last.SequenceEqual(expected))
                 return;
             await Task.Delay(100);
         }

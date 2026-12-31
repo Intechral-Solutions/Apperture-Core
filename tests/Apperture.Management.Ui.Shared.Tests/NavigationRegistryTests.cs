@@ -79,6 +79,17 @@ public sealed class NavigationRegistryTests
     }
 
     [Fact]
+    public void Only_these_pages_stand_at_the_top_of_a_trail() =>
+        NavigationRegistry.Pages.Where(p => p.HasTrail && p.AliasOf is null && p.BreadcrumbParent is null).Select(p => p.Key)
+            .Should().BeEquivalentTo(
+                [
+                    PageKeys.ControlCenter, PageKeys.Integrations, PageKeys.Connections, "business-data", "config",
+                    "account", "account.verify-email", "account.setup-password", "account.reset-password",
+                    "account.forgot-password", "my-notifications", "access-request",
+                ],
+                "a new page needs a BreadcrumbParent, unless nothing contains it");
+
+    [Fact]
     public void A_heading_in_the_trail_is_the_one_in_the_menu()
     {
         foreach (var page in NavigationRegistry.Pages.Where(p => p.BreadcrumbHeading is not null))

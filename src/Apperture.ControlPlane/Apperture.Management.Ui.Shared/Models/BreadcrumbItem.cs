@@ -24,12 +24,4 @@ public sealed record BreadcrumbItem(
     /// </summary>
     public bool IsLinked =>
         !IsCurrent && !string.IsNullOrWhiteSpace(Href);
-
-    /// <summary>
-    /// Stable identity for Blazor <c>@key</c> when the trail is re-rendered after navigation.
-    /// </summary>
-    public string StableKey =>
-        IsCurrent
-            ? $"current:{Label}"
-            : $"link:{Href ?? ""}:{Label}{(Subject is null ? "" : $":{Subject.PageKey}:{Subject.Id}")}";
 }

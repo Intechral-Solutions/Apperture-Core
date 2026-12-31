@@ -95,6 +95,7 @@ public static class ManagementBreadcrumbResolver
             isHidden |= name is { Status: ItemNameStatus.Hidden };
             crumbs.Add(new BreadcrumbItem(
                 name is { Status: ItemNameStatus.Known, Text: { } text } ? text
+                    : isHidden ? page.Title
                     : page.IsAreaHome && page != place.Page ? page.Domain!
                     : Title(place, page),
                 isHidden ? null : NavigationTrail.WithStops(place.AddressOf(page), before))

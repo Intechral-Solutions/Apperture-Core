@@ -81,15 +81,13 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
     }
 
     [Fact]
-    public void BreadcrumbItem_stable_key_and_is_linked_helpers()
+    public void BreadcrumbItem_is_linked_with_an_address_only()
     {
         var linked = new BreadcrumbItem("Runs", "/runs");
         linked.IsLinked.Should().BeTrue();
-        linked.StableKey.Should().Be("link:/runs:Runs");
 
         var current = new BreadcrumbItem("Run", IsCurrent: true);
         current.IsLinked.Should().BeFalse();
-        current.StableKey.Should().Be("current:Run");
 
         var emptyHref = new BreadcrumbItem("X", Href: "  ");
         emptyHref.IsLinked.Should().BeFalse();
@@ -215,7 +213,6 @@ public sealed class Uix2ManagementBreadcrumbStabilizationTests
         var content = File.ReadAllText(ClientPath("Molecules", "ManagementBreadcrumbs.razor"));
         content.Should().Contain("[Parameter]");
         content.Should().Contain("Items");
-        content.Should().Contain("@key=\"item.StableKey\"");
         content.Should().Contain("href=\"@item.Href\"");
         content.Should().Contain("aria-current");
         content.Should().NotContain("preventDefault");

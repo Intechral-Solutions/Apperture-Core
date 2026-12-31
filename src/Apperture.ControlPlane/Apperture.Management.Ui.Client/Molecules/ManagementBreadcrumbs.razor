@@ -4,7 +4,7 @@
 @if (Items.Count > 0)
 {
     <nav class="ui-breadcrumbs min-w-0" aria-label="Breadcrumb">
-        <ol class="ui-breadcrumbs__list m-0 flex min-w-0 list-none items-center gap-0 p-0">
+        <ol @ref="_list" tabindex="-1" class="ui-breadcrumbs__list m-0 flex min-w-0 list-none items-center gap-0 p-0">
             @if (_hidden > 0 && !_expanded)
             {
                 <li class="ui-breadcrumbs__item ui-breadcrumbs__item--more flex shrink-0 items-center">
@@ -17,7 +17,7 @@
             @for (var i = _expanded ? 0 : _hidden; i < Items.Count; i++)
             {
                 var item = Items[i];
-                <li @key="item.StableKey" class="@ItemClass(i)">
+                <li @key="i" class="@ItemClass(i)">
                     @if (item.OpenedFrom)
                     {
                         @* Drawn, because some phones replace the arrow character with an emoji. *@
@@ -53,6 +53,8 @@
 
     private int _hidden;
     private bool _expanded;
+    private bool _focusList;
+    private ElementReference _list;
     private string? _shown;
 
     protected override void OnParametersSet()
@@ -68,7 +70,17 @@
         _shown = shown;
     }
 
-    private void Expand() => _expanded = true;
+    private void Expand() => _expanded = _focusList = true;
+
+    // The button is gone once it was pressed. Focus moves to the trail, so the next Tab reaches its first link.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusList)
+            return;
+
+        _focusList = false;
+        await _list.FocusAsync();
+    }
 
     // On a phone only the nearest link remains.
     private string ItemClass(int index) =>

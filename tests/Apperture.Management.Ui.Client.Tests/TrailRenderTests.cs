@@ -107,6 +107,49 @@ public sealed class TrailRenderTests : BunitContext
     }
 
     [Fact]
+    public void Two_hidden_items_on_the_same_tab_can_be_shown_together()
+    {
+        _client.Setup(c => c.GetIntegrationAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ItemRead.Forbidden<IntegrationDto>());
+        Nav.NavigateTo("/connections/d?trail=integration~a~connections~~connection~c~~integration~b~connections");
+        var bar = Render<TopBarOrientation>();
+        bar.WaitForAssertion(() => bar.FindAll("nav a").Should().NotContain(a => a.TextContent == "Integration"));
+
+        bar.Find("button[aria-label='Show earlier places']").Click();
+
+        Text(bar).Should().Be("Integrations / Integration / Connections ↪ Connection ↪ Integration / Connections ↪ Connection");
+    }
+
+    [Fact]
+    public async Task An_answer_from_before_a_visit_does_not_bring_the_old_name_back()
+    {
+        var first = new TaskCompletionSource<ItemRead<RoleDetailDto>>();
+        _client.Setup(c => c.GetRoleAsync("r1", It.IsAny<CancellationToken>())).Returns(first.Task);
+        var names = Services.GetRequiredService<ItemNameService>();
+        var role = new TrailSubject("governance.roles.detail", "r1");
+        names.Request([role]);
+
+        names.Forget(role);
+        first.SetResult(ItemRead.Found(Role("Before")));
+        await Task.Yield();
+        names.Find(role).Should().BeNull();
+
+        RoleIs(ItemRead.Found(Role("After")));
+        names.Request([role]);
+        names.Find(role).Should().Be(ItemName.Known("After"));
+    }
+
+    /// <summary>A renamed page or a new kind of item would otherwise show its type for ever.</summary>
+    [Fact]
+    public void Every_kind_of_item_has_a_name_to_read_except_runtimes()
+    {
+        ItemNameService.NamedPages.Should().OnlyContain(key => NavigationRegistry.Find(key) != null);
+        NavigationRegistry.Pages.Where(p => p.ItemType is not null && p.ItemView is null).Select(p => p.Key)
+            .Except(ItemNameService.NamedPages)
+            .Should().BeEquivalentTo("runtimes.shutdown-requests", "runtimes.shutdown-requests.detail");
+    }
+
+    [Fact]
     public void A_screen_reader_hears_opened_from_instead_of_the_arrow()
     {
         var crumbs = Render<ManagementBreadcrumbs>(p => p.Add(x => x.Items,
@@ -140,6 +183,7 @@ public sealed class TrailRenderTests : BunitContext
         crumbs.Find("button[aria-label='Show earlier places']").Click();
         Labels(crumbs).Should().Equal("Integrations", "Payroll import", "Nightly", "Run");
         crumbs.FindAll("button").Should().BeEmpty();
+        JSInterop.VerifyFocusAsyncInvoke();
 
         // The run's own name arrives. The trail stays open.
         crumbs.Render(p => p.Add(x => x.Items, Items("Import payroll")));

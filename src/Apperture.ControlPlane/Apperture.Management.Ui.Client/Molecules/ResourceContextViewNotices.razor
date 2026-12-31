@@ -18,13 +18,13 @@
 @if (ShowArchivedExplicitBanner)
 {
     <PageMessage Kind="PageMessageKind.Warning" Message="@($"{ArchivedExplicitName} is archived.")">
-        <a href="@ViewAllHref" class="text-sm underline">View all</a>
+        <TrailLink Href="@ViewAllHref" class="text-sm underline">View all</TrailLink>
     </PageMessage>
 }
 else if (ShowUnknownIdMessage)
 {
     <PageMessage Kind="PageMessageKind.Error" Message="That context doesn't exist.">
-        <a href="@ViewAllHref" class="text-sm underline">View all</a>
+        <TrailLink Href="@ViewAllHref" class="text-sm underline">View all</TrailLink>
     </PageMessage>
 }
 

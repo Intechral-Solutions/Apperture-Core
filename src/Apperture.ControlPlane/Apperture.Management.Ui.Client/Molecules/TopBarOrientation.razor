@@ -166,6 +166,9 @@
             ApplyTitleSubtitle();
             if (!previousTrail.SequenceEqual(_trail))
                 StateHasChanged();
+
+            // A move to another page may have been taken in here, ahead of its own event.
+            RequestNames();
         });
 
     private void RequestNames()
