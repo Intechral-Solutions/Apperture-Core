@@ -138,6 +138,42 @@ public sealed class TypedLaunchInputProcessorTests
         received!["count"].Should().Be(7L);
     }
 
+    /// <summary>A step that did not begin was not interrupted, so nobody has to decide about it.</summary>
+    [Fact]
+    public async Task An_operation_whose_worker_stops_while_reading_the_inputs_has_not_begun_its_step()
+    {
+        await using var db = new AppertureDbContext(
+            new DbContextOptionsBuilder<AppertureDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString("N")).Options);
+        var now = DateTimeOffset.UtcNow;
+        const string requested = WorkflowLifecycleStatusNames.Requested;
+        db.OperationRuns.Add(new OperationRunEntity { Id = "run-1", WorkflowInstanceId = "inst-1", DefinitionId = "Test.Target", Status = requested, CreatedAt = now });
+        db.OperationInstances.Add(new OperationInstanceEntity { Id = "inst-1", DefinitionId = "Test.Target", Status = requested, CreatedAt = now, UpdatedAt = now });
+        db.OperationStartRequests.Add(new OperationStartRequestEntity
+        {
+            RunId = "run-1", OperationInstanceId = "inst-1", OperationDefinitionId = "Test.Target", CreatedAt = now, Status = requested, ProcedureId = ProcedureId,
+        });
+        await db.SaveChangesAsync();
+        using var stopping = new CancellationTokenSource();
+        var procedures = new Mock<IProcedureRegistryService>();
+        procedures.Setup(x => x.GetProcedureAsync(ProcedureId, It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                stopping.Cancel();
+                throw new OperationCanceledException(stopping.Token);
+            });
+        var definition = new OperationDefinition(new OperationId("Test.Target"), "Act", ModuleId, OperationCategory.Command, null, []);
+        var operations = new Mock<IOperationRegistryService>();
+        operations.Setup(x => x.GetOperationAsync(definition.Id, It.IsAny<CancellationToken>())).ReturnsAsync(definition);
+        var processor = new OperationStartRequestProcessor(
+            db, Mock.Of<IWorkflowExecutor>(), operations.Object, "worker", Options.Create(new OperationStartRequestLeaseOptions()), procedures: procedures.Object);
+        (await processor.TryClaimAsync("run-1")).Should().BeTrue();
+
+        var process = () => processor.ProcessClaimedAsync("run-1", stopping.Token);
+
+        await process.Should().ThrowAsync<OperationCanceledException>();
+        (await db.OperationStepInstances.CountAsync()).Should().Be(0);
+    }
+
     private static async Task<(OperationRunEntity Run, IReadOnlyDictionary<string, object?>? Received)> RunAsync(
         ProcedureLaunchKind kind,
         string? savedJson,

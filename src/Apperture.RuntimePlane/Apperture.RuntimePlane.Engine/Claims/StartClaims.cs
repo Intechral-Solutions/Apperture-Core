@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Apperture.Core.Application.PlatformEvents;
 using Apperture.Core.Domain.Workflow;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Options;
@@ -146,6 +147,33 @@ internal sealed class StartClaims<TRequest>
                 _logger?.LogWarning(ex, "The outcome of a step of run {RunId} could not be saved yet. It is tried again.", claim.RunId);
                 await Task.Delay(pause, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
+        }
+    }
+
+    /// <summary>
+    /// Saves how a step ended when it did not complete, with the warnings and errors it raised. When the database refuses those, the end is saved
+    /// without them: it must be recorded, or the step would run again, and its events are the only part the module chose.
+    /// </summary>
+    public async Task<ClaimedSave<T>> SaveProblemAsync<T>(
+        StartClaim claim, string? stepName, StepEventBuffer? events, Func<TRequest, CancellationToken, Task<T>> change, CancellationToken stopping)
+    {
+        InterruptedRuns.LogDroppedEvents(_logger, claim.RunId, stepName, events);
+        IReadOnlyList<PlatformEventEnvelope> problems = events?.Problems ?? [];
+        try
+        {
+            return await SaveOutcomeAsync(claim, WithEventsAsync, stopping).ConfigureAwait(false);
+        }
+        catch (Exception refused) when (refused is not RetryLimitExceededException && problems.Count > 0)
+        {
+            _logger?.LogError(
+                refused, "The events of step {StepName} were refused, so its end is saved without them. RunId={RunId}", stepName, claim.RunId);
+            return await SaveOutcomeAsync(claim, change, stopping).ConfigureAwait(false);
+        }
+
+        async Task<T> WithEventsAsync(TRequest request, CancellationToken token)
+        {
+            await StepEvents.AddAsync(_db, problems, token).ConfigureAwait(false);
+            return await change(request, token).ConfigureAwait(false);
         }
     }
 
@@ -358,6 +386,13 @@ internal sealed class StartClaims<TRequest>
         {
             _logger?.LogWarning(ex, "Run {RunId} could not be handed over. Another worker continues it when its claim has run out.", claim.RunId);
         }
+    }
+
+    /// <summary>Reads on a connection of its own, for a step that is running.</summary>
+    public async Task<T> ReadAsync<T>(Func<AppertureDbContext, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    {
+        await using var db = NewDb();
+        return await read(db, cancellationToken).ConfigureAwait(false);
     }
 
     private AppertureDbContext NewDb() =>

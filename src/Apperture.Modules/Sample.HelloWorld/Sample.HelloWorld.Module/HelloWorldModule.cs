@@ -76,7 +76,11 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
             RequiredPermissions:
             [
                 new PermissionDescriptor("workflow.execute", new ResourceDescriptor("WorkflowInstance", $"module:{ModuleId}"))
-            ]);
+            ])
+        {
+            // No step changes anything outside this run, so each may run again after a worker was lost.
+            StepsSafeToRepeat = ["Validate", "DoWork", "Complete"]
+        };
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
@@ -94,7 +98,10 @@ public sealed class HelloWorldModule : IModule, IModuleStepHandlerRegistrar, IOp
                 new PermissionDescriptor(
                     ActionConstants.OperationExecute,
                     new ResourceDescriptor(ResourceTypeConstants.OperationDefinition, ScopeKeyConstants.Module(ModuleId)))
-            ]);
+            ])
+        {
+            SafeToRepeat = true
+        };
 
         await Task.CompletedTask.ConfigureAwait(false);
     }

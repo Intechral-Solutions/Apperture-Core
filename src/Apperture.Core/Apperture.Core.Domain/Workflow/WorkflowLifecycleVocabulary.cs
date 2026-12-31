@@ -9,6 +9,11 @@ public static class WorkflowLifecycleStatusNames
     public const string Requested = "requested";
     public const string Running = "running";
     public const string Parked = "parked";
+
+    /// <summary>
+    /// A step may have done its work, and nothing says whether it may run again. The run waits until an operator decides. No worker takes it.
+    /// </summary>
+    public const string Held = "held";
     public const string Completed = "completed";
     public const string Failed = "failed";
     public const string Cancelled = "cancelled";
@@ -38,10 +43,46 @@ public static class WorkflowLifecycleEventNames
 
     /// <summary>Another claim took over a run that was already running.</summary>
     public const string Recovered = "workflow.recovered";
+
+    /// <summary>The run waits for an operator, who decides about an interrupted step.</summary>
+    public const string Held = "workflow.held";
+
+    /// <summary>An operator decided that the interrupted step runs again.</summary>
+    public const string StepRepeatChosen = "workflow.step_repeat_chosen";
+
+    /// <summary>An operator confirmed that the interrupted step did its work, so the run goes on after it.</summary>
+    public const string StepConfirmed = "workflow.step_confirmed";
     public const string RetryRequested = "workflow.retry_requested";
     public const string StepStarted = "workflow.step_started";
     public const string StepCompleted = "workflow.step_completed";
     public const string StepFailed = "workflow.step_failed";
+}
+
+/// <summary>
+/// Why a run is held. Persisted on <c>OperationRuns.HoldReason</c> while the run waits.
+/// </summary>
+public static class RunHoldReasonNames
+{
+    /// <summary>The step was interrupted, and its module does not say that it may run again.</summary>
+    public const string Interrupted = "interrupted";
+
+    /// <summary>The step may run again, but was interrupted too often.</summary>
+    public const string InterruptedRepeatedly = "interrupted_repeatedly";
+
+    /// <summary>The step itself reported that it cannot tell whether its work was done.</summary>
+    public const string OutcomeUnknown = "outcome_unknown";
+}
+
+/// <summary>
+/// What an operator decided about an interrupted step attempt.
+/// </summary>
+public static class StepDecisionNames
+{
+    /// <summary>Run the step again.</summary>
+    public const string Repeat = "repeat";
+
+    /// <summary>The step did its work. Go on after it.</summary>
+    public const string Done = "done";
 }
 
 /// <summary>

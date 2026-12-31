@@ -150,7 +150,15 @@ public sealed record RunDetailDto(
     string? ProcedureId = null,
     RunOperationItemizationSummaryDto? OperationItemization = null,
     string? ResourceContextId = null,
-    IReadOnlyList<RunInputDto>? Inputs = null);
+    IReadOnlyList<RunInputDto>? Inputs = null,
+    RunHoldDto? Hold = null);
+
+/// <summary>Why a held run waits, and what an operator decides about.</summary>
+/// <param name="Attempt">Send it back with the decision, so that a decision about an older attempt is refused.</param>
+/// <param name="Reason">See RunHoldReasonNames.</param>
+/// <param name="Message">The reason in words.</param>
+/// <param name="StepMessage">What is known about how the attempt ended. For an unknown outcome this is the step's own message.</param>
+public sealed record RunHoldDto(string StepName, int Attempt, string? Reason, string Message, string? StepMessage);
 
 /// <summary>One value that a run was started with.</summary>
 /// <param name="Name">The name the value is saved under.</param>
@@ -191,13 +199,18 @@ public sealed record RunLifecycleEventDto(
     string? StepName,
     string? DetailsJson);
 
+/// <param name="Decision">What an operator decided about this interrupted attempt: <c>repeat</c> or <c>done</c>.</param>
+/// <param name="Summary">The short summary of what the step returned, when it may be shown.</param>
 public sealed record RunStepInstanceDto(
     string StepName,
     int Attempt,
     string Status,
     DateTimeOffset? StartedAt,
     DateTimeOffset? EndedAt,
-    string? Error);
+    string? Error,
+    string? Decision = null,
+    string? DecidedBy = null,
+    string? Summary = null);
 
 public sealed record RunControlRequestDto(
     long Id,

@@ -95,8 +95,14 @@
     {
       "id": "rt-start-claims", "kind": "mapped",
       "paths": ["src/Apperture.RuntimePlane/Apperture.RuntimePlane.Engine/Claims/**", "**/StartRequestWorker.cs", "**/WorkflowStartRequestProcessor.cs", "**/OperationStartRequestProcessor.cs", "**/*StartRequestLeaseOptions.cs", "**/StepExecutionOptions.cs", "**/IClaimableStartRequest.cs", "**/WorkflowStartRequestEntity.cs", "**/OperationStartRequestEntity.cs"],
-      "tests": ["StartRequestClaimTests", "StartRequestClaimSqlServerTests", "StepTimeLimitSettingsTests", "StartRequestWorkerTests", "OperationStartRequestProcessorTests", "WorkflowCancelTests"],
+      "tests": ["StartRequestClaimTests", "StartRequestClaimSqlServerTests", "InterruptedStepRuleTests", "StepTimeLimitSettingsTests", "StartRequestWorkerTests", "OperationStartRequestProcessorTests", "WorkflowCancelTests"],
       "reason": "which worker holds a run, how the claim is renewed, and that each change to a run is saved under its claim"
+    },
+    {
+      "id": "rt-held-runs", "kind": "mapped",
+      "paths": ["**/HeldRunService.cs", "**/WaitingRun.cs", "**/HeldRunPanel.razor", "**/RunHolds.cs", "**/IStepAttempt.cs", "**/StepData.cs", "**/WorkflowCancelService.cs", "**/OperationCancelService.cs", "**/ExecutionHeldContext.cs"],
+      "tests": ["StartRequestClaimSqlServerTests", "InterruptedStepRuleTests", "StepDataTests", "HeldRunPageTests", "RunsControllerTests", "WorkerHostStepHandlerStartupTests", "OperatorActionAuditSqlServerTests", "ExecutionLifecyclePlatformEventEmitterTests"],
+      "reason": "a run that waits for an operator to decide about an interrupted step, and what a step saves for later steps"
     },
     {
       "id": "rt-launch-inputs", "kind": "mapped",

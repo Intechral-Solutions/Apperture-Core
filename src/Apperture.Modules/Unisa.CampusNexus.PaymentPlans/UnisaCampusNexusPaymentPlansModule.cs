@@ -71,7 +71,11 @@ public sealed class UnisaCampusNexusPaymentPlansModule : IModule, IModuleStepHan
             RequiredPermissions:
             [
                 new PermissionDescriptor("workflow.execute", new ResourceDescriptor("WorkflowInstance", $"module:{UnisaCampusNexusPaymentPlansConstants.ModuleId}"))
-            ]);
+            ])
+        {
+            // The two steps that process files are not listed: after an interruption, an operator checks what was posted.
+            StepsSafeToRepeat = ["DownloadFiles", "Complete"]
+        };
         await Task.CompletedTask.ConfigureAwait(false);
     }
 

@@ -71,6 +71,9 @@ public sealed class ControlActionAvailabilityProjection : IControlActionAvailabi
             actions.Add(await ProjectResumeAvailabilityAsync(run, hasQueuedResume, cancellationToken).ConfigureAwait(false));
         }
 
+        if (IsHeld(run))
+            actions.Add(await ProjectDecideHeldStepAsync(run, isWorkflow, cancellationToken).ConfigureAwait(false));
+
         return actions;
     }
 
@@ -171,11 +174,11 @@ public sealed class ControlActionAvailabilityProjection : IControlActionAvailabi
         bool hasQueuedPark,
         CancellationToken cancellationToken)
     {
-        // Park only valid when workflow is not terminal and not already parked.
+        // Park only valid when workflow is not terminal and not already waiting.
         if (hasQueuedPark)
             return ValueTask.FromResult(new ControlActionAvailabilityDto(ControlFacade.ActionKindPark, ControlFacade.ActionAvailabilityAlreadyQueued, ControlFacade.ReasonAlreadyQueued));
 
-        if (string.Equals(run.Status, "parked", StringComparison.OrdinalIgnoreCase) || IsTerminalRunStatus(run.Status))
+        if (string.Equals(run.Status, "parked", StringComparison.OrdinalIgnoreCase) || IsHeld(run) || IsTerminalRunStatus(run.Status))
             return ValueTask.FromResult(new ControlActionAvailabilityDto(ControlFacade.ActionKindPark, ControlFacade.ActionAvailabilityNotEligible, ControlFacade.ReasonStateNotEligible));
 
         // Permission is checked by attempting the control authorization.
@@ -219,6 +222,30 @@ public sealed class ControlActionAvailabilityProjection : IControlActionAvailabi
             return new ControlActionAvailabilityDto(ControlFacade.ActionKindResume, ControlFacade.ActionAvailabilityUnavailable, ControlFacade.ReasonPermissionMissing);
         }
     }
+
+    private async ValueTask<ControlActionAvailabilityDto> ProjectDecideHeldStepAsync(
+        RunSummaryDto run,
+        bool isWorkflow,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            // The same checks as in HeldRunService.
+            if (isWorkflow)
+                await _workflowExternalControlAuthz.EnsureCanControlRunAsync(new WorkflowDefinitionId(run.ExecutionDefinitionId), cancellationToken).ConfigureAwait(false);
+            else
+                await _operationCancelAuthz.EnsureCanCancelRunAsync(new OperationId(run.ExecutionDefinitionId), cancellationToken).ConfigureAwait(false);
+
+            return new ControlActionAvailabilityDto(ControlFacade.ActionKindDecideHeldStep, ControlFacade.ActionAvailabilityAvailable, null);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new ControlActionAvailabilityDto(ControlFacade.ActionKindDecideHeldStep, ControlFacade.ActionAvailabilityUnavailable, ControlFacade.ReasonPermissionMissing);
+        }
+    }
+
+    private static bool IsHeld(RunSummaryDto run) =>
+        string.Equals(run.Status, WorkflowLifecycleStatusNames.Held, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsTerminalRunStatus(string status) =>
         string.Equals(status, WorkflowLifecycleStatusNames.Completed, StringComparison.Ordinal) ||

@@ -109,6 +109,7 @@ public sealed class RunTimelineQueryService : IRunTimelineQueryService
 
             foreach (var item in lifecycle)
             {
+                var decided = StepDecisionDetails.Read(item.EventType, item.DetailsJson);
                 events.Add(MakeEvent(
                     eventId: $"lifecycle:{item.Id}",
                     runId: run.Id,
@@ -118,16 +119,10 @@ public sealed class RunTimelineQueryService : IRunTimelineQueryService
                     actor: string.Equals(item.EventType, WorkflowLifecycleEventNames.CancelRequested, StringComparison.Ordinal)
                         && cancelIntent is not null && cancelIntent.RequestedAt == item.OccurredAt
                             ? cancelIntent.RequestedBy
-                            : null,
+                            : decided?.DecidedBy,
                     sourceType: RunTimeline.SourceTypeLifecycleEvent,
                     sourceId: item.Id.ToString(),
-                    metadata: new Dictionary<string, string?>
-                    {
-                        ["eventType"] = item.EventType,
-                        ["fromStatus"] = item.FromStatus,
-                        ["toStatus"] = item.ToStatus,
-                        ["stepName"] = item.StepName
-                    }));
+                    metadata: LifecycleMetadata(item.EventType, item.FromStatus, item.ToStatus, item.StepName, decided?.Reason)));
             }
 
             var controls = await _db.WorkflowExternalControlRequests.AsNoTracking()
@@ -224,6 +219,7 @@ public sealed class RunTimelineQueryService : IRunTimelineQueryService
 
             foreach (var item in lifecycle)
             {
+                var decided = StepDecisionDetails.Read(item.EventType, item.DetailsJson);
                 events.Add(MakeEvent(
                     eventId: $"lifecycle:{item.Id}",
                     runId: run.Id,
@@ -233,16 +229,10 @@ public sealed class RunTimelineQueryService : IRunTimelineQueryService
                     actor: string.Equals(item.EventType, OperationLifecycleEventNames.CancelRequested, StringComparison.Ordinal)
                         && cancelIntent is not null && cancelIntent.RequestedAt == item.OccurredAt
                             ? cancelIntent.RequestedBy
-                            : null,
+                            : decided?.DecidedBy,
                     sourceType: RunTimeline.SourceTypeLifecycleEvent,
                     sourceId: item.Id.ToString(),
-                    metadata: new Dictionary<string, string?>
-                    {
-                        ["eventType"] = item.EventType,
-                        ["fromStatus"] = item.FromStatus,
-                        ["toStatus"] = item.ToStatus,
-                        ["stepName"] = item.StepName
-                    }));
+                    metadata: LifecycleMetadata(item.EventType, item.FromStatus, item.ToStatus, item.StepName, decided?.Reason)));
             }
         }
 
@@ -290,6 +280,21 @@ public sealed class RunTimelineQueryService : IRunTimelineQueryService
             RunId: run.Id,
             ExecutionKind: isWorkflow ? RunKindNames.Workflow : RunKindNames.Operation,
             Events: ordered);
+    }
+
+    private static Dictionary<string, string?> LifecycleMetadata(
+        string eventType, string? fromStatus, string? toStatus, string? stepName, string? reason)
+    {
+        var metadata = new Dictionary<string, string?>
+        {
+            ["eventType"] = eventType,
+            ["fromStatus"] = fromStatus,
+            ["toStatus"] = toStatus,
+            ["stepName"] = stepName
+        };
+        if (reason is not null)
+            metadata["reason"] = reason;
+        return metadata;
     }
 
     private static RunTimelineEventDto MakeEvent(
