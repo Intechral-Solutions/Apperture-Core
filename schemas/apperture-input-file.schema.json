@@ -34,7 +34,7 @@
       "required": ["title", "fields"],
       "additionalProperties": false,
       "properties": {
-        "title": { "$ref": "#/$defs/text" },
+        "title": { "description": "Each group has a title of its own. Other is the title of the inputs that no group names.", "$ref": "#/$defs/text", "not": { "pattern": "^\\s*[Oo][Tt][Hh][Ee][Rr]\\s*$" } },
         "help": { "description": "Shown under the title.", "type": "string" },
         "fields": {
           "description": "The inputs of this part, in order. An input can be in one group only.",
@@ -59,8 +59,8 @@
         "required": { "description": "Makes an optional input without a default required.", "const": true },
         "min": { "description": "The smallest value allowed.", "$ref": "#/$defs/limit" },
         "max": { "description": "The largest value allowed.", "$ref": "#/$defs/limit" },
-        "minLength": { "description": "The shortest text allowed.", "type": "integer", "minimum": 0 },
-        "maxLength": { "description": "The longest text allowed.", "type": "integer", "minimum": 1 },
+        "minLength": { "description": "The shortest text allowed.", "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "maxLength": { "description": "The longest text allowed.", "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "minItems": { "description": "The fewest values or rows, once there are any.", "type": "integer", "minimum": 1, "maximum": 1000 },
         "maxItems": { "description": "The most values or rows.", "type": "integer", "minimum": 1, "maximum": 1000 },
         "choices": {

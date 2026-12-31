@@ -1,0 +1,4 @@
+{
+  "id": "Test.UnusedInputFile.narrowed",
+  "fields": { "onFailure": { "choices": [{ "value": "Skip" }] } }
+}

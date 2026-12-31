@@ -57,7 +57,7 @@ public static class InputReading
             var target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
             if (value is InputList list)
                 property.SetValue(inputs, ToCollection(field, target, list, problems));
-            else if (TryFit(field, target, ref value, out var reason))
+            else if (TryFit(target, ref value, out var reason))
                 property.SetValue(inputs, value);
             else
                 problems.Add(new InputProblem(field.Name, $"{field.DisplayName} {reason}"));
@@ -80,7 +80,7 @@ public static class InputReading
                 fitted.Add(Fill(InputSpecification.RowPlanFor(element), element, row, rowProblems));
                 problems.AddRange(rowProblems.Select(p => new InputProblem(field.Name, $"{field.DisplayName} row {i + 1}: {p.Message}")));
             }
-            else if (TryFit(field.Item!, element, ref item, out var reason))
+            else if (TryFit(element, ref item, out var reason))
                 fitted.Add(item);
             else
                 problems.Add(new InputProblem(field.Name, $"{field.DisplayName} value {i + 1} {reason}"));
@@ -91,14 +91,17 @@ public static class InputReading
     }
 
     /// <summary>One simple value as the type of its property. False with a reason when that type cannot hold it.</summary>
-    private static bool TryFit(InputField field, Type target, ref object value, out string? reason)
+    private static bool TryFit(Type target, ref object value, out string? reason)
     {
         reason = null;
+        var given = value;
         if (target.IsEnum)
         {
-            if (InputSpecificationRules.MatchChoice(field, (string)value) is not { } choice)
+            // Compared with the enum itself: an input file may offer fewer choices than a run that was accepted before it.
+            var names = Enum.GetNames(target);
+            if (names.FirstOrDefault(n => string.Equals(n, ((string)given).Trim(), StringComparison.OrdinalIgnoreCase)) is not { } choice)
             {
-                reason = InputSpecificationRules.LimitProblem(field, value);
+                reason = $"must be one of: {string.Join(", ", names)}.";
                 return false;
             }
 

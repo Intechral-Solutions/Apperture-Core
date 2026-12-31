@@ -161,6 +161,22 @@ public sealed class InputFormTests : BunitContext
         form.Find("input").GetAttribute("blazor:elementReference").Should().NotBeNullOrEmpty().And.NotBe(before, "the browser keeps what was typed in a box that is not drawn again");
     }
 
+    /// <summary>The picker is drawn again to drop what is left in it, and the cursor must not stay with the old one.</summary>
+    [Fact]
+    public void The_cursor_goes_to_the_picker_that_is_drawn_when_the_setting_is_used_again()
+    {
+        var form = Show(Model(Field(InputType.Time), new InputStartingValue("14:30:00", InputSources.Setting)));
+        var before = form.Find("input").GetAttribute("blazor:elementReference");
+        form.Find("input").Change("");
+
+        form.FindAll("button").Single(b => b.TextContent == "Use the setting").Click();
+
+        var now = form.Find("input").GetAttribute("blazor:elementReference");
+        now.Should().NotBe(before);
+        JSInterop.Invocations.Last(i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase)).Arguments[0]
+            .Should().BeOfType<Microsoft.AspNetCore.Components.ElementReference>().Which.Id.Should().Be(now);
+    }
+
     /// <summary>A browser reports a date with one part missing as empty. Writing that back would wipe the other parts.</summary>
     [Theory]
     [InlineData(InputType.Date, "2026-01-31", "2026-01-31")]

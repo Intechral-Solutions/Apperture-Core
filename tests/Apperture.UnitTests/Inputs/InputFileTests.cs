@@ -32,6 +32,7 @@ public sealed class InputFileTests
         """{"id":"test.basis","fields":{"day":{"min":"2026-02-01"}}}""",
         """{"id":"test.basis","fields":{"onError":{"choices":[{"value":"stop","label":"Stop"},{"value":"skip"}]}}}""",
         """{"id":"test.basis","fields":{"lines":{"columns":{"amount":{"label":"How much","max":50}}}}}""",
+        """{"id":"test.basis","fields":{"note":{"maxLength":40.0}}}""",
     };
 
     /// <summary>One row for each rule. The last column says whether the schema can know it: it has never seen the class.</summary>
@@ -52,6 +53,8 @@ public sealed class InputFileTests
         { """{"id":"test.basis","groups":[{"title":"One","fields":[]}]}""", "The group 'One' has no inputs", true },
         { """{"id":"test.basis","groups":[{"title":"One","fields":["name","name"]}]}""", "is in a group more than once", true },
         { """{"id":"test.basis","groups":[{"title":"One","fields":["name"]},{"title":"Two","fields":["name"]}]}""", "is in a group more than once", false },
+        { """{"id":"test.basis","groups":[{"title":"One","fields":["name"]},{"title":"one ","fields":["note"]}]}""", "Two groups have the title 'one '", false },
+        { """{"id":"test.basis","groups":[{"title":"other","fields":["name"]}]}""", "A group has the title 'Other'", true },
         { """{"id":"test.basis","groups":[{"title":"One","fields":["nmae"]}]}""", "names the input 'nmae' in a group. Its class has no such input", false },
         { """{"id":"test.basis","groups":[{"title":"One","fields":["name","retry"]}]}""", "puts 'retry' in a group, but Apperture supplies that value", false },
         { """{"id":"test.basis","fields":{"nmae":{}}}""", "describes 'fields.nmae'. Its class has no such input", false },
@@ -74,6 +77,8 @@ public sealed class InputFileTests
         { """{"id":"test.basis","fields":{"day":{"min":"2026-02-01","max":"2026-01-01"}}}""", "can never be valid", false },
         { """{"id":"test.basis","fields":{"note":{"minLength":1}}}""", "sets 'fields.note.minLength' to 1, which would loosen the limit 2", false },
         { """{"id":"test.basis","fields":{"note":{"maxLength":41}}}""", "sets 'fields.note.maxLength' to 41, which would loosen the limit 40", false },
+        { """{"id":"test.basis","fields":{"note":{"maxLength":3000000000}}}""", "unknown or unreadable property 'fields.note.maxLength'", true },
+        { """{"id":"test.basis","fields":{"note":{"maxLength":4.5}}}""", "unknown or unreadable property 'fields.note.maxLength'", true },
         { """{"id":"test.basis","fields":{"tags":{"minItems":1}}}""", "sets 'fields.tags.minItems' to 1, which would loosen the limit 2", false },
         { """{"id":"test.basis","fields":{"tags":{"maxItems":11}}}""", "sets 'fields.tags.maxItems' to 11, which would loosen the limit 10", false },
         { """{"id":"test.basis","fields":{"tags":{"maxItems":"3"}}}""", "unknown or unreadable property 'fields.tags.maxItems'", true },
@@ -100,15 +105,10 @@ public sealed class InputFileTests
     {
         var spec = With(json);
 
-        spec.Faults.Should().Contain(f => f.Message.Contains(expected));
+        spec.Faults.Should().Contain(f => f.Message.Contains(expected)).And.OnlyContain(f => f.Message.StartsWith($"The input file '{FileName}'"));
         FluentActions.Invoking(spec.ToJson).Should().Throw<InputSpecificationException>("a faulty description cannot be used");
         IsAllowedBySchema(json).Should().Be(!inSchema);
     }
-
-    [Fact]
-    public void A_fault_of_the_file_names_the_file() =>
-        With("""{"id":"test.basis","fields":{"nmae":{}}}""").Faults.Should().ContainSingle()
-            .Which.Message.Should().StartWith($"The input file '{FileName}'");
 
     [Fact]
     public void Groups_order_the_form_and_an_input_nobody_grouped_is_not_lost()
@@ -154,6 +154,21 @@ public sealed class InputFileTests
             .Should().ContainSingle().Which.Should().Contain("allows values that the input refuses");
     }
 
+    /// <summary>A file limits what can be asked for from now on. What was accepted before it must still run.</summary>
+    [Fact]
+    public void A_step_still_reads_a_choice_that_its_file_took_away()
+    {
+        var spec = InputSpecification.For<NarrowedInputs>();
+        spec.Find("onFailure")!.Choices.Select(c => c.Value).Should().Equal("Skip");
+        spec.Check(new Dictionary<string, object?> { ["onFailure"] = "Stop" }, InputCheckOptions.Launch).IsValid.Should().BeFalse();
+
+        var accepted = new Dictionary<string, object?> { ["onFailure"] = "stop" };
+
+        accepted.ReadInputs<NarrowedInputs>().OnFailure.Should().Be(OnFailure.Stop);
+        accepted["onFailure"] = "wait";
+        FluentActions.Invoking(() => accepted.ReadInputs<NarrowedInputs>()).Should().Throw<InputReadException>().WithMessage("*must be one of: Skip, Stop.*");
+    }
+
     [Fact]
     public void The_files_of_the_samples_are_found_beside_their_classes()
     {
@@ -194,13 +209,25 @@ public sealed class InputFileTests
         InputFiles.FindFaults(new MadeUpAssembly(("a.inputs.json", basis), ("c.json", "{"))).Should().BeEmpty();
     }
 
+    /// <summary>A class for the columns of a table has an id too, but its file is never read.</summary>
+    [Fact]
+    public void A_file_for_a_class_that_nothing_uses_is_a_fault_once_all_uses_are_known()
+    {
+        var assembly = new MadeUpAssembly(("a.inputs.json", $$"""{"id":"{{typeof(Line).FullName}}"}"""), ("b.inputs.json", """{"id":"test.basis"}"""));
+
+        InputFiles.FindFaults(assembly).Should().BeEmpty();
+        InputFiles.FindFaults(assembly, [InputSpecification.For<Basis>()]).Should().ContainSingle()
+            .Which.Should().StartWith("The input file 'a.inputs.json'").And.Contain("which no procedure, operation or settings of the module use");
+    }
+
     [Fact]
     public void A_host_does_not_start_with_a_file_that_belongs_to_nothing()
     {
         var validate = () => IntegrationConfigurationValidator.ThrowIfInvalid([new UnusedInputFileModule()]);
 
         validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
-            .Contain("module 'Test.UnusedInputFile': The input file").And.Contain("misspelt.inputs.json").And.Contain("'Test.UnusedInputFile.imprt'");
+            .Contain("module 'Test.UnusedInputFile': The input file").And.Contain("misspelt.inputs.json").And.Contain("'Test.UnusedInputFile.imprt'")
+            .And.Contain("narrowed.inputs.json", "the only module of the assembly does not use its class");
     }
 
     private static InputSpecification With(string json) => InputSpecification.For<Basis>().WithFile(json, FileName);
@@ -217,14 +244,14 @@ public sealed class InputFileTests
         }
     }
 
-    /// <summary>An assembly with these files, whose only class is <see cref="Basis"/>.</summary>
+    /// <summary>An assembly with these files, whose classes are <see cref="Basis"/> and <see cref="Line"/>.</summary>
     private sealed class MadeUpAssembly(params (string Name, string Json)[] files) : Assembly
     {
         public override string[] GetManifestResourceNames() => files.Select(f => f.Name).ToArray();
 
         public override Stream? GetManifestResourceStream(string name) => new MemoryStream(Encoding.UTF8.GetBytes(files.Single(f => f.Name == name).Json));
 
-        public override Type[] GetTypes() => [typeof(Basis)];
+        public override Type[] GetTypes() => [typeof(Basis), typeof(Line)];
 
         public override AssemblyName GetName() => new("Made.Up");
     }

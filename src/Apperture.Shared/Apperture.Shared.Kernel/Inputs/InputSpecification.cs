@@ -35,17 +35,23 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
     /// <param name="fields">The inputs.</param>
     /// <param name="groups">Titles for the form. Grouped inputs come first, in the order of the groups.</param>
     public InputSpecification(string id, int version, IEnumerable<InputField> fields, IEnumerable<InputGroup>? groups = null)
-        : this(id, version, fields, groups ?? [], [])
+        : this(id, version, fields, groups ?? [], [], rulesChecked: false)
     {
     }
 
-    internal InputSpecification(string id, int version, IEnumerable<InputField> fields, IEnumerable<InputGroup> groups, IReadOnlyList<InputProblem> readerFaults)
+    /// <param name="id">The name of the description.</param>
+    /// <param name="version">Raised when saved values may no longer fit.</param>
+    /// <param name="fields">The inputs.</param>
+    /// <param name="groups">Titles for the form.</param>
+    /// <param name="readerFaults">What was wrong with the class or the text that this was read from.</param>
+    /// <param name="rulesChecked">What the general rules find is among <paramref name="readerFaults"/> already.</param>
+    internal InputSpecification(string id, int version, IEnumerable<InputField> fields, IEnumerable<InputGroup> groups, IReadOnlyList<InputProblem> readerFaults, bool rulesChecked)
     {
         Id = id;
         Version = version;
         Groups = groups.ToList().AsReadOnly();
         Fields = InGroupOrder(fields.ToList()).AsReadOnly();
-        Faults = [.. readerFaults, .. InputSpecificationRules.FindFaults(this)];
+        Faults = rulesChecked ? [.. readerFaults] : [.. readerFaults, .. InputSpecificationRules.FindFaults(this)];
         foreach (var field in Fields)
             _byName.TryAdd(field.Name ?? "", field);
     }
@@ -73,10 +79,16 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
             var sections = Groups.Select(g => new InputSection(g.Title, g.Help, g.Fields.Select(Find).OfType<InputField>().ToList())).ToList();
             var rest = Fields.Where(f => !Groups.Any(g => g.Fields.Contains(f.Name))).ToList();
             if (rest.Count > 0)
-                sections.Add(new InputSection("Other", null, rest));
+                sections.Add(new InputSection(RestTitle, null, rest));
             return sections;
         }
     }
+
+    /// <summary>The title above the inputs that no group names.</summary>
+    internal const string RestTitle = "Other";
+
+    /// <summary>The class that this was read from. Null when it was made in another way.</summary>
+    internal Type? Class { get; init; }
 
     /// <summary>What is wrong with this description. Empty for a usable one.</summary>
     public IReadOnlyList<InputProblem> Faults { get; }
@@ -107,8 +119,8 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
     {
         ThrowIfFaulty();
         var faults = new List<InputProblem>();
-        var (fields, groups) = InputFile.Apply(Id, Fields, json, fileName, faults);
-        return new InputSpecification(Id, Version, fields, groups, faults);
+        var (fields, groups) = InputFile.Apply(Id, Version, Fields, json, fileName, faults);
+        return new InputSpecification(Id, Version, fields, groups, faults, rulesChecked: true) { Class = Class };
     }
 
     public string ToJson()

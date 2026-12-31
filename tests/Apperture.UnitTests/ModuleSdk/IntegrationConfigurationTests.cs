@@ -9,6 +9,7 @@ using Apperture.Core.Domain.Procedures;
 using Apperture.RuntimeHost.Windows.WorkerHost;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel.Inputs;
+using Apperture.TestFixtures.UnusedInputFile;
 using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,6 +93,18 @@ public sealed class IntegrationConfigurationTests
 
         validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
             .Contain("module 'Test.Two': Setting 'test.folder' has the same name as a setting of module 'Test.One'");
+    }
+
+    /// <summary>That assembly may serve modules that this host does not have, so only a file without any class is certainly wrong.</summary>
+    [Fact]
+    public void The_files_beside_a_class_of_another_assembly_are_looked_at_too()
+    {
+        var module = new ConfiguredModule("Test.One", IntegrationConfiguration.Empty.WithSettings<NarrowedInputs>());
+
+        var validate = () => IntegrationConfigurationValidator.ThrowIfInvalid([module]);
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("assembly 'UnusedInputFile': The input file").And.Contain("misspelt.inputs.json").And.NotContain("narrowed.inputs.json");
     }
 
     [Fact]

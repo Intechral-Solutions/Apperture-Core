@@ -117,6 +117,21 @@ public sealed class InputCollectionTests
         result.Values.Should().BeEmpty();
     }
 
+    /// <summary>A form sends a cell that was cleared as an empty text.</summary>
+    [Fact]
+    public void A_cleared_cell_is_the_same_as_one_that_was_never_filled_in()
+    {
+        var spec = InputSpecification.For<Several>();
+        var never = Check(spec, """{"lines":[{"account":"A","amount":1},{"account":"B","amount":1}]}""").Values;
+
+        var cleared = Check(spec, """{"lines":[{"account":"A","amount":1,"urgent":"","copies":""},{"account":"B","amount":1,"copies":null}]}""");
+
+        cleared.Message.Should().BeEmpty();
+        cleared.Values.Should().BeEquivalentTo(never);
+        cleared.Values["lines"].Should().BeOfType<InputList>().Which[0].Should().BeOfType<InputRow>().Which["copies"].Should().Be(1L);
+        Check(spec, """{"lines":[{"account":"","amount":1}]}""").Message.Should().Contain("Row 1: account is required.");
+    }
+
     [Fact]
     public void A_required_list_must_hold_something()
     {
@@ -150,6 +165,7 @@ public sealed class InputCollectionTests
         spec.Find("levels")!.Default.Should().Be(new InputList(["Friday"]));
         spec.Find("lines")!.Default.Should().BeOfType<InputList>().Which.Should().ContainSingle().Which.Should().BeOfType<InputRow>().Which["account"].Should().Be("A-1");
         spec.Find("none").Should().Match<InputField>(f => f.Default == null && f.Required, "an empty list is not a value the author chose");
+        spec.Find("lines")!.Default.Should().BeOfType<InputList>().Which[0].Should().BeOfType<InputRow>().Which["kind"].Should().Be("normal", "an empty cell takes the default of its column");
         InputSpecification.FromJson(spec.ToJson()).Should().Be(spec);
 
         var values = Check(spec, """{"none":["x"]}""").Values;
@@ -251,7 +267,7 @@ public sealed class InputCollectionTests
 
         public Weekday[] Levels { get; init; } = [Weekday.Friday];
 
-        public IReadOnlyList<DefaultLine> Lines { get; init; } = [new DefaultLine { Account = "A-1", Amount = 5m }];
+        public IReadOnlyList<DefaultLine> Lines { get; init; } = [new DefaultLine { Account = "A-1", Amount = 5m, Kind = null }];
 
         public IReadOnlyList<string> None { get; init; } = [];
     }
@@ -261,5 +277,7 @@ public sealed class InputCollectionTests
         public string? Account { get; init; }
 
         public decimal? Amount { get; init; }
+
+        public string? Kind { get; init; } = "normal";
     }
 }

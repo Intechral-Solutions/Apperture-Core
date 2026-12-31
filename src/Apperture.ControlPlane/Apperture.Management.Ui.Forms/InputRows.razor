@@ -1,6 +1,20 @@
 @* A table of rows. Every cell is the control of its column's type. It holds no values: it shows Text and reports the whole table after every change. *@
 
 <div id="@Id" class="ui-input-rows" role="group" tabindex="-1" aria-labelledby="@LabelledBy" aria-label="@AriaLabel" aria-describedby="@DescribedBy" @ref="_element">
+    @if (_gone.Count > 0)
+    {
+        <div class="text-xs text-warning mt-1">
+            Saved for columns that no longer exist: @string.Join(", ", _gone).
+            @if (!Disabled)
+            {
+                <button type="button" class="ui-link text-xs" @onclick="RemoveGoneAsync">Remove them</button>
+            }
+        </div>
+    }
+    @if (Field.Columns.Any(c => c.Type == InputType.TimeZone))
+    {
+        <InputZoneNames Id="@(Id + "-zones")" />
+    }
     @if (_rows.Count > 0)
     {
         <div class="ui-data-table mt-1">
@@ -37,7 +51,13 @@
                                                   DescribedBy="@(HasProblem && IsWrong(at, column) ? DescribedBy : null)"
                                                   AriaLabel="@($"{NameOf(column)}, row {at + 1}")"
                                                   Disabled="Disabled"
-                                                  TimeZone="TimeZone" />
+                                                  TimeZone="TimeZone"
+                                                  ZoneListId="@(Id + "-zones")" />
+                                    @if (column is { Type: InputType.YesNo, Required: false } && !Disabled && !string.IsNullOrWhiteSpace(_rows[at].GetValueOrDefault(column.Name)))
+                                    {
+                                        @* A button that was chosen cannot be taken back in any other way. *@
+                                        <button type="button" class="ui-link text-xs" aria-label="@($"Clear: {NameOf(column)}, row {at + 1}")" @onclick="() => ClearAsync(at, column)">Clear</button>
+                                    }
                                 </td>
                             }
                             <td>
@@ -63,6 +83,10 @@
     private readonly List<int> _keys = [];
 
     private IReadOnlyList<IReadOnlyDictionary<string, string>> _rows = [];
+
+    /// <summary>Columns that saved rows have and the module no longer declares. No cell can show them.</summary>
+    private IReadOnlyList<string> _gone = [];
+
     private ElementReference _element;
     private ElementReference _add;
     private int _nextKey;
@@ -106,6 +130,7 @@
     protected override void OnParametersSet()
     {
         _rows = InputDraft.Rows(Text) ?? [];
+        _gone = _rows.SelectMany(r => r.Keys).Distinct(StringComparer.Ordinal).Where(n => Field.Columns.All(c => c.Name != n)).ToList();
         while (_keys.Count < _rows.Count)
             _keys.Add(_nextKey++);
         _keys.RemoveRange(_rows.Count, _keys.Count - _rows.Count);
@@ -151,6 +176,19 @@
         var rows = _rows.ToList();
         rows[row] = new Dictionary<string, string>(rows[row], StringComparer.Ordinal) { [column] = text };
         return ReportAsync(rows);
+    }
+
+    /// <summary>The button goes away with its use, so the cursor moves to the cell.</summary>
+    private Task ClearAsync(int row, InputField column)
+    {
+        _focus = () => FocusCellAsync(row, column);
+        return SetAsync(row, column.Name, "");
+    }
+
+    private Task RemoveGoneAsync()
+    {
+        _focus = FocusAsync;
+        return ReportAsync(_rows.Select(r => (IReadOnlyDictionary<string, string>)r.Where(c => !_gone.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal)).ToList());
     }
 
     private Task AddAsync()

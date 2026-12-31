@@ -377,7 +377,7 @@ var inputs = parameters.ReadInputs<ImportInputs>();
 - **Required or not.** An input is required when it is marked `required`, or when it cannot be null and still has its starting value (`0` or `""`). A nullable property, a `bool`, `[Input(Optional = true)]`, or a starting value of your own makes it optional. Your own starting value is the default.
 - **Names.** The request uses the property name in camelCase. `[Input(Name = "...")]` changes it.
 - **Limits.** `[InputRange]` for numbers, money, dates and times (give decimals and dates as text), `[InputLength]` for text. On a list they apply to each value. `[InputItems(20)]` limits how many values or rows there may be, and without it there may be 1000.
-- **Several values.** Use an array, `List<T>` or an interface such as `IReadOnlyList<T>`. Blank values and empty rows are left out, and a list without values counts as not given. A `Min` on `[InputItems]` therefore counts only once something is entered. A column can have any type except a secret or another list.
+- **Several values.** Use an array, `List<T>` or an interface such as `IReadOnlyList<T>`. Blank values and empty rows are left out, a cell left empty takes the default of its column, and a list without values counts as not given. A `Min` on `[InputItems]` therefore counts only once something is entered. A column can have any type except a secret or another list.
 - **Class shape.** A public constructor without arguments, and public getters and setters (`init` is fine). A class without any attribute works too.
 
 What Apperture does with it:
@@ -454,7 +454,7 @@ The `id` is the one in `[InputSpec]`, and it connects the file to the class. The
 
 | In the file | Effect |
 |---|---|
-| `groups` | Parts of the form in this order, each with its inputs in this order. An input that no group names comes last, under "Other" |
+| `groups` | Parts of the form in this order, each with its inputs in this order. An input that no group names comes last, under "Other", so no group can have that title. Each title is used once |
 | `label`, `help` | Replace those of the class |
 | `required: true` | An optional input without a default must be filled in |
 | `min`, `max`, `minLength`, `maxLength`, `minItems`, `maxItems` | A stricter limit |
@@ -462,7 +462,7 @@ The `id` is the one in `[InputSpec]`, and it connects the file to the class. The
 | `columns` | The same for each column of a table |
 
 - **Only stricter.** A looser limit, `required: false` or a new choice is refused. The name, type, default, currency and linked setting belong to the class. The default must still fit a limit that the file makes stricter.
-- **At startup** both hosts refuse a file that cannot be read, that names an input or property that does not exist, or whose `id` no class in the assembly has. The message names the file.
+- **At startup** both hosts refuse a file that cannot be read, that names an input or property that does not exist, or whose `id` no class in the assembly has. They also refuse a file for a class that no procedure, operation or settings use, such as the class of a table's rows: its columns are described under `columns` in the file of the inputs. When some modules of the assembly are not installed on that host, only the class must exist. The message names the file.
 - **Linked settings.** The check that an input accepts all that its setting accepts uses both files. When the file of the inputs makes a linked input stricter, make the setting stricter too.
 - **In tests** `ModuleTestHarness` reads the embedded file as the hosts do. `InputSpecification.For<T>().WithFile(json, name)` checks the text of a file by itself.
 

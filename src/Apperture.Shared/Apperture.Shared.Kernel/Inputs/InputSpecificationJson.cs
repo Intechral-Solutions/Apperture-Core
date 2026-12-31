@@ -70,7 +70,7 @@ internal static class InputSpecificationJson
         var faults = new List<InputProblem>();
         var field = ReadField(json, faults);
         // The rules look at a whole specification, so the input is checked as the only one of its kind.
-        new InputSpecification("input", 1, field is null ? [] : [field], [], faults).ThrowIfFaulty();
+        new InputSpecification("input", 1, field is null ? [] : [field], [], faults, rulesChecked: false).ThrowIfFaulty();
         return field!;
     }
 
@@ -150,7 +150,7 @@ internal static class InputSpecificationJson
         if (root.ValueKind != JsonValueKind.Object)
         {
             faults.Add(new InputProblem("", "An input specification must be a JSON object."));
-            return new InputSpecification(id, version, fields, [], faults);
+            return new InputSpecification(id, version, fields, [], faults, rulesChecked: false);
         }
 
         foreach (var property in root.EnumerateObject())
@@ -174,7 +174,7 @@ internal static class InputSpecificationJson
             }
         }
 
-        return new InputSpecification(id, version, fields, groups, faults);
+        return new InputSpecification(id, version, fields, groups, faults, rulesChecked: false);
     }
 
     /// <summary>False when the groups have another shape, or a property this version does not know.</summary>
@@ -288,6 +288,10 @@ internal static class InputSpecificationJson
         if (structuredDefault is not { } written)
             return field;
 
+        // What is wrong with the values themselves is reported for the whole input. A default cannot be read by faulty rules.
+        if (!InputSpecificationRules.CanReadValues(field))
+            return field;
+
         // Read last, because it needs the columns and the type of the values.
         if (!field.TryReadValue(written, InputCheckOptions.AcceptedRun, out @default, out _) || @default is null)
             faults.Add(new InputProblem(name, $"Input '{name}' has an unknown or unreadable property 'default'."));
@@ -306,7 +310,10 @@ internal static class InputSpecificationJson
 
     internal static bool Whole(JsonElement json, out int? value)
     {
-        value = json.ValueKind == JsonValueKind.Number && json.TryGetInt32(out var number) ? number : null;
+        // 40.0 is a whole number in JSON too.
+        value = json.ValueKind == JsonValueKind.Number && json.TryGetDecimal(out var number) && number == decimal.Truncate(number) && number is >= int.MinValue and <= int.MaxValue
+            ? (int)number
+            : null;
         return value is not null;
     }
 

@@ -107,7 +107,9 @@ internal static class InputStructures
 
         if (cells.Values.All(IsBlank))
             return;
-        var result = columns.Check(cells, options);
+        // A cell that was cleared is the same as one that was never filled in. A column nobody declared is still reported.
+        var filled = cells.Where(c => !IsBlank(c.Value) || columns.Find(c.Key) is null).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
+        var result = columns.Check(filled, options);
         problems.AddRange(result.Problems.Select(p => $"Row {number}: {p.Message}"));
         kept.Add(new InputRow(result.Values));
     }

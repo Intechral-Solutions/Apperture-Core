@@ -94,11 +94,14 @@ public sealed class InputSpecificationJsonTests
             new ConnectionFieldDescriptor("Client ID", "Client", false),
             new ConnectionFieldDescriptor("Mode", "Mode", false) { Type = InputType.Choice },
             new ConnectionFieldDescriptor("Port", "Port", false) { Type = InputType.WholeNumber, Min = 1 },
+            new ConnectionFieldDescriptor("Fee", "Fee", false) { Type = InputType.Money },
             new ConnectionFieldDescriptor("Hosts", "Hosts", false) { Type = InputType.SeveralChoices, Choices = [new InputChoice("a")] },
         })
             FluentActions.Invoking(() => registry.Register(With(faulty))).Should().Throw<InputSpecificationException>().WithMessage($"*{faulty.Key}*");
 
         registry.GetAll().Should().BeEmpty();
+        FluentActions.Invoking(() => registry.Register(With(new ConnectionFieldDescriptor("Fee", "Fee", false) { Type = InputType.Money })))
+            .Should().Throw<InputSpecificationException>().WithMessage("*'Fee' is an amount of money, which a connection does not support.*");
     }
 
     private sealed record Envelope(InputSpecification? Inputs, InputField? Field);
@@ -141,6 +144,15 @@ public sealed class InputSpecificationJsonTests
         var read = () => InputSpecification.FromJson(json);
 
         read.Should().Throw<InputSpecificationException>();
+    }
+
+    /// <summary>The default cannot be read by faulty rules, and must not hide what is wrong with them.</summary>
+    [Fact]
+    public void A_default_of_a_table_with_a_faulty_column_does_not_hide_the_fault()
+    {
+        var read = () => InputSpecification.FromJson("""{"id":"a","version":1,"fields":[{"name":"x","type":"rows","columns":[{"name":"y","type":"wholeNumber","min":5,"max":4}],"default":[{"y":5}]}]}""");
+
+        read.Should().Throw<InputSpecificationException>().Which.Problems.Should().ContainSingle().Which.Message.Should().Contain("has a faulty column. Input 'y' can never be valid");
     }
 
     private sealed class Small

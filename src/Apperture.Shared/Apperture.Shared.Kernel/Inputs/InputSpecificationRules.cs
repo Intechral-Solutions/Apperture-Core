@@ -53,10 +53,15 @@ internal static class InputSpecificationRules
     private static IEnumerable<string> GroupFaults(InputSpecification spec)
     {
         var grouped = new HashSet<string>(StringComparer.Ordinal);
+        var titles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in spec.Groups)
         {
             if (string.IsNullOrWhiteSpace(group.Title))
                 yield return "A group of inputs has no title.";
+            else if (string.Equals(group.Title.Trim(), InputSpecification.RestTitle, StringComparison.OrdinalIgnoreCase))
+                yield return $"A group has the title '{InputSpecification.RestTitle}', which stands above the inputs that no group names. Leave them out of the groups, or choose another title.";
+            else if (!titles.Add(group.Title.Trim()))
+                yield return $"Two groups have the title '{group.Title}'.";
             if (group.Fields.Count == 0)
                 yield return $"The group '{group.Title}' has no inputs.";
             foreach (var name in group.Fields)
@@ -237,6 +242,15 @@ internal static class InputSpecificationRules
             yield return $"has a faulty column. {fault.Message}";
     }
 
+    /// <summary>False when the rules for each value of a list, or for each column, are faulty. No value can be read by them then.</summary>
+    internal static bool CanReadValues(InputField field) =>
+        field.Type switch
+        {
+            InputType.List => field.ItemType is { } type && Enum.IsDefined(type) && InputStructures.CanBeListed(type) && !FieldFaults(field.Item!).Any(),
+            InputType.Rows => field.Columns.Count > 0 && !FieldListFaults(field.Columns).Any(),
+            _ => true,
+        };
+
     /// <param name="field">The input without what belongs to each of its values.</param>
     /// <param name="whole">The input as it was declared, for the check of its default.</param>
     private static IEnumerable<string> OwnFaults(InputField field, InputField whole)
@@ -322,7 +336,7 @@ internal static class InputSpecificationRules
             yield return "has a default of the wrong type.";
         else if (field.Type.IsStructured())
         {
-            if (limitsUsable && !whole.TryReadValue(field.Default, InputCheckOptions.Launch, out _, out var unusable))
+            if (limitsUsable && CanReadValues(whole) && !whole.TryReadValue(field.Default, InputCheckOptions.Launch, out _, out var unusable))
                 yield return $"has a default that is not allowed: it {unusable}";
         }
         else if (field.Type is InputType.WebAddress or InputType.TimeZone or InputType.EmailAddress && !InputValueConverter.TryConvert(field.Type, field.Default, out _, out var unreadable))

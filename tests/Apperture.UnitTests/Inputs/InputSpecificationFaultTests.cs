@@ -42,12 +42,14 @@ public sealed class InputSpecificationFaultTests
         { "several of no choices", Field("a", InputType.SeveralChoices), "nothing to choose from" },
         { "range on a list of text", List(InputType.Text) with { Max = 5L }, "smallest or largest value, which this type of input does not support" },
         { "default of a list outside its limits", List(InputType.WholeNumber) with { Max = 5L, Default = new InputList([6L]) }, "default that is not allowed: it has values that cannot be used. Item 1 must be 5 or less" },
+        { "default of a list whose limit has the wrong type", List(InputType.WholeNumber) with { Max = 5m, Default = new InputList([6L]) }, "smallest or largest value of the wrong type" },
         { "columns on text", new InputField { Name = "a", Type = InputType.Text, Columns = [Field("b")] }, "has columns, which only rows support" },
         { "no columns", Field("a", InputType.Rows), "is a table without columns" },
         { "column with a secret", Rows(Field("b", InputType.Secret)), "has the column 'b', whose type secret a table does not support" },
         { "column with a list", Rows(List(InputType.Text) with { Name = "b" }), "has the column 'b', whose type list a table does not support" },
         { "column that Apperture supplies", Rows(Field("b") with { PlatformSupplied = true }), "has the column 'b', which is supplied by Apperture or by a setting" },
         { "faulty column", Rows(Field("b", InputType.Choice)), "has a faulty column. Input 'b' is a choice with nothing to choose from" },
+        { "default of a table with a faulty column", Rows(Field("b", InputType.Choice)) with { Default = new InputList([new InputRow(new Dictionary<string, object?> { ["b"] = "x" })]) }, "has a faulty column. Input 'b' is a choice with nothing to choose from" },
         { "default that is no choice", new InputField { Name = "a", Type = InputType.Choice, Choices = [new InputChoice("x")], Default = "y" }, "default that is not allowed: it must be one of: x" },
     };
 

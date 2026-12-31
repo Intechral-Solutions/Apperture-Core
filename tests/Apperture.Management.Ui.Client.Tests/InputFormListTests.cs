@@ -66,7 +66,7 @@ public sealed class InputFormListTests : BunitContext
     {
         var model = new InputFormModel(
             new InputSpecification("test", 1, [new InputField { Name = "regions", Type = InputType.SeveralChoices, Choices = [new("n", "North")] }]),
-            saved: new Dictionary<string, JsonElement> { ["regions"] = JsonSerializer.SerializeToElement(new[] { "n", "x" }) });
+            saved: new Dictionary<string, JsonElement> { ["regions"] = JsonSerializer.SerializeToElement(new[] { "n", "x", "X" }) });
         var form = Show(model);
         form.FindAll("label").Select(l => l.TextContent.Trim()).Should().Equal("North", "x (no longer available)");
 
@@ -103,6 +103,53 @@ public sealed class InputFormListTests : BunitContext
         form.Find("button[aria-label='Remove row 1']").Click();
         model.EnteredValues().Should().BeEmpty();
         form.FindAll("table").Should().BeEmpty();
+    }
+
+    /// <summary>Its value would be refused, and no cell shows it.</summary>
+    [Fact]
+    public void A_saved_column_that_is_gone_is_named_and_can_be_taken_away()
+    {
+        var model = new InputFormModel(
+            new InputSpecification("test", 1, [Lines]),
+            saved: new Dictionary<string, JsonElement> { ["lines"] = JsonSerializer.SerializeToElement(new[] { new { account = "A-1", colour = "red" } }) });
+        var form = Show(model);
+        form.Markup.Should().Contain("Saved for columns that no longer exist: colour.");
+
+        form.FindAll("button").Single(b => b.TextContent == "Remove them").Click();
+
+        form.Markup.Should().NotContain("no longer exist");
+        Sent(model).Should().Be("""{"lines":[{"account":"A-1"}]}""");
+        model.TrySend().Should().BeTrue();
+    }
+
+    /// <summary>A button that was chosen reports nothing when it is chosen again.</summary>
+    [Fact]
+    public void An_answer_in_a_row_can_be_taken_back_unless_it_is_required()
+    {
+        InputField YesNo(string name, bool required) => new() { Name = name, Type = InputType.YesNo, Label = name, Required = required };
+        var model = Model(new InputField { Name = "lines", Type = InputType.Rows, Columns = [YesNo("urgent", false), YesNo("paid", true)] });
+        model.Enter("lines", """[{"urgent":"true","paid":"false"}]""");
+        var form = Show(model);
+
+        form.FindAll("button").Where(b => b.TextContent == "Clear").Should().ContainSingle()
+            .Which.GetAttribute("aria-label").Should().Be("Clear: urgent, row 1");
+        form.Find("button[aria-label='Clear: urgent, row 1']").Click();
+
+        Sent(model).Should().Be("""{"lines":[{"paid":false}]}""");
+        form.FindAll("button").Where(b => b.TextContent == "Clear").Should().BeEmpty();
+        Focused().Should().Be(1, "the button is gone, so the cursor goes to the cell");
+    }
+
+    [Fact]
+    public void Time_zones_are_listed_once_for_the_whole_table()
+    {
+        var model = Model(new InputField { Name = "lines", Type = InputType.Rows, Columns = [new() { Name = "zone", Type = InputType.TimeZone, Label = "Zone" }] });
+        var form = Show(model);
+        Add(form);
+        Add(form);
+
+        var list = form.FindAll("datalist").Should().ContainSingle().Which.Id;
+        form.FindAll("input").Select(i => i.GetAttribute("list")).Should().Equal(list, list);
     }
 
     [Fact]

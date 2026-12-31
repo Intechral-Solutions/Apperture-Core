@@ -42,42 +42,40 @@ internal static class InputClassReader
         var id = IdOf(type);
         IReadOnlyList<InputField> fields = bindings.Select(b => b.Field).ToList();
         IReadOnlyList<InputGroup> groups = [];
-        if (!isRow && InputFiles.Find(type.Assembly, id) is { } file)
+        var version = spec?.Version ?? 1;
+        var before = fields.ToDictionaryByName();
+        var file = isRow ? null : InputFiles.Find(type.Assembly, id);
+        if (file is { } found)
         {
-            (fields, groups) = InputFile.Apply(id, fields, file.Json, file.Name, faults);
+            (fields, groups) = InputFile.Apply(id, version, fields, found.Json, found.Name, faults);
             bindings = bindings.Select((b, i) => (fields[i], b.Property)).ToList();
         }
 
         // Compared last, because a file may have made the input stricter than its setting.
         foreach (var field in fields)
         {
-            if (settings.TryGetValue(field.Name, out var setting))
-                faults.AddRange(field.FindSettingFaults(setting).Select(m => new InputProblem(field.Name, m)));
+            if (!settings.TryGetValue(field.Name, out var setting))
+                continue;
+            var own = before.GetValueOrDefault(field.Name)?.FindSettingFaults(setting) ?? [];
+            faults.AddRange(field.FindSettingFaults(setting)
+                .Select(m => new InputProblem(field.Name, own.Contains(m) ? m : $"The input file '{file?.Name}' has a fault. {m}")));
         }
 
         return new InputClassPlan(
-            new InputSpecification(id, spec?.Version ?? 1, fields, groups, faults),
+            new InputSpecification(id, version, fields, groups, faults, rulesChecked: file is not null) { Class = type },
             bindings,
             faults);
     }
 
+    /// <summary>The first of each name. Names used twice are reported by the rules.</summary>
+    private static Dictionary<string, InputField> ToDictionaryByName(this IEnumerable<InputField> fields) =>
+        fields.GroupBy(f => f.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
     private static string IdOf(Type type) => type.GetCustomAttribute<InputSpecAttribute>()?.Id ?? type.FullName ?? type.Name;
 
     /// <summary>The id of every class in an assembly that could describe inputs.</summary>
-    public static IReadOnlySet<string> IdsIn(Assembly assembly)
-    {
-        Type?[] types;
-        try
-        {
-            types = assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException ex)
-        {
-            types = ex.Types;
-        }
-
-        return types.OfType<Type>().Where(t => t is { IsClass: true, IsAbstract: false }).Select(IdOf).ToHashSet(StringComparer.Ordinal);
-    }
+    public static IReadOnlySet<string> IdsIn(Assembly assembly) =>
+        InputFiles.ClassesIn(assembly).Select(IdOf).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A fresh instance shows the starting value of each property, which is the default the author wrote.</summary>
     private static object? CreateSample(Type type, List<InputProblem> faults)
@@ -265,7 +263,7 @@ internal static class InputClassReader
 
     /// <summary>A plain class of the module. The types of .NET itself are never a row.</summary>
     private static bool CanDescribeRow(Type type) =>
-        type is { IsClass: true, IsAbstract: false, IsArray: false } && type.Namespace?.StartsWith("System", StringComparison.Ordinal) != true
+        type is { IsClass: true, IsAbstract: false, IsArray: false } && type.Namespace is not "System" && type.Namespace?.StartsWith("System.", StringComparison.Ordinal) != true
         && type != typeof(SecretInput) && type.GetConstructor(Type.EmptyTypes) is not null;
 
     private static InputType? TypeOf(Type type, bool longText, bool hasChoices, bool isMoney)
@@ -352,8 +350,8 @@ internal static class InputClassReader
         item is null || !CanDescribeRow(item.GetType())
             ? Canonical(item)
             : new InputRow(InputSpecification.RowPlanFor(item.GetType()).Bindings
-                .Select(b => (b.Field.Name, Value: Canonical(b.Property.GetValue(item))))
-                .Where(c => c.Value is not "")
+                // An empty cell takes the default of its column, as it does when an operator leaves it empty.
+                .Select(b => (b.Field.Name, Value: Canonical(b.Property.GetValue(item)) is { } cell and not "" ? cell : b.Field.Default))
                 .ToDictionary(c => c.Name, c => c.Value, StringComparer.Ordinal));
 
     public static string NameOf(PropertyInfo property) =>

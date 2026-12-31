@@ -49,7 +49,7 @@ RC1 modules are trusted. Defences against deliberately hostile views, and their 
 
 INP-1.1a provides short and long text, whole number, decimal, yes or no, one choice, date, time, date and time with offset, and duration. INP-1.1b adds web address, time zone and, for settings only, secret. INP-1.3 adds email address, money, several choices, a list of values and a grid of rows. The platform owns the list, and later systems add to it.
 
-The values of a list and the cells of a grid follow the rules of their own type. Blank ones are left out, and no input holds more than 1000. A connection field cannot hold several values.
+The values of a list and the cells of a grid follow the rules of their own type. Blank ones are left out, and no input holds more than 1000. A connection field cannot hold several values or an amount of money.
 
 Each type has its own control in every form:
 

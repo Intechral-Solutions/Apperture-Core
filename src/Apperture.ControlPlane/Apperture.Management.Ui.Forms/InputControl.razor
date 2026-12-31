@@ -64,14 +64,12 @@
             break;
 
         case InputType.TimeZone:
-            <input @ref="_element" type="text" id="@Id" class="@CssClass()" value="@Text" list="@(Id + "-zones")" disabled="@Disabled" autocomplete="off"
+            <input @ref="_element" type="text" id="@Id" class="@CssClass()" value="@Text" list="@(ZoneListId ?? Id + "-zones")" disabled="@Disabled" autocomplete="off"
                    aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
-            <datalist id="@(Id + "-zones")">
-                @foreach (var zone in ZoneNames.Value)
-                {
-                    <option value="@zone"></option>
-                }
-            </datalist>
+            @if (ZoneListId is null)
+            {
+                <InputZoneNames Id="@(Id + "-zones")" />
+            }
             break;
 
         case InputType.WebAddress:
@@ -105,7 +103,7 @@
 
         case InputType.SeveralChoices:
             var chosen = InputDraft.Values(Text) ?? [];
-            var gone = chosen.Where(v => !Field.Choices.Any(c => Matches(c, v))).ToList();
+            var gone = chosen.Where(v => !Field.Choices.Any(c => Matches(c, v))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             <div @ref="_element" id="@Id" class="ui-choice-row" role="group" tabindex="-1" aria-label="@AriaLabel" aria-labelledby="@LabelledBy" aria-describedby="@DescribedBy">
                 @foreach (var choice in Field.Choices)
                 {
@@ -114,7 +112,7 @@
                 }
                 @foreach (var value in gone)
                 {
-                    <label><input type="checkbox" checked disabled="@Disabled" aria-invalid="@Invalid" @onchange="e => ChooseAsync(value, e.Value is true)" /> @value (no longer available)</label>
+                    <label @key="value"><input type="checkbox" checked disabled="@Disabled" aria-invalid="@Invalid" @onchange="e => ChooseAsync(value, e.Value is true)" /> @value (no longer available)</label>
                 }
             </div>
             break;
@@ -138,14 +136,13 @@
 }
 
 @code {
-    private static readonly Lazy<IReadOnlyList<string>> ZoneNames = new(() => TimeZoneInfo.GetSystemTimeZones().Select(z => z.Id).ToList());
-
     private ElementReference _element;
     private InputRows? _rows;
 
     /// <summary>A new number draws a picker again. The browser keeps what was typed in it otherwise.</summary>
     private int _drawn;
     private bool _focusAgain;
+    private bool _focusWhenDrawn;
 
     /// <summary>
     /// What a picker showed before its value was cleared or only partly typed. A browser reports both as empty. The value attribute
@@ -181,8 +178,16 @@
     /// <summary>A secret is stored already. Its value is never known here.</summary>
     [Parameter] public bool SecretStored { get; set; }
 
+    /// <summary>The list of time zone names of the page around this control, so that a table has only one.</summary>
+    [Parameter] public string? ZoneListId { get; set; }
+
     /// <summary>Puts the cursor in the control.</summary>
-    public ValueTask FocusAsync() => Field.Type == InputType.Rows && _rows is not null ? _rows.FocusAsync() : _element.FocusAsync();
+    public ValueTask FocusAsync()
+    {
+        // The picker may be about to be drawn again, and the cursor would be lost with the old one.
+        _focusWhenDrawn = _unfinished is not null;
+        return Field.Type == InputType.Rows && _rows is not null ? _rows.FocusAsync() : _element.FocusAsync();
+    }
 
     private TimeZoneInfo Zone => TimeZone ?? TimeZoneInfo.Utc;
 
@@ -212,7 +217,8 @@
     {
         // The value came back by a button, not from the picker.
         if (_unfinished is not null && !string.IsNullOrWhiteSpace(Text))
-            DrawAgain(focus: false);
+            DrawAgain(focus: _focusWhenDrawn);
+        _focusWhenDrawn = false;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

@@ -14,16 +14,22 @@ public static class InputFiles
     private static readonly ConcurrentDictionary<Assembly, IReadOnlyList<Found>> ByAssembly = new();
 
     /// <summary>
-    /// What is wrong with the files of an assembly as such: one that cannot be read, whose id no class of the assembly has, or
-    /// that has the same id as another file. The faults of what is in a file belong to its specification.
+    /// What is wrong with the files of an assembly as such: one that cannot be read, that describes nothing, or that has the same id
+    /// as another file. The faults of what is in a file belong to its specification.
     /// </summary>
-    public static IReadOnlyList<string> FindFaults(Assembly assembly)
+    /// <param name="assembly">The assembly.</param>
+    /// <param name="used">
+    /// Every specification that comes from this assembly. A file for anything else is a fault. Leave it out when the assembly may
+    /// serve modules that this host does not have: then it is enough that some class has the id.
+    /// </param>
+    public static IReadOnlyList<string> FindFaults(Assembly assembly, IEnumerable<InputSpecification>? used = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         var files = In(assembly);
         if (files.Count == 0)
             return [];
 
+        var usedIds = used?.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var ids = InputClassReader.IdsIn(assembly);
         var faults = files.Where(f => f.Problem is not null).Select(f => $"The input file '{f.Name}' {f.Problem}").ToList();
         foreach (var sameId in files.Where(f => f.Id is not null).GroupBy(f => f.Id!, StringComparer.Ordinal))
@@ -32,9 +38,35 @@ public static class InputFiles
                 faults.Add($"The input files {string.Join(" and ", sameId.Select(f => $"'{f.Name}'"))} have the same id '{sameId.Key}'.");
             if (!ids.Contains(sameId.Key))
                 faults.Add($"The input file '{sameId.First().Name}' is for the inputs '{sameId.Key}', which no class in {assembly.GetName().Name} describes. Check its id.");
+            else if (usedIds?.Contains(sameId.Key) == false)
+                faults.Add($"The input file '{sameId.First().Name}' is for the class with the id '{sameId.Key}', which no procedure, operation or settings of the module use. The columns of a table are described under 'columns' in the file of its inputs.");
         }
 
         return faults;
+    }
+
+    /// <summary>The assembly of the class that a specification was read from. Null when it was made in another way.</summary>
+    public static Assembly? AssemblyOf(InputSpecification specification)
+    {
+        ArgumentNullException.ThrowIfNull(specification);
+        return specification.Class?.Assembly;
+    }
+
+    /// <summary>The classes of an assembly that can be made. A class that cannot be loaded here is left out.</summary>
+    public static IReadOnlyList<Type> ClassesIn(Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        Type?[] types;
+        try
+        {
+            types = assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            types = ex.Types;
+        }
+
+        return types.OfType<Type>().Where(t => t is { IsClass: true, IsAbstract: false }).ToList();
     }
 
     internal static (string Name, string Json)? Find(Assembly assembly, string id) =>

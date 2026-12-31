@@ -53,6 +53,7 @@ public sealed class IntegrationSettingGroupsUiTests : GovernancePageTestBase
         Save(page).HasAttribute("disabled").Should().BeTrue();
         page.Find("textarea").Input(" \n ");
         Save(page).HasAttribute("disabled").Should().BeTrue("a saved value is taken away with Reset");
+        Save(page).GetAttribute("title").Should().Contain("Use Reset");
 
         page.Find("textarea").Input("Ada\nBob");
         Save(page).Click();

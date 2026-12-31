@@ -32,11 +32,11 @@ public sealed record ConnectorDefinition(
     public void EnsureFieldsAreUsable()
     {
         // A connection stores each value as one text that resolvers use as it is.
-        var structured = ConnectionFields.Where(f => !f.IsSecret && f.Type.IsStructured())
-            .Select(f => new InputProblem(f.Key, $"Input '{f.Key}' holds several values, which a connection does not support."))
+        var unsupported = ConnectionFields.Where(f => !f.IsSecret && (f.Type.IsStructured() || f.Type == InputType.Money))
+            .Select(f => new InputProblem(f.Key, $"Input '{f.Key}' {(f.Type == InputType.Money ? "is an amount of money" : "holds several values")}, which a connection does not support."))
             .ToList();
-        if (structured.Count > 0)
-            throw new InputSpecificationException($"The connector '{Id.Value}' is faulty. " + string.Join(" ", structured.Select(p => p.Message)), structured);
+        if (unsupported.Count > 0)
+            throw new InputSpecificationException($"The connector '{Id.Value}' is faulty. " + string.Join(" ", unsupported.Select(p => p.Message)), unsupported);
         new InputSpecification(Id.Value, 1, ConnectionFields.Select(f => f.ToInput(required: false))).ThrowIfFaulty();
     }
 

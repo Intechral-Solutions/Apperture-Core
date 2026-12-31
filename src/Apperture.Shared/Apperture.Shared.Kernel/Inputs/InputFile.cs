@@ -12,8 +12,10 @@ internal static class InputFile
         new(["name", "type", "default", "platformSupplied", "fromSetting", "currency", "decimals", "itemType"], StringComparer.Ordinal);
 
     /// <summary>The inputs in the order they came, changed as the file says, and its groups. What is wrong goes to <paramref name="faults"/>.</summary>
+    /// <remarks>This includes what the general rules find in the result, so that such a fault can name the file as well.</remarks>
     public static (IReadOnlyList<InputField> Fields, IReadOnlyList<InputGroup> Groups) Apply(
         string id,
+        int version,
         IReadOnlyList<InputField> fields,
         string json,
         string fileName,
@@ -29,7 +31,7 @@ internal static class InputFile
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
                 Fault("must be a JSON object.");
-                return (fields, []);
+                return Checked([]);
             }
 
             if (!document.RootElement.TryGetProperty("id", out _))
@@ -67,7 +69,15 @@ internal static class InputFile
             Fault($"names the input '{name}' in a group. Its class has no such input.");
         foreach (var field in fields.Where(f => f.PlatformSupplied && groups.Any(g => g.Fields.Contains(f.Name))))
             Fault($"puts '{field.Name}' in a group, but Apperture supplies that value and no form shows it.");
-        return (changed, groups.Select(g => g with { Fields = g.Fields.Where(n => fields.Any(f => f.Name == n)).ToList() }).Where(g => g.Fields.Count > 0 || faults.Count == 0).ToList());
+        return Checked(groups.Select(g => g with { Fields = g.Fields.Where(n => fields.Any(f => f.Name == n)).ToList() }).Where((g, i) => g.Fields.Count > 0 || groups[i].Fields.Count == 0).ToList());
+
+        (IReadOnlyList<InputField>, IReadOnlyList<InputGroup>) Checked(IReadOnlyList<InputGroup> kept)
+        {
+            var before = new InputSpecification(id, version, fields).Faults;
+            faults.AddRange(new InputSpecification(id, version, changed, kept).Faults
+                .Select(f => before.Contains(f) ? f : f with { Message = $"The input file '{fileName}' has a fault. {f.Message}" }));
+            return (changed, kept);
+        }
     }
 
     /// <summary>One input as its file describes it. The faults of the file are reported where the whole specification is used.</summary>
