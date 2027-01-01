@@ -51,7 +51,7 @@
 
 ## 4. Regression and mutation evidence
 
-61 versions of the code were made, each with one rule deliberately broken, and the tests for that rule were run against each. A test caught every one: 56 at `2ec009dd`, the 3 about redrawing a control at `0e9aa12b`, and the 2 about reading a single description at `214ccc57`. They cover what counts as entered, clocks, secrets, the question before leaving, lists and rows, the input file, its schema and the faults that stop a host.
+63 versions of the code were made, each with one rule deliberately broken, and the tests for that rule were run against each. A test caught every one: 56 at `2ec009dd`, the 3 about redrawing a control at `0e9aa12b`, the 2 about reading a single description at `214ccc57`, and the 2 about time limits and cleared settings at `586af07d`. They cover what counts as entered, clocks, secrets, the question before leaving, lists and rows, the input file, its schema and the faults that stop a host.
 
 ## 5. Local runs
 
@@ -59,19 +59,20 @@ These are checks made during the work. They are not the final evidence.
 
 | Suite | Commit | Result |
 |---|---|---|
-| Unit | `214ccc57` | 7,128 passed, 4 skipped |
-| Management UI shared code | `214ccc57` | 1,732 passed |
-| Architecture | `214ccc57` | 48 passed |
+| Unit | `586af07d` | 7,132 passed, 4 skipped |
+| Management UI shared code | `586af07d` | 1,732 passed |
+| Architecture | `586af07d` | 48 passed |
 | SQL and HTTP, in five parts that together hold every test | `214ccc57` | 4,688 passed |
-| Management UI components | `040d07f1` | 881 passed, five times in a row |
+| The 847 of these that the last fix could touch | `586af07d` | Passed |
+| Management UI components | `586af07d` | 882 passed |
 | Host diagnostics, end to end | `040d07f1` | 7 and 1 passed |
-| Browser, on a fresh clone | `040d07f1` | 403 passed, 5 skipped. This one ran as a formal verification of the exact commit |
+| Browser, on a fresh clone | `586af07d` | 403 passed, 5 skipped. This one ran as a formal verification of the exact commit |
 
-`040d07f1` differs from `214ccc57` in three test files of the component suite. The commits after it change documents. These runs used lower processor and memory limits than the runner's defaults, to leave room for other work.
+Between `214ccc57` and `586af07d` lie waits in three component test files, and the fix for the last review: time limits that no setting can hold, and a cleared setting. The commits after it change documents. These runs used lower processor and memory limits than the runner's defaults, to leave room for other work.
 
 **A fault that only the whole suite showed.** At `d780323b` one HTTP test failed. The settings for step time limits (SDK-8.2b) have a colon in their name so that no module can take one. The new reader of a single description refused that name, and the settings page of an integration could then not be shown. `214ccc57` corrects it and has a test.
 
-**Two tests that failed once.** At `214ccc57` a different console test failed in each of two runs, and passed in the other. One belongs to this package: it did not wait for the form to be drawn after a click. It waits since `040d07f1`. The other is older and ran out of its one second while the machine was busy.
+**Two tests that failed once.** At `214ccc57` a different console test failed in each of two runs, and passed in the other. One belongs to this package: it did not wait for the form to be drawn after a click. It waits since `040d07f1`, where the whole suite passed five times in a row. The other is older and ran out of its one second while the machine was busy.
 
 ## 6. Independent review
 
