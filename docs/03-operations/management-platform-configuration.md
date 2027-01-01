@@ -99,7 +99,7 @@ Each ASP.NET Core host uses the default configuration chain (simplified):
 | `Notifications` | `Notification*Options` | Evaluation, instances, delivery, email SMTP |
 | `AttentionIncidents` | `AttentionIncidentObservationOptions` | Observation loop |
 | `ApiBaseUrl` | UI `HttpClient` / WASM | Relative `/api` when API and UI share origin |
-| `ShellUi` | `ShellUiOptions` | Entra sign-in, management host URL for redirects. On Management.Host, `ShellUi:ManagementUiUrl` is the exact public UI origin: post-login/post-logout redirects use it, and it is the only `Origin` trusted for unsafe browser API requests. Outside Development and `Testing` it is required and must be HTTPS and non-loopback, or the host refuses to start |
+| `ShellUi` | `ShellUiOptions` | Entra sign-in, management host URL for redirects. On Management.Host, `ShellUi:ManagementUiUrl` is the exact public UI origin: post-login/post-logout redirects and the links in emails use it, and it is the only `Origin` trusted for unsafe browser API requests. Outside Development and `Testing` it is required and must be HTTPS and non-loopback, or the host refuses to start |
 | `BrowserRequestTrust` | Management.Host | `Mode`: `Enforce` (default) or `ReportOnly`. `ReportOnly` is honoured only in Development and is ignored with a startup warning elsewhere. There is no `Off` |
 | `ControlPanelMenuOptions` | `ControlPanelMenuOptions` | Menu JSON source |
 

@@ -215,7 +215,7 @@ public sealed class NavigationTrailTests
     public void Every_page_has_a_trail_that_leads_to_its_area()
     {
         NavigationRegistry.Pages.Where(p => !p.HasTrail).Select(p => p.Key)
-            .Should().Equal("home", "login", "login.local", "demo.nested-nav", "demo.nested-nav.item");
+            .Should().Equal("home", "open", "login", "login.local", "demo.nested-nav", "demo.nested-nav.item");
 
         foreach (var page in NavigationRegistry.Pages.Where(p => p.HasTrail))
         {

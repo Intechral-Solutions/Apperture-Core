@@ -90,5 +90,6 @@ public sealed record RenderedNotificationSnapshotDto(
     string BodyText,
     string? BodyHtml,
     string? ActionText,
-    string? ActionUrl,
+    string? TargetSource,
+    string? TargetView,
     string TemplateVersionHash);

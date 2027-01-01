@@ -1,4 +1,5 @@
 using Apperture.Persistence.SqlServer.Migrations;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -27,6 +28,30 @@ public static class AppertureDatabaseMigrator
         CancellationToken cancellationToken = default)
     {
         logger ??= NullLogger.Instance;
+
+        // What a migration prints, such as how many rows it could not convert, belongs in the host's log.
+        void LogPrinted(object sender, SqlInfoMessageEventArgs e)
+        {
+            foreach (var printed in e.Errors.Cast<SqlError>().Where(m => m is { Class: 0, Number: 0 }))
+                logger.LogInformation("Database migration: {Message}", printed.Message);
+        }
+
+        var connection = db.Database.GetDbConnection() as SqlConnection;
+        if (connection is not null)
+            connection.InfoMessage += LogPrinted;
+        try
+        {
+            await MigrateCoreAsync(db, logger, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (connection is not null)
+                connection.InfoMessage -= LogPrinted;
+        }
+    }
+
+    private static async Task MigrateCoreAsync(AppertureDbContext db, ILogger logger, CancellationToken cancellationToken)
+    {
         var applied = (await db.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false))
             .ToHashSet(StringComparer.Ordinal);
 

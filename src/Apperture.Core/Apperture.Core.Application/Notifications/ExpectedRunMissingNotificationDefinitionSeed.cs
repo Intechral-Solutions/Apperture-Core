@@ -45,19 +45,17 @@ public static class ExpectedRunMissingNotificationDefinitionSeed
           "summary": "Expected run missing for {{integration.displayName}}",
           "bodyText": "Integration: {{integration.displayName}} ({{integration.id}})\nCondition: expected_run_missing\nEvaluation status: {{event.data.evaluationStatus}}\nMost recent expected fire (UTC): {{event.data.mostRecentExpectedFireUtc}}\nOperator summary: {{event.data.operatorSummaryLine}}\n",
           "actionText": "Review schedule diagnostics",
-          "actionUrl": "/integrations/{{integration.id}}/schedule-diagnostics",
+          "target": { "source": "integration", "view": "schedule-diagnostics" },
           "variants": {
             "activation": {
               "subject": "[Apperture] Attention: expected_run_missing ({{integration.id}})",
               "bodyText": "Integration: {{integration.displayName}} ({{integration.id}})\nCondition: expected_run_missing\nEvaluation status: {{event.data.evaluationStatus}}\nMost recent expected fire (UTC): {{event.data.mostRecentExpectedFireUtc}}\nOperator summary: {{event.data.operatorSummaryLine}}\n",
-              "actionText": "Review schedule diagnostics",
-              "actionUrl": "/integrations/{{integration.id}}/schedule-diagnostics"
+              "actionText": "Review schedule diagnostics"
             },
             "reminder": {
               "subject": "[Apperture] Reminder: expected_run_missing ({{integration.id}})",
               "bodyText": "This incident is still active.\n\nIntegration: {{integration.displayName}} ({{integration.id}})\nCondition: expected_run_missing\nEvaluation status: {{event.data.evaluationStatus}}\nMost recent expected fire (UTC): {{event.data.mostRecentExpectedFireUtc}}\nOperator summary: {{event.data.operatorSummaryLine}}\n",
-              "actionText": "Review schedule diagnostics",
-              "actionUrl": "/integrations/{{integration.id}}/schedule-diagnostics"
+              "actionText": "Review schedule diagnostics"
             },
             "resolved": {
               "subject": "[Apperture] Resolved: expected_run_missing ({{integration.id}})",
@@ -66,8 +64,7 @@ public static class ExpectedRunMissingNotificationDefinitionSeed
             "escalation": {
               "subject": "[Apperture] Escalation: expected_run_missing ({{integration.id}})",
               "bodyText": "Escalation: expected_run_missing remains active for integration {{integration.id}} since {{incident.startedAt}} (UTC).\n",
-              "actionText": "Review schedule diagnostics",
-              "actionUrl": "/integrations/{{integration.id}}/schedule-diagnostics"
+              "actionText": "Review schedule diagnostics"
             }
           }
         }

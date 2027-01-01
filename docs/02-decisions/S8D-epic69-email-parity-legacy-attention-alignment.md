@@ -23,7 +23,7 @@ When Epic 69 sends email:
 - Password resolves through `IEmailSmtpCredentialResolver` (secret ref supported)
 - Message body uses `NotificationEmailMessageComposer` (HTML + plain multipart)
 - Action link targets `/integrations/{integrationId}/schedule-diagnostics?incidentId={id}`
-- Absolute links when `ShellUi:ManagementHostUrl` is configured; relative fallback otherwise (same as S8C)
+- Links when `ShellUi:ManagementUiUrl` is configured; no link otherwise (NAV-2.8)
 
 Legacy `AttentionNotifications:ExpectedRunMissing` SMTP fields are merged into `Notifications:Email` by `EmailNotificationOptionsLegacyMergePostConfigure` when the new section is empty (S8B).
 
@@ -31,7 +31,7 @@ Legacy `AttentionNotifications:ExpectedRunMissing` SMTP fields are merged into `
 
 **Production cutover (preferred):**
 
-1. Configure `Notifications:Email` and `ShellUi:ManagementHostUrl`
+1. Configure `Notifications:Email` and `ShellUi:ManagementUiUrl`
 2. Enable platform pipeline flags per [epic77 cutover runbook](../03-operations/epic77-expected-run-missing-notification-cutover-runbook.md)
 3. Set `Notifications:UsePlatformPipeline:Enabled=true` to stop dual-send from Epic 69
 

@@ -27,6 +27,7 @@ public static class NotificationsServiceCollectionExtensions
             services.Configure<EmailNotificationOptions>(configuration.GetSection(EmailNotificationOptions.SectionName));
         }
 
+        services.AddSingleton<NotificationLinkBuilder>();
         services.AddScoped<INotificationLiveRenderContextResolver, NotificationLiveRenderContextResolver>();
         services.AddSettingSecretResolution();
         services.AddScoped<IEmailSmtpCredentialResolver, EmailSmtpCredentialResolver>();

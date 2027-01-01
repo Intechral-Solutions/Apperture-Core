@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Apperture.Core.Application.Notifications;
@@ -23,14 +24,19 @@ public sealed class NotificationTemplateDocument
     [JsonPropertyName("actionText")]
     public string? ActionText { get; set; }
 
-    [JsonPropertyName("actionUrl")]
-    public string? ActionUrl { get; set; }
+    /// <summary>What the notification opens. Null opens nothing of its own.</summary>
+    [JsonPropertyName("target")]
+    public NotificationTemplateTarget? Target { get; set; }
 
     [JsonPropertyName("contentFields")]
     public IReadOnlyList<NotificationTemplateContentField>? ContentFields { get; set; }
 
     [JsonPropertyName("variants")]
     public IReadOnlyDictionary<string, NotificationTemplateVariant>? Variants { get; set; }
+
+    /// <summary>Properties this version does not know, kept so that validation can name one that was removed.</summary>
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Unknown { get; set; }
 }
 
 public sealed class NotificationTemplateVariant
@@ -50,11 +56,15 @@ public sealed class NotificationTemplateVariant
     [JsonPropertyName("actionText")]
     public string? ActionText { get; set; }
 
-    [JsonPropertyName("actionUrl")]
-    public string? ActionUrl { get; set; }
+    /// <summary>Null keeps the template's target.</summary>
+    [JsonPropertyName("target")]
+    public NotificationTemplateTarget? Target { get; set; }
 
     [JsonPropertyName("contentFields")]
     public IReadOnlyList<NotificationTemplateContentField>? ContentFields { get; set; }
+
+    [JsonExtensionData]
+    public IDictionary<string, JsonElement>? Unknown { get; set; }
 }
 
 public sealed class NotificationTemplateContentField

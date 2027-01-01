@@ -14,12 +14,25 @@ public sealed class NotificationTemplateDocumentBuilderTests
             "Summary",
             "Body",
             "Open",
-            "/schedules",
+            "integration",
+            "runs",
             [new NotificationTemplateContentFieldRow { Label = "Status", Value = "{{event.data.evaluationStatus}}" }]);
 
         NotificationTemplateDocumentBuilder.TryParse(json, out var state).Should().BeTrue();
         state.Subject.Should().Contain("integration.id");
-        state.ActionUrl.Should().Be("/schedules");
+        (state.TargetSource, state.TargetView).Should().Be(("integration", "runs"));
         state.ContentFields.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_template_that_opens_nothing_has_no_target(string? source)
+    {
+        var json = NotificationTemplateDocumentBuilder.Build("s", "s", "b", null, source, "runs", []);
+
+        json.Should().NotContain("target");
+        NotificationTemplateDocumentBuilder.TryParse(json, out var state).Should().BeTrue();
+        state.TargetSource.Should().BeNull();
     }
 }

@@ -1,0 +1,38 @@
+@* The permanent address of an item (ItemOpenPath), used by links in emails. It replaces itself with the item's page,
+   so the browser's back button does not return here. The item's own page decides whether the person may see it. *@
+@page "/open/{Type}/{Id}/{View?}"
+@layout MainLayout
+@using Apperture.Core.Domain.Navigation
+@using Apperture.Management.Client
+@using Apperture.Management.Ui.Shared.Navigation
+@inject NavigationManager Nav
+
+@if (_unavailable)
+{
+    <div class="p-4">
+        <PageHeader Title="Open item" />
+        <ItemUnavailable Item="item" Status="ItemReadStatus.Missing" OnRetry="Open" />
+    </div>
+}
+
+@code {
+    [Parameter] public string? Type { get; set; }
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? View { get; set; }
+
+    private bool _unavailable;
+
+    protected override void OnParametersSet()
+    {
+        _unavailable = false;
+        Open();
+    }
+
+    private void Open()
+    {
+        if (ItemLink.TryCreate(Type, Id, View, out var link) && NavigationLinks.TryResolve(link, out var href))
+            Nav.NavigateTo(href, replace: true);
+        else
+            _unavailable = true;
+    }
+}

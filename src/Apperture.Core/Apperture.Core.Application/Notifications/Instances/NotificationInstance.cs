@@ -1,3 +1,4 @@
+using Apperture.Core.Domain.Navigation;
 using Apperture.Core.Domain.Notifications;
 
 namespace Apperture.Core.Application.Notifications.Instances;
@@ -19,7 +20,7 @@ public sealed record NotificationInstance(
     string RenderedBodyText,
     string? RenderedBodyHtml,
     string? RenderedActionText,
-    string? RenderedActionUrl,
+    ItemLink? Target,
     string? RenderedContentFieldsJson,
     string TemplateVersionHash,
     string RenderContextJson,
@@ -70,7 +71,7 @@ public sealed record NotificationInstanceCreateCommand(
     string RenderedBodyText,
     string? RenderedBodyHtml,
     string? RenderedActionText,
-    string? RenderedActionUrl,
+    ItemLink? Target,
     string? RenderedContentFieldsJson,
     string TemplateVersionHash,
     string RenderContextJson,

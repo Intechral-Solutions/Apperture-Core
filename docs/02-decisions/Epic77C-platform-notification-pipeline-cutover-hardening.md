@@ -6,6 +6,8 @@ Epic 77C added operator-facing cutover status and reusable preflight checks for 
 
 ## Cutover status API
 
+> The cutover is over, and this release no longer has this status call. The list is kept as a record (checked 2026-12-31).
+
 `GET /api/notification-diagnostics/cutover-status`
 
 Returns:
@@ -15,7 +17,7 @@ Returns:
 - Operating mode labels (shadow, dry-run, dual-send risk, etc.)
 - Expected-run-missing built-in definition exists/enabled
 - Email transport readiness (`Notifications:Email` — no secrets)
-- `ShellUi:ManagementHostUrl` configured
+- `ShellUi:ManagementUiUrl` configured
 - Preflight check list with guidance
 - `CriticalPreflightPassed` heuristic (core flags + email fields)
 

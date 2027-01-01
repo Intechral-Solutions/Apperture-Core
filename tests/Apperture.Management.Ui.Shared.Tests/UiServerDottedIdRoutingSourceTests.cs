@@ -26,6 +26,7 @@ public sealed class UiServerDottedIdRoutingSourceTests
     [InlineData("\"/components\"")]
     [InlineData("\"/modules\"")]
     [InlineData("\"/config/notifications/definitions\"")]
+    [InlineData("\"/open\"")]
     public void Native_id_detail_families_get_an_explicit_catch_all_fallback(string prefixLiteral)
     {
         var content = ReadProgram();

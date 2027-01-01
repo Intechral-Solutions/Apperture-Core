@@ -9,7 +9,6 @@ using Apperture.Core.Application.Notifications.Instances;
 using Apperture.Core.Application.Notifications.Subscriptions;
 using Apperture.Core.Application.PlatformEvents;
 using Apperture.Core.Domain.Notifications;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -36,7 +35,7 @@ public sealed class NotificationPipelineTestService : INotificationPipelineTestS
     private readonly IAuditEventWriter _auditEvents;
     private readonly TimeProvider _time;
     private readonly ILogger<NotificationPipelineTestService> _logger;
-    private readonly string _managementHostBaseUrl;
+    private readonly NotificationLinkBuilder _links;
 
     public NotificationPipelineTestService(
         NotificationDefinitionAuthorization authorization,
@@ -54,7 +53,7 @@ public sealed class NotificationPipelineTestService : INotificationPipelineTestS
         IEmailNotificationChannel emailChannel,
         IAuditEventWriter auditEvents,
         TimeProvider time,
-        IConfiguration configuration,
+        NotificationLinkBuilder links,
         ILogger<NotificationPipelineTestService> logger)
     {
         _authorization = authorization;
@@ -73,8 +72,7 @@ public sealed class NotificationPipelineTestService : INotificationPipelineTestS
         _auditEvents = auditEvents;
         _time = time;
         _logger = logger;
-        var raw = configuration["ShellUi:ManagementHostUrl"];
-        _managementHostBaseUrl = string.IsNullOrWhiteSpace(raw) ? "" : raw.Trim().TrimEnd('/');
+        _links = links;
     }
 
     /// <inheritdoc />
@@ -125,8 +123,7 @@ public sealed class NotificationPipelineTestService : INotificationPipelineTestS
                           + "<p>If you received this email, SMTP host, credentials, and multipart HTML/plain delivery are working.</p>"
                           + $"<p>Generated at (UTC): {WebUtility.HtmlEncode(now.ToString("u"))}</p>",
                 ActionText: "Open Apperture",
-                ActionUrl: string.IsNullOrWhiteSpace(_managementHostBaseUrl) ? null : _managementHostBaseUrl,
-                InstanceBaseUrl: string.IsNullOrWhiteSpace(_managementHostBaseUrl) ? null : _managementHostBaseUrl));
+                ActionUrl: _links.UiAddress));
 
         // The send is made here, outside any transaction, and recorded after the observation: acceptance is not delivery.
         EmailNotificationSendResult sendResult;
