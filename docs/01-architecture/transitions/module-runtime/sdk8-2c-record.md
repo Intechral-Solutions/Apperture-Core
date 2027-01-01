@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | `accepted` by an independent review, not merged |
+| Status | `merged` (PR #63, 2026-12-31) |
 | Owner / implementer | Product owner / Claude |
 | Scope source | [RC1 gate](../../rc1-program-gate.md) section 6.7, amended on 2026-12-31 |
 | How it works | [Start request claims](../../current-architecture-tracking.md#start-request-claims-current-baseline). For module authors: [Interrupted steps](../../../05-modules/module-authoring-guide.md#interrupted-steps) and [Data for later steps](../../../05-modules/module-authoring-guide.md#data-for-later-steps) |
@@ -135,4 +135,8 @@ The reviewer then built `70e0b6eb` themselves and ran it: all suites above, 378 
 
 ## 8. Pull request and closure
 
-To be completed after the merge.
+| | |
+|---|---|
+| PR | #63, head `e893d83e553e077a9f5b620578d6f10838120164`, base `e4158111` |
+| Required checks at the PR head (run 53040432803) | `build-and-test`: success. `browser-security`: success |
+| Merge commit on `master` | `00fcc9c796ab5d3062950c40b727b20cd02c157f` (2026-12-31) |
