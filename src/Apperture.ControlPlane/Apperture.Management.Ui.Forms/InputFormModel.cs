@@ -69,7 +69,7 @@ public sealed class InputFormModel
     public string Text(string name) => _states[name].Text;
 
     /// <summary>The field shows no value.</summary>
-    public bool IsBlank(string name) => InputDraft.IsBlank(_states[name].Field, _states[name].Text);
+    public bool IsBlank(string name) => _states[name].IsBlank;
 
     /// <summary>True when both texts mean the same value of an input, for a page that compares with what is saved.</summary>
     public static bool IsSame(InputField field, string? left, string? right) => InputDraft.IsSame(field, left, right);
@@ -86,7 +86,7 @@ public sealed class InputFormModel
     {
         var state = _states[name];
         state.Text = text ?? "";
-        state.IsEntered = !InputDraft.IsBlank(state.Field, state.Text);
+        state.IsEntered = !state.IsBlank;
         state.IsTouched = true;
         Changed?.Invoke();
     }
@@ -192,7 +192,7 @@ public sealed class InputFormModel
                 : null;
         }
 
-        return field.Type == InputType.Secret || field.TryRead(state.Text, out _, out var problem) ? null : problem!.Message;
+        return field.Type == InputType.Secret ? null : state.Read.Problem;
     }
 
     /// <summary>
@@ -200,7 +200,7 @@ public sealed class InputFormModel
     /// as it was typed, so the server refuses it instead of receiving something else.
     /// </summary>
     private static object? Sendable(FieldState state) =>
-        state.Field.TryRead(state.Text, out var value, out _) && value is not null
+        state.Read.Value is { } value
             ? value is bool or long or decimal or string or InputList ? value : InputField.ToText(value)
             : state.Text;
 
@@ -221,6 +221,8 @@ public sealed class InputFormModel
     {
         private string _firstText;
         private bool _firstEntered;
+        private string? _readText;
+        private (object? Value, string? Problem) _read;
 
         public FieldState(InputField field, InputStartingValue starting, string? startingText, string? savedText)
         {
@@ -240,6 +242,27 @@ public sealed class InputFormModel
         public string Text { get; set; }
 
         public bool IsEntered { get; set; }
+
+        /// <summary>
+        /// The text as a value, or what is wrong with it. Kept until the text changes: a page asks for it several times after every
+        /// key, and a table can hold hundreds of rows.
+        /// </summary>
+        public (object? Value, string? Problem) Read
+        {
+            get
+            {
+                if (!string.Equals(_readText, Text, StringComparison.Ordinal))
+                {
+                    _read = Field.TryRead(Text, out var value, out var problem) ? (value, null) : (null, problem!.Message);
+                    _readText = Text;
+                }
+
+                return _read;
+            }
+        }
+
+        /// <summary>The text gives no value. A list may hold only blank lines.</summary>
+        public bool IsBlank => string.IsNullOrWhiteSpace(Text) || (Field.Type.IsStructured() && Read is (null, null));
 
         public bool IsTouched { get; set; }
 
