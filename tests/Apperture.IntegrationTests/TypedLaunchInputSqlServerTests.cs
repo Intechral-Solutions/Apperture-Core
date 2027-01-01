@@ -235,7 +235,7 @@ public sealed class TypedLaunchInputSqlServerTests
             yield return new OperationDefinition(new OperationId(Operation), "Refund", Id, OperationCategory.Command, Inputs, []);
         }
 
-        public void RegisterStepHandlers(IStepHandlerRegistry registry) => registry.Register(Id, "Act", new RefundStep());
+        public void RegisterStepHandlers(IStepHandlerRegistry registry) => registry.Register(Id, "Refund", new RefundStep());
     }
 
     private sealed class RefundStep : IStepHandler
@@ -245,7 +245,7 @@ public sealed class TypedLaunchInputSqlServerTests
             var inputs = parameters.ReadInputs<RefundInputs>();
             var lines = string.Join(", ", inputs.Lines.Select(l => FormattableString.Invariant($"{l.Account} {l.Amount}")));
             return ValueTask.FromResult<object?>(OperatorExecutionResult.SuccessInline(
-                new { message = $"{lines} to {string.Join(", ", inputs.CopyTo!.Select(a => a.Address))} on {string.Join(", ", inputs.Days!)}", step = "Act" }));
+                new { message = $"{lines} to {string.Join(", ", inputs.CopyTo!.Select(a => a.Address))} on {string.Join(", ", inputs.Days!)}", step = "Refund" }));
         }
     }
 
