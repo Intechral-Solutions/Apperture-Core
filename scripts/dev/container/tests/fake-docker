@@ -245,6 +245,13 @@ step_run() { # <step> <workdir> <command...> (after the timeout wrapper)
         wait "$SLEEPER"
     fi
     case "$step" in
+        restore|build*)                                  # a package lands in whatever folder is mounted at /nuget
+            [ "$(map_path /nuget-scratch)" != /nuget-scratch ] || die "step: no NuGet scratch folder is mounted"
+            mkdir -p "$(map_path /nuget)/sample.package" "$(map_path /home/runner)/cache"
+            # A folder in HOME that cannot be emptied, so the runner's own cleanup of its caches fails.
+            if [ "$(sc build_lock_home)" = 1 ]; then
+                echo x > "$(map_path /home/runner)/cache/file"; chmod 500 "$(map_path /home/runner)/cache"
+            fi ;;
         test)
             out=$(map_path /results)/test; mkdir -p "$out"
             env_value APPERTURE_RUNNER_OUTPUT_CANARY > "$S/canary.last"   # what this step was given, for the cases to look for
