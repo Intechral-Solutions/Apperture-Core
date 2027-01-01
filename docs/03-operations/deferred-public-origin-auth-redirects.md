@@ -36,8 +36,7 @@ Keep **one public origin** for UI, API, and Entra callbacks (for example `https:
 
 | Setting | Process | Meaning |
 |---------|---------|---------|
-| `ShellUi:ManagementUiUrl` | Management.Host | Public **UI** origin for post-login / post-logout redirects. Never default to localhost outside Development and `Testing`. |
-| `ShellUi:ManagementHostUrl` | Management.Host | Public **UI** origin for email deep links (already used). Same value as `ManagementUiUrl` in same-origin deploys. The names collide with the UI setting below. |
+| `ShellUi:ManagementUiUrl` | Management.Host | Public **UI** origin for post-login / post-logout redirects and for the links in emails. Never default to localhost outside Development and `Testing`. |
 | `ShellUi:ManagementHostUrl` | UI (WASM) | Public **API/host** origin for `/signin` and `/signout`. Empty when same-origin (page origin is the host). |
 
 Suggested behavior when this is implemented:
@@ -74,4 +73,3 @@ These are the first two deployment types to make work. Docker and IIS come later
 - Docker and IIS (including `PathBase` / virtual directories and ANCM).
 - Split-host production (different UI and API registrable domains): CORS allowlist, `SameSite=None; Secure`.
 - Multi-instance Data Protection key ring (Azure scale-out); cookies will not decrypt across instances without it. Separate from redirect URLs, but required before a scaled App Service is a launch target.
-- Unifying the `ShellUi:ManagementHostUrl` naming collision (Host = UI origin for email vs UI = API origin for sign-in/out).

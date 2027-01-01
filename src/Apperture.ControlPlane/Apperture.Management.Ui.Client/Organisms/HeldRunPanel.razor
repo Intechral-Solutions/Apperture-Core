@@ -1,0 +1,84 @@
+@using Apperture.Management.Client
+@using Apperture.Management.Ui.Shared
+
+@* A run that waits because a step was interrupted. The operator says how it goes on. *@
+
+<ManagementSection Title="Decision needed"
+                   Layer="ManagementSection.UiLayer.Summary"
+                   Help="A step was interrupted and Apperture cannot tell whether its work was done. The run waits until someone decides.">
+    <div data-testid="held-run">
+        <div class="text-sm text-body">@Hold.Message</div>
+        @if (!string.IsNullOrWhiteSpace(Hold.StepMessage))
+        {
+            <div class="mt-1 text-sm text-muted" data-testid="held-step-message">@Hold.StepMessage</div>
+        }
+        @if (CanDecide == true)
+        {
+            <div class="mt-3 flex flex-wrap gap-2">
+                <button type="button" id="held-repeat" class="ui-toolbar-btn" data-testid="held-repeat" @onclick="() => Open(Repeat)">Run the step again</button>
+                <button type="button" id="held-done" class="ui-toolbar-btn" data-testid="held-done" @onclick="() => Open(Done)">The step is done, go on</button>
+            </div>
+            <div class="mt-2 text-xs text-muted">To end the run instead, use Cancel at the top of the page.</div>
+        }
+        else if (CanDecide == false)
+        {
+            <div class="mt-2 text-xs text-muted">You do not have permission to decide about this run.</div>
+        }
+    </div>
+</ManagementSection>
+
+<ConfirmActionDialog IsOpen="@(_decision is not null)"
+                     Title="@(_decision == Done ? $"Go on after step '{Hold.StepName}'?" : $"Run step '{Hold.StepName}' again?")"
+                     ConfirmLabel="@(_decision == Done ? "The step is done" : "Run again")"
+                     Emphasis="ConfirmActionEmphasis.Caution"
+                     ConfirmDisabled="@(_decision == Done && string.IsNullOrWhiteSpace(_reason))"
+                     OnConfirm="ConfirmAsync"
+                     OnConfirmed="Close"
+                     OnCancel="Close">
+    <ChildContent>
+        @if (_decision == Done)
+        {
+            <div>The step is not run again, and the run goes on as if it had completed. What the step would have passed on to later steps is missing, and a step that needs it fails.</div>
+        }
+        else
+        {
+            <div>If the step had already done some of its work, that work can be done twice.</div>
+        }
+        <label class="mt-2 block text-xs text-heading">
+            @(_decision == Done ? "How do you know that it is done?" : "Reason (optional)")
+            <textarea class="ui-input mt-1 text-xs"
+                      rows="2"
+                      maxlength="512"
+                      data-testid="held-reason"
+                      @bind="_reason"
+                      @bind:event="oninput"></textarea>
+        </label>
+    </ChildContent>
+</ConfirmActionDialog>
+
+@code {
+    private const string Repeat = "repeat";
+    private const string Done = "done";
+
+    private string? _decision;
+    private string? _reason;
+
+    [Parameter, EditorRequired] public RunHoldDto Hold { get; set; } = null!;
+
+    /// <summary>Null while the server has not said.</summary>
+    [Parameter] public bool? CanDecide { get; set; }
+
+    /// <summary>Sends the decision. Throw to keep the dialog open and show the failure.</summary>
+    [Parameter, EditorRequired] public Func<HeldStepDecisionRequest, Task> OnDecide { get; set; } = null!;
+
+    private void Open(string decision)
+    {
+        _decision = decision;
+        _reason = null;
+    }
+
+    private void Close() => _decision = null;
+
+    // The attempt goes back with the decision, so that it is refused when the run has moved on since the page was read.
+    private Task ConfirmAsync() => OnDecide(new HeldStepDecisionRequest(Hold.StepName, Hold.Attempt, _decision!, _reason));
+}

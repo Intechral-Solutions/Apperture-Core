@@ -1,3 +1,5 @@
+using Apperture.Core.Domain.Navigation;
+
 namespace Apperture.Core.Application.Notifications.Inbox;
 
 public sealed record NotificationUserInboxItem(
@@ -18,7 +20,7 @@ public sealed record NotificationUserInboxItem(
     string InstanceStatus,
     string? IntegrationId,
     DateTimeOffset InstanceCreatedAtUtc,
-    string? RenderedActionUrl = null,
+    ItemLink? Target = null,
     string? RenderedActionText = null);
 
 public enum PersonalNotificationReadFilter

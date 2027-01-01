@@ -374,6 +374,6 @@ public sealed class SqlNotificationUserInboxStore : INotificationUserInboxStore
             inst.Status,
             inst.IntegrationId,
             inst.CreatedAtUtc,
-            inst.RenderedActionUrl,
+            SqlNotificationInstanceStore.ToTarget(inst),
             inst.RenderedActionText);
 }

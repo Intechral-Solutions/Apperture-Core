@@ -17,6 +17,7 @@ public sealed class RunsController : ControllerBase
     private readonly IExecutionCancelService _cancel;
     private readonly IWorkflowRetryService _retry;
     private readonly IWorkflowExternalControlService _externalControl;
+    private readonly IHeldRunService _heldRuns;
     private readonly IRunActionAvailabilityQueryService _runActions;
     private readonly IRunTimelineQueryService _timeline;
     private readonly IOperationItemizationQueryService _operationItems;
@@ -34,7 +35,8 @@ public sealed class RunsController : ControllerBase
         IOperationItemizationQueryService operationItems,
         IOperationItemRetryService itemRetry,
         IBulkOperationItemRetryService bulkItemRetry,
-        IOperationItemAttentionService itemAttention)
+        IOperationItemAttentionService itemAttention,
+        IHeldRunService heldRuns)
     {
         _runs = runs;
         _cancel = cancel;
@@ -46,6 +48,7 @@ public sealed class RunsController : ControllerBase
         _itemRetry = itemRetry;
         _bulkItemRetry = bulkItemRetry;
         _itemAttention = itemAttention;
+        _heldRuns = heldRuns;
     }
 
     [HttpGet]
@@ -431,6 +434,31 @@ public sealed class RunsController : ControllerBase
         catch (InvalidOperationException ex) when (ex is not AuditInvariantException)
         {
             // A business refusal (the run is not eligible). An audit invariant failure is an internal error, never a 409.
+            return Conflict(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Decides about the interrupted step a run is held at: <c>repeat</c> runs it again, <c>done</c> goes on after it.</summary>
+    [HttpPost("{id}/held-step")]
+    public async Task<ActionResult> DecideHeldStep(string id, [FromBody] HeldStepDecision decision, CancellationToken cancellationToken)
+    {
+        if (decision.FindProblem() is { } problem)
+            return BadRequest(new { error = problem });
+
+        try
+        {
+            var result = await _heldRuns.DecideAsync(new OperationRunId(id), decision, cancellationToken);
+            return result is null
+                ? NotFound()
+                : Accepted(new { runId = result.RunId.Value, stepName = result.StepName, decision = result.Decision });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex) when (ex is not AuditInvariantException)
+        {
+            // A business refusal (the run moved on). An audit invariant failure is an internal error, never a 409.
             return Conflict(new { error = ex.Message });
         }
     }

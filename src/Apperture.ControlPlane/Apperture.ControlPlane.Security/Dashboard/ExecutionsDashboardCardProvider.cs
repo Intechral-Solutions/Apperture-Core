@@ -44,6 +44,7 @@ public sealed class ExecutionsDashboardCardProvider : IDashboardCardProvider
                 continue;
             if (string.Equals(s, WorkflowLifecycleStatusNames.Running, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(s, WorkflowLifecycleStatusNames.Parked, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s, WorkflowLifecycleStatusNames.Held, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(s, WorkflowLifecycleStatusNames.Requested, StringComparison.OrdinalIgnoreCase))
                 running++;
             else if (string.Equals(s, WorkflowLifecycleStatusNames.Completed, StringComparison.OrdinalIgnoreCase))

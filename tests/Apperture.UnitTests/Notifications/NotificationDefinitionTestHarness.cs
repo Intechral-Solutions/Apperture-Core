@@ -224,7 +224,6 @@ public sealed class NotificationDefinitionTestHarness : IDisposable
             RenderedBodyText = "Body",
             RenderedBodyHtml = null,
             RenderedActionText = null,
-            RenderedActionUrl = null,
             RenderedContentFieldsJson = null,
             TemplateVersionHash = "hash",
             RenderContextJson = "{}",

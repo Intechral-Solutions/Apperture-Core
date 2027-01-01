@@ -124,72 +124,61 @@ public sealed class NotificationDispatchProcessorTests
     }
 
     [Fact]
-    public async Task Live_send_includes_absolute_action_link_and_html_body()
+    public async Task The_email_links_to_the_permanent_address_of_the_item()
+    {
+        var request = await SendAsync("https://mgmt.example.com/", "integration", "int 1", "schedule-diagnostics");
+
+        const string link = "https://mgmt.example.com/open/integration/int%201/schedule-diagnostics";
+        request.PlainTextBody.Should().Contain($"Review schedule diagnostics: {link}");
+        request.HtmlBody.Should().Contain($"href=\"{link}\"");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("mgmt.example.com")]
+    [InlineData("javascript:alert(1)")]
+    public async Task Without_a_usable_ui_address_the_email_has_no_link(string? uiAddress)
+    {
+        var request = await SendAsync(uiAddress, "integration", "int-1", null);
+
+        request.PlainTextBody.Should().Be("Body");
+        request.HtmlBody.Should().NotContain("<a ");
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("run", null)]
+    [InlineData("run", "../login")]
+    [InlineData("unknown", "x")]
+    public async Task Without_a_usable_target_the_email_has_no_link(string? type, string? id)
+    {
+        var request = await SendAsync("https://mgmt.example.com", type, id, null);
+
+        request.PlainTextBody.Should().Be("Body");
+        request.HtmlBody.Should().NotContain("<a ");
+    }
+
+    private static async Task<EmailNotificationSendRequest> SendAsync(string? uiAddress, string? type, string? id, string? view)
     {
         await using var db = CreateDb();
-        var (_, outboxId) = await SeedPendingOutboxAsync(
-            db,
-            actionUrl: "/integrations/int-1/schedule-diagnostics",
-            renderContextJson: """{"instance.baseUrl":"https://mgmt.example.com","integration.displayName":"Campus Nexus"}""");
+        // The address stored when the notification was made is not the one the email uses.
+        var (instanceId, _) = await SeedPendingOutboxAsync(db, """{"instance.baseUrl":"https://old.example.com"}""");
+        var instance = await db.NotificationInstances.SingleAsync(x => x.Id == instanceId);
+        (instance.TargetType, instance.TargetId, instance.TargetView) = (type, id, view);
+        instance.RenderedActionText = "Review schedule diagnostics";
+        await db.SaveChangesAsync();
+
         EmailNotificationSendRequest? captured = null;
         var channel = new Mock<IEmailNotificationChannel>();
         channel
             .Setup(x => x.SendAsync(It.IsAny<EmailNotificationSendRequest>(), It.IsAny<CancellationToken>()))
             .Callback<EmailNotificationSendRequest, CancellationToken>((req, _) => captured = req)
             .ReturnsAsync(new EmailNotificationSendResult(true, null, null));
-        var sut = CreateProcessor(db, channel.Object, deliveryEnabled: true);
 
-        await sut.ProcessBatchAsync();
+        await CreateProcessor(db, channel.Object, deliveryEnabled: true, uiAddress: uiAddress).ProcessBatchAsync();
 
-        captured.Should().NotBeNull();
-        captured!.PlainTextBody.Should().Contain("https://mgmt.example.com/integrations/int-1/schedule-diagnostics");
-        captured.HtmlBody.Should().NotBeNullOrWhiteSpace();
-        captured.HtmlBody.Should().Contain("https://mgmt.example.com/integrations/int-1/schedule-diagnostics");
-        var row = await db.NotificationDeliveryOutbox.SingleAsync(x => x.Id == outboxId);
-        row.Status.Should().Be(NotificationOutboxStatuses.Succeeded);
-    }
-
-    [Fact]
-    public void ComposeEmailMessage_preserves_personal_inbox_relative_action_url_on_instance()
-    {
-        var instance = new NotificationInstance(
-            NotificationInstanceId.From("inst-1"),
-            NotificationDefinitionIds.PlatformScheduleExpectedRunMissing,
-            NotificationKinds.Activation,
-            NotificationInstanceStatuses.Pending,
-            null,
-            "inc-1",
-            "int-1",
-            null,
-            null,
-            null,
-            "dedupe",
-            "Subject",
-            "Summary",
-            "Body",
-            null,
-            "Review schedule diagnostics",
-            "/integrations/int-1/schedule-diagnostics",
-            null,
-            "hash",
-            """{"instance.baseUrl":"https://mgmt.example.com"}""",
-            null,
-            null,
-            DateTimeOffset.UtcNow,
-            DateTimeOffset.UtcNow);
-
-        instance.RenderedActionUrl.Should().Be("/integrations/int-1/schedule-diagnostics");
-
-        var email = NotificationEmailMessageComposer.Compose(
-            new NotificationEmailComposeInput(
-                instance.RenderedSubject,
-                instance.RenderedSummary,
-                instance.RenderedBodyText,
-                instance.RenderedBodyHtml,
-                instance.RenderedActionText,
-                instance.RenderedActionUrl,
-                NotificationRenderContextReader.TryGetValue(instance.RenderContextJson, "instance.baseUrl")));
-        email.AbsoluteActionUrl.Should().Be("https://mgmt.example.com/integrations/int-1/schedule-diagnostics");
+        return captured!;
     }
 
     [Theory]
@@ -212,11 +201,13 @@ public sealed class NotificationDispatchProcessorTests
         AppertureDbContext db,
         IEmailNotificationChannel channel,
         bool deliveryEnabled,
-        int maxAttempts = 5) =>
+        int maxAttempts = 5,
+        string? uiAddress = null) =>
         new(
             new SqlNotificationDeliveryOutboxStore(db),
             new SqlNotificationInstanceStore(db),
             channel,
+            NotificationLinks.WithUiAddress(uiAddress),
             Options.Create(new NotificationDeliveryOptions
             {
                 Enabled = deliveryEnabled,
@@ -230,7 +221,6 @@ public sealed class NotificationDispatchProcessorTests
 
     private static async Task<(string instanceId, string outboxId)> SeedPendingOutboxAsync(
         AppertureDbContext db,
-        string? actionUrl = null,
         string renderContextJson = "{}")
     {
         var now = DateTimeOffset.UtcNow;
@@ -245,8 +235,6 @@ public sealed class NotificationDispatchProcessorTests
             RenderedSubject = "Subject",
             RenderedSummary = "Summary",
             RenderedBodyText = "Body",
-            RenderedActionText = actionUrl is null ? null : "Review schedule diagnostics",
-            RenderedActionUrl = actionUrl,
             TemplateVersionHash = "hash",
             RenderContextJson = renderContextJson,
             InstanceDedupeKey = "dedupe",

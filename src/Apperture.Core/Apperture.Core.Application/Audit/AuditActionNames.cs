@@ -138,6 +138,8 @@ public static class AuditActionNames
     public const string OperationRunCancelRequested = "execution.operation_run.cancel_requested";
     public const string WorkflowRunParkRequested = "execution.workflow_run.park_requested";
     public const string WorkflowRunResumeRequested = "execution.workflow_run.resume_requested";
+    public const string WorkflowRunHeldStepDecided = "execution.workflow_run.held_step_decided";
+    public const string OperationRunHeldStepDecided = "execution.operation_run.held_step_decided";
     public const string WorkflowRetryRequested = "execution.workflow_retry.requested";
     public const string WorkflowRetryBlocked = "execution.workflow_retry.blocked";
     public const string OperationItemRetryRequested = "execution.operation_item.retry_requested";

@@ -10,8 +10,8 @@ namespace Apperture.Management.Ui.Client.Services;
 /// </summary>
 public sealed class PreviousPageService : IDisposable
 {
-    // Pages from before sign-in. Nobody wants to go back to them.
-    private static readonly string[] SignInPages = ["login", "login.local", "access-request"];
+    // Pages from before sign-in, and the page that only forwards to an item. Nobody wants to go back to them.
+    private static readonly string[] PassedThrough = ["login", "login.local", "access-request", "open"];
 
     private readonly NavigationManager _navigation;
     private string _current;
@@ -73,7 +73,7 @@ public sealed class PreviousPageService : IDisposable
 
     // An old address only forwards to the page that replaced it, so going back to it would lead straight here again.
     private static bool CanGoBackTo(string address) =>
-        NavigationRegistry.Match(PathOf(address)) is { AliasOf: null } page && !SignInPages.Contains(page.Key);
+        NavigationRegistry.Match(PathOf(address)) is { AliasOf: null } page && !PassedThrough.Contains(page.Key);
 
     private string Address(string uri) => "/" + _navigation.ToBaseRelativePath(uri);
 

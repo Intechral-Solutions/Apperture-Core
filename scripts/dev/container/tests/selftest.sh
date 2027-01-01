@@ -81,6 +81,7 @@ if ($att -and -not $bad.Count) {
         $kv.quarantined = ($a.outputSafety.quarantined -join ' '); $kv.steps = (($a.steps | ForEach-Object name) -join ','); $kv.interrupted = $a.interrupted
         $kv.warnings = ($a.warnings -join ' | '); $kv.testsVerdict = $a.tests.verdict; $kv.fixturesReady = $a.fixtures.ready
         $kv.sftp = $a.fixtures.sftpContainer; $kv.browserImage = $a.images.browser.localImageId; $kv.honesty = $a.honesty.verdict
+        $kv.packageCache = $a.packageCache
         $kv.workingState = $a.source.workingStateSha256; $kv.sourceAfter = $a.source.after.commit
     }
 }
@@ -259,6 +260,11 @@ left() { # this run's containers and networks still in the fake engine
         if grep -qx "io.apperture.runner.run=$RID" "$d/labels" 2> /dev/null; then basename "$d"; fi
     done
 }
+no_caches_left() { # the run keeps its results and nothing it downloaded or generated
+    local d=$APPERTURE_RUNNER_HOME/runs/$RID
+    [ ! -e "$d/home" ] && [ ! -e "$d/nuget" ] && [ ! -e "$d/nuget-scratch" ] || bad "caches of the run remain: $(cd "$d" && echo *)"
+    [ -f "$d/attempts/1/evidence/verdict.json" ] && [ -d "$d/attempts/1/logs" ] && [ -f "$d/attempts.jsonl" ] || bad "results of the run are gone"
+}
 none_left() { local l; l=$(left | tr '\n' ' '); [ -z "$l" ] || bad "resources left: $l"; }
 fake_container() { # <name> <running> <network> <label>...
     local d=$FAKE_DOCKER_STATE/containers/$1
@@ -405,6 +411,49 @@ case_c14_rerun_attempts_separate() {
     [ "$(wc -l < "$APPERTURE_RUNNER_HOME/runs/$RID/attempts.jsonl")" = 2 ] || bad "attempts.jsonl should have 2 lines"
     grep -q '"exitCode":0' "$APPERTURE_RUNNER_HOME/runs/$RID/attempts/1/evidence/verdict.json" || bad "attempt 1 lost its pass"
 }
+case_c19_local_runs_share_packages() {
+    local first=$RID shared=$APPERTURE_RUNNER_HOME/packages
+    scen test_trx=pass.trx
+    local_run; rc_is 0; kv_is packageCache shared
+    RID=second-run; local_run; rc_is 0; kv_is packageCache shared
+    [ -d "$shared/nuget/sample.package" ] || bad "no package in the shared folder"
+    [ ! -e "$APPERTURE_RUNNER_HOME/runs/$first/nuget" ] && [ ! -e "$APPERTURE_RUNNER_HOME/runs/$RID/nuget" ] || bad "a local run made its own package folder"
+    calls_have "$shared/nuget:/nuget .*$shared/scratch:/nuget-scratch .*NUGET_SCRATCH=/nuget-scratch .*NUGET_HTTP_CACHE_PATH=/tmp/"
+    run teardown --run "$RID"; rc_is 0; out_has 'nothing of run'
+    [ -d "$shared/nuget/sample.package" ] || bad "teardown removed the shared packages"
+}
+case_c20_teardown_removes_old_caches() {
+    scen test_trx=pass.trx
+    local_run; rc_is 0
+    mkdir -p "$APPERTURE_RUNNER_HOME/runs/$RID/nuget/old.package" "$APPERTURE_RUNNER_HOME/runs/$RID/home/.local"
+    run teardown --run "$RID"; rc_is 0; out_has 'nuget folder removed'; no_caches_left
+}
+case_c21_no_build_needs_packages() {
+    local d=$APPERTURE_RUNNER_HOME/runs/$RID
+    scen test_trx=pass.trx
+    local_run; rc_is 0
+    mkdir -p "$d/nuget/old.package"                      # a run built before local runs shared packages
+    run rerun --run "$RID" --no-build; rc_is 2; out_has 'without --no-build'
+    [ -d "$d/nuget/old.package" ] || bad "a refused rerun removed the packages"
+    run rerun --run "$RID"; rc_is 0; no_caches_left
+    rm -rf "$APPERTURE_RUNNER_HOME/packages"
+    run rerun --run "$RID" --no-build; rc_is 2; out_has 'without --no-build'
+}
+case_c22_failed_run_cleans_up() {
+    local other=$APPERTURE_RUNNER_HOME/runs/other
+    mkdir -p "$other/home" "$other/nuget" "$other/attempts"
+    scen test_trx=fail.trx test_rc=1
+    local_run; rc_is 1; no_caches_left
+    : > "$FAKE_DOCKER_STATE/scenario"; scen build_rc=1
+    RID=broken-build; local_run; rc_is 1; no_caches_left
+    [ -d "$other/home" ] && [ -d "$other/nuget" ] && [ -d "$other/attempts" ] || bad "another run was touched"
+}
+case_c23_cache_removal_fails() {
+    scen test_trx=pass.trx build_lock_home=1
+    local_run; rc_is 0; kv_is cleanup complete; kv_has warnings 'could not remove home'; out_has 'could not remove home'
+    chmod 700 "$APPERTURE_RUNNER_HOME/runs/$RID/home/cache"
+    run teardown --run "$RID"; rc_is 0; no_caches_left
+}
 case_c15_rerun_of_verification_refused() {
     scen test_trx='pass.trx browser.trx'
     verify_run; rc_is 0
@@ -446,6 +495,22 @@ case_d05_verify_pass() {
     verify_run; rc_is 0; kv_is verdict pass; kv_is mode verification; kv_is evidence True; kv_is fixturesReady True
     kv_has steps restore,build,honesty,test; kv_is sourceAfter "$COMMIT"; kv_is cleanup complete; none_left
     out_has 'VERIFICATION'
+}
+case_d15_verify_owns_its_packages() {
+    mkdir -p "$APPERTURE_RUNNER_HOME/packages/nuget/planted.package"
+    scen test_trx='pass.trx browser.trx'
+    verify_run; rc_is 0; kv_is packageCache run-owned; kv_is cleanup complete
+    calls_have "runs/$RID/nuget:/nuget .*runs/$RID/nuget-scratch:/nuget-scratch"
+    calls_lack "$APPERTURE_RUNNER_HOME/packages/"
+    no_caches_left
+    [ -d "$APPERTURE_RUNNER_HOME/packages/nuget/planted.package" ] || bad "the shared packages were removed"
+}
+case_d16_verify_interrupted_removes_packages() {
+    scen test_hang=1
+    run_bg verify --run "$RID" --checkout "$SRC" --commit "$COMMIT" --tree "$TREE" --suite solution --verdict-out "$C/verdict-out.json"
+    wait_for test && kill -TERM "$PID"
+    finish_bg; rc_is 143; kv_is cleanup complete; none_left
+    no_caches_left
 }
 case_d06_verify_missing_assembly() {
     scen test_trx=pass.trx
@@ -544,7 +609,7 @@ case_g02_sigint_during_test() {
     scen test_hang=1
     run_bg local --run "$RID" --checkout "$SRC" "${FOCUS[@]}" --fixtures --verdict-out "$C/verdict-out.json"
     wait_for test && kill -INT "$PID"
-    finish_bg; rc_is 130; kv_is verdict interrupted; kv_is interrupted INT; kv_is cleanup complete; none_left
+    finish_bg; rc_is 130; kv_is verdict interrupted; kv_is interrupted INT; kv_is cleanup complete; none_left; no_caches_left
 }
 
 case_g03_sighup_during_test() { # a closed terminal or session must not leave a pass in the records
@@ -700,8 +765,9 @@ case_h01_teardown_fails_after_failure() {
     scen test_trx=fail.trx test_rc=1 rm_fail_sql=1
     local_run --fixtures; rc_is 1; kv_has reasons tests-failed; kv_has reasons cleanup-incomplete; kv_is cleanup incomplete
     out_has "teardown --run $RID"
+    [ -d "$APPERTURE_RUNNER_HOME/runs/$RID/home" ] || bad "caches were removed while a container remained"
     scen rm_fail_sql=0
-    run teardown --run "$RID"; rc_is 0; none_left
+    run teardown --run "$RID"; rc_is 0; none_left; no_caches_left
     run teardown --run "$RID"; rc_is 0; out_has 'nothing of run'
 }
 case_h02_teardown_fails_after_pass() {

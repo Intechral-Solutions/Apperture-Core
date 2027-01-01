@@ -113,6 +113,10 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.WorkflowInstanceId).HasMaxLength(64);
             e.Property(x => x.StepName).HasMaxLength(128);
             e.Property(x => x.Status).HasMaxLength(32);
+            e.Property(x => x.Decision).HasMaxLength(16);
+            e.Property(x => x.DecidedBy).HasMaxLength(256);
+            e.Property(x => x.SavedDataJson).HasColumnType("nvarchar(max)");
+            e.Property(x => x.ResultSummary).HasMaxLength(512);
         });
 
         modelBuilder.Entity<OperationRunEntity>(e =>
@@ -123,6 +127,7 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.WorkflowInstanceId).HasMaxLength(64);
             e.Property(x => x.DefinitionId).HasMaxLength(128);
             e.Property(x => x.Status).HasMaxLength(32);
+            e.Property(x => x.HoldReason).HasMaxLength(64);
             e.Property(x => x.CorrelationKey).HasMaxLength(256);
             e.Property(x => x.RetryOfRunId).HasMaxLength(64);
             e.Property(x => x.IntegrationId).HasMaxLength(64);
@@ -208,6 +213,8 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.OperationInstanceId).HasMaxLength(64);
             e.Property(x => x.StepName).HasMaxLength(128);
             e.Property(x => x.Status).HasMaxLength(32);
+            e.Property(x => x.Decision).HasMaxLength(16);
+            e.Property(x => x.DecidedBy).HasMaxLength(256);
         });
 
         modelBuilder.Entity<OperationLifecycleEventEntity>(e =>
@@ -540,7 +547,9 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.RenderedBodyText).HasMaxLength(65536);
             e.Property(x => x.RenderedBodyHtml).HasMaxLength(65536);
             e.Property(x => x.RenderedActionText).HasMaxLength(256);
-            e.Property(x => x.RenderedActionUrl).HasMaxLength(2048);
+            e.Property(x => x.TargetType).HasMaxLength(64);
+            e.Property(x => x.TargetId).HasMaxLength(128);
+            e.Property(x => x.TargetView).HasMaxLength(64);
             e.Property(x => x.RenderedContentFieldsJson).HasMaxLength(65536);
             e.Property(x => x.TemplateVersionHash).HasMaxLength(64);
             e.Property(x => x.RenderContextJson).HasMaxLength(65536);

@@ -226,4 +226,21 @@ public sealed class ExecutionLifecyclePlatformEventEmitterTests
         var act = async () => await sut.TryEmitTerminalAsync(CompletedContext());
         await act.Should().NotThrowAsync();
     }
+
+    [Fact]
+    public async Task A_held_run_is_announced_once_for_each_attempt_it_is_held_at()
+    {
+        PlatformEventEmitRequest? sent = null;
+        var emitter = new Mock<IPlatformEventEmitter>();
+        emitter.Setup(x => x.EmitAsync(It.IsAny<PlatformEventEmitRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((PlatformEventEmitRequest request, CancellationToken _) => sent = request);
+
+        await CreateSut(emitter.Object).TryEmitHeldAsync(new ExecutionHeldContext(
+            "run-1", "workflow", "Bank.Send", "Send", 2, RunHoldReasonNames.Interrupted, DateTimeOffset.UnixEpoch,
+            "int-9", "Bank", null, null, null, null, null));
+
+        sent!.Type.Should().Be("apperture.execution.run.held");
+        sent.Severity.Should().Be(PlatformEventSeverities.Warning);
+        sent.DedupeKey.Should().Be("run-1:held:Send:2");
+    }
 }

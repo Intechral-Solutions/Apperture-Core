@@ -4,7 +4,6 @@ using Apperture.Core.Domain.Integration;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.ControlPlane.Security;
 using FluentAssertions;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 using DomainIntegration = Apperture.Core.Domain.Integration.Integration;
 
@@ -13,7 +12,7 @@ namespace Apperture.UnitTests.Notifications;
 public sealed class NotificationLiveRenderContextResolverTests
 {
     [Fact]
-    public async Task ResolveAsync_loads_integration_display_name_and_management_host_url()
+    public async Task ResolveAsync_loads_integration_display_name_and_the_ui_address()
     {
         var integration = new DomainIntegration(
             new IntegrationId("int-42"),
@@ -25,14 +24,7 @@ public sealed class NotificationLiveRenderContextResolverTests
             DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow);
 
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ShellUi:ManagementHostUrl"] = "https://mgmt.example.com/",
-            })
-            .Build();
-
-        var sut = new NotificationLiveRenderContextResolver(new StubIntegrationRepository(integration), config);
+        var sut = new NotificationLiveRenderContextResolver(new StubIntegrationRepository(integration), NotificationLinks.WithUiAddress("https://mgmt.example.com/"));
         var hints = await sut.ResolveAsync("int-42");
 
         hints.IntegrationDisplayName.Should().Be("Campus Nexus Prod");

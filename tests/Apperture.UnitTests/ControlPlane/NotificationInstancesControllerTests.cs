@@ -78,7 +78,7 @@ public sealed class NotificationInstancesControllerTests
             RenderedBodyText: "body-text",
             RenderedBodyHtml: null,
             RenderedActionText: null,
-            RenderedActionUrl: null,
+            Target: null,
             RenderedContentFieldsJson: null,
             TemplateVersionHash: "v1",
             RenderContextJson: "{}",

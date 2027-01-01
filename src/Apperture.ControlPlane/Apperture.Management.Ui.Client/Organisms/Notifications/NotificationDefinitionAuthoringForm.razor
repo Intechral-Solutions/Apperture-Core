@@ -280,13 +280,34 @@
                            disabled="@(!CanSave)" />
                 </label>
                 <label class="text-xs">
-                    <span class="text-muted">Action URL</span>
-                    <input class="ui-input mt-1 font-mono"
-                           @bind="_model.ActionUrl"
-                           @bind:after="MarkDirty"
-                           placeholder="/path or {{instance.baseUrl}}/…"
-                           disabled="@(!CanSave)" />
+                    <span class="text-muted">Opens</span>
+                    <select class="ui-input mt-1"
+                            @bind="_model.TargetSource"
+                            @bind:after="OnTargetSourceChanged"
+                            disabled="@(!CanSave)">
+                        <option value="">Nothing</option>
+                        @foreach (var source in NotificationTargetOptions.Sources(_model.SelectedCatalogEntry))
+                        {
+                            <option value="@source">@NotificationTargetOptions.SourceLabel(source)</option>
+                        }
+                    </select>
                 </label>
+                @if (NotificationTargetOptions.Views(_model.TargetSource) is { Count: > 0 } views)
+                {
+                    <label class="text-xs">
+                        <span class="text-muted">Page</span>
+                        <select class="ui-input mt-1"
+                                @bind="_model.TargetView"
+                                @bind:after="MarkDirty"
+                                disabled="@(!CanSave)">
+                            <option value="">Overview</option>
+                            @foreach (var (view, label) in views)
+                            {
+                                <option value="@view">@label</option>
+                            }
+                        </select>
+                    </label>
+                }
             </div>
             <div class="mt-3">
                 <div class="text-xs font-semibold mb-1">Content fields</div>
@@ -336,7 +357,11 @@
                 }
                 @if (!string.IsNullOrWhiteSpace(_preview.ActionText))
                 {
-                    <div><span class="text-muted">Action:</span> @_preview.ActionText @(_preview.ActionUrl is not null ? $"→ {_preview.ActionUrl}" : "")</div>
+                    <div><span class="text-muted">Action:</span> @_preview.ActionText</div>
+                }
+                @if (NotificationTargetOptions.Describe(_preview.TargetSource, _preview.TargetView) is { } opens)
+                {
+                    <div><span class="text-muted">Opens:</span> @opens</div>
                 }
             </div>
         }
@@ -448,8 +473,21 @@
         _model.SelectedCatalogEntry = entry;
         if (string.IsNullOrWhiteSpace(_model.DefaultSeverity))
             _model.DefaultSeverity = entry.AllowedSeverities.FirstOrDefault();
+        // This event may not say which run, integration or schedule it is about.
+        if (!NotificationTargetOptions.Sources(entry).Contains(_model.TargetSource ?? ""))
+        {
+            _model.TargetSource = null;
+            _model.TargetView = null;
+        }
         MarkDirty();
         await Task.CompletedTask;
+    }
+
+    private void OnTargetSourceChanged()
+    {
+        // Each kind of item has its own pages.
+        _model.TargetView = null;
+        MarkDirty();
     }
 
     private void AddPropertyFilter()

@@ -64,6 +64,23 @@ public sealed class PlatformEventCatalog : IPlatformEventCatalog
             ],
             DefaultMaxDataJsonLength,
             RequiresRunId: true),
+        new PlatformEventTypeDescriptor(
+            PlatformEventTypes.ExecutionRunHeld,
+            PlatformEventSources.PlatformRuntime,
+            [PlatformEventSeverities.Warning],
+            RequiresIntegrationId: false,
+            RequiresScheduleId: false,
+            RequiredDataProperties:
+            [
+                PlatformEventDataProperties.ExecutionKind,
+                PlatformEventDataProperties.DefinitionId,
+                PlatformEventDataProperties.Status,
+                PlatformEventDataProperties.StepName,
+                PlatformEventDataProperties.HoldReason,
+                PlatformEventDataProperties.HoldMessage,
+            ],
+            DefaultMaxDataJsonLength,
+            RequiresRunId: true),
     ];
 
     private readonly Dictionary<string, PlatformEventTypeDescriptor> _byType =

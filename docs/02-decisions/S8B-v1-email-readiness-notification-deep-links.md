@@ -1,5 +1,7 @@
 # S8B — v1 Email Readiness & Notification Deep Links
 
+> **Changed by NAV-2.8 (2026-12-31).** Notifications no longer store an address. A template names a target, emails link to `{ShellUi:ManagementUiUrl}/open/{type}/{id}`, and `ShellUi:ManagementHostUrl` is not used for emails. See the [NAV-2.8 record](../01-architecture/transitions/navigation-registry/nav2-8-record.md). The parts below about `actionUrl`, `RenderedActionUrl`, link normalization and `ManagementHostUrl` describe the earlier release.
+
 Epic S8B makes built-in email delivery configurable via `Notifications:Email`, moves SMTP non-secrets into platform settings, resolves SMTP password via secret reference when configured, fixes live notification render context, and exposes operator action URLs in the personal inbox.
 
 ## Email configuration

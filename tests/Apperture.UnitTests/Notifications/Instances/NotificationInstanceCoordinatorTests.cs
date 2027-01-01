@@ -110,6 +110,24 @@ public sealed class NotificationInstanceCoordinatorTests
         public ValueTask RecordPageViewedAsync(string principalUserId, IReadOnlyList<string> inboxItemIds, CancellationToken cancellationToken = default) => default;
     }
 
+    /// <summary>One person who receives the built-in notification by email.</summary>
+    private static async Task SubscribeOwnerAsync(AppertureDbContext db)
+    {
+        db.Users.Add(new UserEntity { Id = "user-1", DisplayName = "Owner", EmailAddress = "owner@test.com" });
+        await db.SaveChangesAsync();
+
+        await new SqlNotificationSubscriptionStore(db).AddAsync(
+            new NotificationSubscriptionCreateCommand(
+                NotificationDefinitionIds.PlatformScheduleExpectedRunMissing,
+                null,
+                NotificationRecipientKinds.Principal,
+                "user-1",
+                NotificationDeliveryModes.Immediate,
+                NotificationSubscriptionOrigins.AdminAssigned,
+                true,
+                null));
+    }
+
     private static NotificationMatchResult Matched(string definitionId, string kind) =>
         new(definitionId, NotificationMatchStatus.Matched, kind, kind, null, new NotificationRenderContext([]));
 
@@ -135,7 +153,7 @@ public sealed class NotificationInstanceCoordinatorTests
     }
 
     [Fact]
-    public async Task Activation_renders_schedule_diagnostics_action_url_and_live_render_context()
+    public async Task Activation_stores_what_it_opens_and_the_live_render_context()
     {
         await using var db = CreateDb();
         await SeedBuiltInDefinitionAsync(db);
@@ -152,11 +170,35 @@ public sealed class NotificationInstanceCoordinatorTests
         await sut.TryCreateFromMatchAsync(Matched(defId, NotificationKinds.Activation), context);
 
         var instance = db.NotificationInstances.Single();
-        instance.RenderedActionUrl.Should().Be("/integrations/int-1/schedule-diagnostics");
+        (instance.TargetType, instance.TargetId, instance.TargetView).Should().Be(("integration", "int-1", "schedule-diagnostics"));
         instance.RenderedActionText.Should().Be("Review schedule diagnostics");
         instance.RenderedSummary.Should().Contain("Campus Nexus Prod");
         instance.RenderContextJson.Should().Contain("https://mgmt.example.com");
         instance.RenderContextJson.Should().Contain("Campus Nexus Prod");
+    }
+
+    [Theory]
+    [InlineData("run-1")]
+    [InlineData(null)]
+    public async Task A_notification_is_sent_with_or_without_the_id_it_would_open(string? runId)
+    {
+        await using var db = CreateDb();
+        await SeedBuiltInDefinitionAsync(db);
+        await SubscribeOwnerAsync(db);
+        db.NotificationDefinitions.Single().TemplateJson =
+            """{"schemaVersion":"apperture.notification.template/v1","subject":"s","summary":"s","bodyText":"b","target":{"source":"run"}}""";
+        await db.SaveChangesAsync();
+        var envelope = NotificationEvaluationTestHelpers.SampleMissingEvent("int-1", "inc-1") with { RunId = runId };
+        var context = new NotificationRuleEvaluationContext(
+            NotificationEvaluationSourceKind.PlatformEvent, envelope, null, envelope.RecordedAtUtc);
+
+        await CreateCoordinator(db).TryCreateFromMatchAsync(
+            Matched(NotificationDefinitionIds.PlatformScheduleExpectedRunMissing, NotificationKinds.Activation), context);
+
+        var instance = db.NotificationInstances.Single();
+        instance.Status.Should().Be(NotificationInstanceStatuses.Pending);
+        (instance.TargetType, instance.TargetId).Should().Be((runId is null ? null : "run", runId));
+        db.NotificationDeliveryOutbox.Should().ContainSingle(x => x.RecipientEmail == "owner@test.com");
     }
 
     [Fact]
@@ -260,20 +302,7 @@ public sealed class NotificationInstanceCoordinatorTests
     {
         await using var db = CreateDb();
         await SeedBuiltInDefinitionAsync(db);
-        db.Users.Add(new UserEntity { Id = "user-1", DisplayName = "Owner", EmailAddress = "owner@test.com" });
-        await db.SaveChangesAsync();
-
-        var subStore = new SqlNotificationSubscriptionStore(db);
-        await subStore.AddAsync(
-            new NotificationSubscriptionCreateCommand(
-                NotificationDefinitionIds.PlatformScheduleExpectedRunMissing,
-                null,
-                NotificationRecipientKinds.Principal,
-                "user-1",
-                NotificationDeliveryModes.Immediate,
-                NotificationSubscriptionOrigins.AdminAssigned,
-                true,
-                null));
+        await SubscribeOwnerAsync(db);
 
         var sut = CreateCoordinator(db);
         var envelope = NotificationEvaluationTestHelpers.SampleMissingEvent("int-1", "inc-1");

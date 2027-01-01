@@ -110,14 +110,16 @@ network_create() {
     fi
 }
 
-# Run one step in a fresh disposable container. The container sees only the checkout, this run's NuGet cache and
-# HOME, this attempt's results folder and the run network. Usage: run_step <name> <image> <timeout> [opts] -- <cmd>
+# Run one step in a fresh disposable container. The container sees only the checkout, the package folder (shared by
+# local runs, own for a verification), this run's HOME, this attempt's results folder and the run network. Downloads are
+# unpacked into the package folder; the HTTP cache of the same files stays in the container and goes with it.
+# Usage: run_step <name> <image> <timeout> [opts] -- <cmd>
 run_step() {
     local name=$1 image=$2 limit=$3 opts=() rc=0 t0 log; shift 3
     while [ $# -gt 0 ] && [ "$1" != -- ]; do opts+=("$1"); shift; done
     shift
     log="$LOG_DIR/$name.log"
-    mkdir -p "$RUN_DIR/home" "$RUN_DIR/nuget" "$RESULTS_DIR"
+    mkdir -p "$RUN_DIR/home" "$PACKAGES_DIR" "$SCRATCH_DIR" "$RESULTS_DIR"
     printf '== %s step %s image %s\n' "$(utc_now)" "$name" "$image" > "$log"
     t0=$(epoch_now)
     CURRENT_STEP=$name
@@ -125,7 +127,8 @@ run_step() {
     bg_run "$log" docker run --rm --name "${PREFIX}a${ATTEMPT}-$name" "${LABEL_ARGS[@]}" \
         --network "$NET_NAME" --user "$UIDGID" --memory "$STEP_MEMORY" --cpus "$STEP_CPUS" --pids-limit "$STEP_PIDS" \
         --security-opt no-new-privileges \
-        -v "$CHECKOUT:/src" -v "$RUN_DIR/nuget:/nuget" -v "$RUN_DIR/home:/home/runner" -v "$RESULTS_DIR:/results" \
+        -v "$CHECKOUT:/src" -v "$PACKAGES_DIR:/nuget" -v "$SCRATCH_DIR:/nuget-scratch" -v "$RUN_DIR/home:/home/runner" \
+        -v "$RESULTS_DIR:/results" -e NUGET_SCRATCH=/nuget-scratch -e NUGET_HTTP_CACHE_PATH=/tmp/nuget-http \
         -e HOME=/home/runner -e DOTNET_CLI_HOME=/home/runner -e NUGET_PACKAGES=/nuget -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
         -e DOTNET_NOLOGO=1 -e POWERSHELL_TELEMETRY_OPTOUT=1 -e TERM=dumb -w /src "${opts[@]}" \
         "$image" timeout --signal=TERM --kill-after=60 "$limit" "$@" || rc=$?
@@ -312,6 +315,21 @@ teardown_resources() {
     if [ ${#CLEANUP_PROBLEMS[@]} -eq 0 ]; then CLEANUP_STATUS=complete; else CLEANUP_STATUS=incomplete; fi
     # Names come from the engine and can be anything a container chose: withhold secrets before any report or record.
     mask_secrets CLEANUP_ACTIONS CLEANUP_PROBLEMS ABNORMAL_EXITS
+}
+
+# Delete what this run downloaded or generated and nobody needs again: its HOME and its own package folders. Results,
+# logs and records are in attempts/ and stay; the shared packages and other runs are never touched. Call it only after
+# the run's containers are gone. A folder that cannot be removed costs space, not the result, so it is a warning.
+remove_run_caches() {
+    local d left=()
+    [ "$CLEANUP_STATUS" = complete ] || return 0    # a container may still use them; 'teardown' removes them later
+    for d in home nuget nuget-scratch; do
+        [ -d "$RUN_DIR/$d" ] || continue
+        if rm -rf -- "${RUN_DIR:?}/$d" 2>/dev/null; then CLEANUP_ACTIONS+=("$d folder removed"); else left+=("$d"); fi
+    done
+    if [ ${#left[@]} -gt 0 ]; then
+        WARNINGS+=("could not remove ${left[*]} in $RUN_DIR"); warn "${WARNINGS[-1]}"
+    fi
 }
 
 cleanup_report() {

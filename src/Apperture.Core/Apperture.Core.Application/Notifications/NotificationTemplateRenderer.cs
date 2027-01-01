@@ -25,7 +25,7 @@ public sealed class NotificationTemplateRenderer : INotificationTemplateRenderer
             Replace(source.BodyText, context),
             string.IsNullOrWhiteSpace(source.BodyHtml) ? null : Replace(source.BodyHtml, context),
             string.IsNullOrWhiteSpace(source.ActionText) ? null : Replace(source.ActionText, context),
-            string.IsNullOrWhiteSpace(source.ActionUrl) ? null : Replace(source.ActionUrl, context),
+            source.Target,
             source.ContentFields,
             ComputeHash(template));
     }
@@ -41,7 +41,7 @@ public sealed class NotificationTemplateRenderer : INotificationTemplateRenderer
             BodyText = variant.BodyText ?? root.BodyText,
             BodyHtml = variant.BodyHtml ?? root.BodyHtml,
             ActionText = variant.ActionText ?? root.ActionText,
-            ActionUrl = variant.ActionUrl ?? root.ActionUrl,
+            Target = variant.Target ?? root.Target,
             ContentFields = variant.ContentFields ?? root.ContentFields,
             Variants = root.Variants,
         };

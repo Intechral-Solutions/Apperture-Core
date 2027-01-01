@@ -15,6 +15,7 @@ public sealed partial class Aud13ConvertedWritersTests
         "Apperture.ControlPlane/Apperture.ControlPlane.Security/AuditedExecutionStartService.cs",
         "Apperture.ControlPlane/Apperture.ControlPlane.Security/WorkflowCancelService.cs",
         "Apperture.ControlPlane/Apperture.ControlPlane.Security/OperationCancelService.cs",
+        "Apperture.ControlPlane/Apperture.ControlPlane.Security/HeldRunService.cs",
         "Apperture.ControlPlane/Apperture.ControlPlane.Security/WorkflowExternalControlService.cs",
         "Apperture.ControlPlane/Apperture.ControlPlane.Security/WorkflowRetryService.cs",
         "Apperture.ControlPlane/Apperture.ControlPlane.Security/OperationItemRetryService.cs",

@@ -24,6 +24,9 @@ public static class ControlFacade
     public const string ActionKindPark = "execution.park";
     public const string ActionKindResume = "execution.resume";
 
+    /// <summary>Decide about the interrupted step a run is held at. Listed only for a held run.</summary>
+    public const string ActionKindDecideHeldStep = "execution.held_step.decide";
+
     public const string ActionAvailabilityAvailable = "available";
     public const string ActionAvailabilityUnavailable = "unavailable";
     public const string ActionAvailabilityAlreadyQueued = "alreadyQueued";
@@ -39,6 +42,7 @@ public static class ControlFacade
     public const string NormalizedRequested = "requested";
     public const string NormalizedRunning = "running";
     public const string NormalizedParked = "parked";
+    public const string NormalizedHeld = "held";
     public const string NormalizedSucceeded = "succeeded";
     public const string NormalizedFailed = "failed";
     public const string NormalizedCancelled = "cancelled";
@@ -87,6 +91,7 @@ public static class ControlFacade
             "requested" => NormalizedRequested,
             "running" => NormalizedRunning,
             "parked" => NormalizedParked,
+            "held" => NormalizedHeld,
             "completed" => NormalizedSucceeded,
             "succeeded" => NormalizedSucceeded,
             "failed" => NormalizedFailed,
@@ -106,6 +111,7 @@ public static class ControlFacade
             NormalizedSucceeded => ("succeeded", "Execution completed successfully."),
             NormalizedCancelled => ("cancelled", "Execution was cancelled."),
             NormalizedFailed => ("failed", "Execution failed."),
+            NormalizedHeld => ("in_progress", "Execution waits for an operator to decide about an interrupted step."),
             _ => ("in_progress", "Execution is still in progress.")
         };
     }

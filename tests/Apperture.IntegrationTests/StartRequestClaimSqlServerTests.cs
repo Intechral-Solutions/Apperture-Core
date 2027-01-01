@@ -934,9 +934,11 @@ public sealed partial class StartRequestClaimSqlServerTests
         IReadOnlyList<string> Groups, int Items, string? ClaimedBy, string? Failure);
 
     /// <summary>What a module handler can reach: its own service scope.</summary>
-    private sealed class Step(string name, string run, IPlatformEventStore events, IOperationItemStore items)
+    private sealed class Step(string name, string run, IPlatformEventStore events, IOperationItemStore items, IStepExecutionContext context)
     {
         public string Name => name;
+
+        public IStepExecutionContext Context => context;
 
         public async Task EmitAsync(string severity, string? id = null, string? dedupeKey = null) =>
             await events.AppendAsync(Event(severity, id, run, dedupeKey));
@@ -962,7 +964,8 @@ public sealed partial class StartRequestClaimSqlServerTests
             WorkflowDefinition definition, string stepName, WorkflowInstance instance, IReadOnlyDictionary<string, object?>? parameters,
             string? integrationId, WorkflowStepExecutionScope? executionScope, CancellationToken cancellationToken)
         {
-            await code(new Step(stepName, executionScope!.RunId!, events, items), cancellationToken);
+            var context = new StepExecutionContext(Unused<IRuntimeSlotResolver>.Create(), definition.ModuleId, integrationId, executionScope);
+            await code(new Step(stepName, executionScope!.RunId!, events, items, context), cancellationToken);
             return null;
         }
     }
@@ -1000,6 +1003,17 @@ public sealed partial class StartRequestClaimSqlServerTests
         /// <summary>What the module sets in code, for every step.</summary>
         public TimeSpan? TimeLimit { get; set; }
 
+        /// <summary>What the module says about every step: it may run again after it was interrupted.</summary>
+        public bool SafeToRepeat { get; set; } = true;
+
+        /// <summary>How often the module lets every step repeat. Null for the platform's default.</summary>
+        public int? RepeatLimit { get; set; }
+
+        /// <summary>What the module calls the operation, and so its one step.</summary>
+        public string OperationName { get; set; } = "Act";
+
+        private Definitions Module => new(TimeLimit, SafeToRepeat, RepeatLimit, OperationName);
+
         /// <summary>The integration the seeded run belongs to.</summary>
         public string? Integration { get; set; }
 
@@ -1019,7 +1033,7 @@ public sealed partial class StartRequestClaimSqlServerTests
         }
 
         /// <summary>A workflow of two steps, or the one step an operation has.</summary>
-        public string[] StepNames => _workflow ? ["one", "two"] : ["Act"];
+        public string[] StepNames => _workflow ? ["one", "two"] : [OperationName];
 
         public string FirstStep => StepNames[0];
 
@@ -1042,12 +1056,12 @@ public sealed partial class StartRequestClaimSqlServerTests
             await db.SaveChangesAsync();
         }
 
-        /// <summary>The start request goes in as SQL: the entity already has columns that this schema does not.</summary>
+        /// <summary>The run and its start request go in as SQL: the entities already have columns that this schema does not.</summary>
         public async Task SeedBeforeUpgradeAsync(string run, string requestStatus, string runStatus, bool claimed)
         {
             await using (var db = Scratch.NewDb())
             {
-                AddRun(db, run, runStatus);
+                AddInstance(db, run, runStatus);
                 await db.SaveChangesAsync();
             }
 
@@ -1055,6 +1069,8 @@ public sealed partial class StartRequestClaimSqlServerTests
                 ? ("WorkflowStartRequests", "Workflow", "Test.Flow")
                 : ("OperationStartRequests", "Operation", "Test.Act");
             await Scratch.ExecuteAsync($"""
+                INSERT INTO OperationRuns (Id, WorkflowInstanceId, DefinitionId, Status, CreatedAt)
+                VALUES (N'{run}', N'i-{run}', N'{definition}', N'{runStatus}', SYSDATETIMEOFFSET());
                 INSERT INTO {table} (RunId, {kind}InstanceId, {kind}DefinitionId, CreatedAt, Status, ClaimedAt, ClaimedBy)
                 VALUES (N'{run}', N'i-{run}', N'{definition}', SYSDATETIMEOFFSET(), N'{requestStatus}',
                         {(claimed ? "SYSDATETIMEOFFSET()" : "NULL")}, {(claimed ? "N'old-worker'" : "NULL")});
@@ -1063,6 +1079,15 @@ public sealed partial class StartRequestClaimSqlServerTests
 
         private void AddRun(AppertureDbContext db, string run, string status)
         {
+            AddInstance(db, run, status);
+            db.OperationRuns.Add(new OperationRunEntity
+            {
+                Id = run, WorkflowInstanceId = "i-" + run, DefinitionId = _workflow ? "Test.Flow" : "Test.Act", Status = status, CreatedAt = DateTimeOffset.UtcNow
+            });
+        }
+
+        private void AddInstance(AppertureDbContext db, string run, string status)
+        {
             var now = DateTimeOffset.UtcNow;
             var definition = _workflow ? "Test.Flow" : "Test.Act";
             var step = status == "parked" ? "two" : null;
@@ -1070,7 +1095,6 @@ public sealed partial class StartRequestClaimSqlServerTests
                 db.WorkflowInstances.Add(new WorkflowInstanceEntity { Id = "i-" + run, DefinitionId = definition, Status = status, CurrentStepName = step, CreatedAt = now, UpdatedAt = now });
             else
                 db.OperationInstances.Add(new OperationInstanceEntity { Id = "i-" + run, DefinitionId = definition, Status = status, CreatedAt = now, UpdatedAt = now });
-            db.OperationRuns.Add(new OperationRunEntity { Id = run, WorkflowInstanceId = "i-" + run, DefinitionId = definition, Status = status, CreatedAt = now });
         }
 
         public ServiceProvider Services(StepCode code, string name = "worker", params IInterceptor[] interceptors)
@@ -1084,10 +1108,10 @@ public sealed partial class StartRequestClaimSqlServerTests
             services.AddClaimedStepExecution();
             services.AddSingleton(code);
             services.AddScoped<IWorkflowExecutor, StepExecutor>();
-            services.AddSingleton<IWorkflowDefinitionResolver>(new Definitions(TimeLimit));
-            services.AddSingleton<IOperationRegistryService>(new Definitions(TimeLimit));
+            services.AddSingleton<IWorkflowDefinitionResolver>(Module);
+            services.AddSingleton<IOperationRegistryService>(Module);
             services.AddSingleton<IIntegrationSettingDefinitionRegistry>(new CompositeIntegrationSettingDefinitionRegistry(
-                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [new Definitions(TimeLimit)]));
+                new IntegrationSettingDefinitionRegistry(), new IntegrationConfigurationRegistry([]), [Module]));
             services.AddScoped<IPlatformSettingValueRepository, SqlPlatformSettingValueRepository>();
             services.AddScoped<IIntegrationSettingsResolver, IntegrationSettingsResolver>();
             services.AddSingleton(Unused<IModuleRegistryService>.Create());
@@ -1112,7 +1136,7 @@ public sealed partial class StartRequestClaimSqlServerTests
             _owned.Add(services);
             var db = scope.ServiceProvider.GetRequiredService<AppertureDbContext>();
             var executor = new ScopedStepExecutor(services.GetRequiredService<IServiceScopeFactory>());
-            var definitions = new Definitions(TimeLimit);
+            var definitions = Module;
             var settings = scope.ServiceProvider.GetRequiredService<IIntegrationSettingsResolver>();
             if (_workflow)
             {
@@ -1241,14 +1265,16 @@ public sealed partial class StartRequestClaimSqlServerTests
         }
     }
 
-    private sealed class Definitions(TimeSpan? timeLimit) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
+    private sealed class Definitions(TimeSpan? timeLimit, bool safeToRepeat, int? repeatLimit, string operationName) : IModule, IOperationDefinitionProvider, IWorkflowDefinitionResolver, IOperationRegistryService
     {
         private OperationDefinition Act { get; } =
-            new(new OperationId("Test.Act"), "Act", "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit };
+            new(new OperationId("Test.Act"), operationName, "Test", OperationCategory.Command, null, []) { TimeLimit = timeLimit, SafeToRepeat = safeToRepeat, RepeatLimit = repeatLimit };
 
         private WorkflowDefinition Flow { get; } = new(new WorkflowDefinitionId("Test.Flow"), "Flow", "Test", ["one", "two"])
         {
-            StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>()
+            StepTimeLimits = timeLimit is { } limit ? new Dictionary<string, TimeSpan> { ["one"] = limit, ["two"] = limit } : new Dictionary<string, TimeSpan>(),
+            StepsSafeToRepeat = safeToRepeat ? ["one", "two"] : [],
+            StepRepeatLimits = repeatLimit is { } repeats ? new Dictionary<string, int> { ["one"] = repeats, ["two"] = repeats } : new Dictionary<string, int>()
         };
 
         public ModuleManifest GetManifest() => new("Test", "Test", "1.0.0", "");

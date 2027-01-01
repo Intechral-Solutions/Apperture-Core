@@ -1,5 +1,7 @@
 # S8C — HTML Email & Absolute Operator Links
 
+> **Changed by NAV-2.8 (2026-12-31).** Notifications no longer store an address. A template names a target, emails link to `{ShellUi:ManagementUiUrl}/open/{type}/{id}`, and `ShellUi:ManagementHostUrl` is not used for emails. See the [NAV-2.8 record](../01-architecture/transitions/navigation-registry/nav2-8-record.md). The parts below about `actionUrl`, `RenderedActionUrl`, link normalization and `ManagementHostUrl` describe the earlier release.
+
 Epic S8C makes built-in notification emails usable from email clients by composing absolute action links and sending multipart plain-text + HTML messages.
 
 ## Base URL requirement

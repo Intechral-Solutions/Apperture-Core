@@ -6,6 +6,6 @@ public sealed record RenderedNotificationSnapshot(
     string BodyText,
     string? BodyHtml,
     string? ActionText,
-    string? ActionUrl,
+    NotificationTemplateTarget? Target,
     IReadOnlyList<NotificationTemplateContentField>? ContentFields,
     string TemplateVersionHash);

@@ -8,6 +8,7 @@ using Apperture.Core.Domain.Notifications;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Audit;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -121,6 +122,7 @@ public sealed class NotificationDiagnosticsSqlServerTests : IClassFixture<AuditI
             new SqlNotificationDeliveryOutboxStore(db),
             new SqlNotificationInstanceStore(db),
             channel,
+            new NotificationLinkBuilder(new ConfigurationBuilder().Build()),
             Options.Create(new NotificationDeliveryOptions { Enabled = true, BatchSize = 50, MaxAttempts = 5, InitialBackoffSeconds = 60, MaxBackoffSeconds = 3600 }),
             TimeProvider.System,
             NullLogger<NotificationDispatchProcessor>.Instance);

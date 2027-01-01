@@ -111,6 +111,9 @@ public interface IManagementClient
     Task<ExternalControlResult> ParkRunAsync(string runId, CancellationToken cancellationToken = default);
     Task<ExternalControlResult> ResumeRunAsync(string runId, CancellationToken cancellationToken = default);
 
+    /// <summary>Decides about the interrupted step a run is held at.</summary>
+    Task DecideHeldStepAsync(string runId, HeldStepDecisionRequest decision, CancellationToken cancellationToken = default);
+
     Task<ControlCenterDto> GetControlCenterAsync(string? resourceContextId = null, CancellationToken cancellationToken = default);
     Task<DashboardDefaultDto> GetDashboardDefaultAsync(CancellationToken cancellationToken = default);
 
@@ -1633,7 +1636,16 @@ public sealed record RunDetailDto(
     string? ProcedureId = null,
     RunOperationItemizationSummaryDto? OperationItemization = null,
     string? ResourceContextId = null,
-    IReadOnlyList<RunInputDto>? Inputs = null);
+    IReadOnlyList<RunInputDto>? Inputs = null,
+    RunHoldDto? Hold = null);
+
+/// <summary>Why a held run waits, and what an operator decides about. Null for a run that is not held.</summary>
+public sealed record RunHoldDto(string StepName, int Attempt, string? Reason, string Message, string? StepMessage);
+
+/// <param name="Attempt">The attempt the operator saw (<see cref="RunHoldDto.Attempt"/>).</param>
+/// <param name="Decision"><c>repeat</c> or <c>done</c>.</param>
+/// <param name="Reason">Required for <c>done</c>.</param>
+public sealed record HeldStepDecisionRequest(string StepName, int Attempt, string Decision, string? Reason);
 
 /// <summary>One value a run was started with. <see cref="Source"/> is null when it was not saved.</summary>
 public sealed record RunInputDto(string Name, string Label, string Value, string? Source);
@@ -1815,7 +1827,10 @@ public sealed record RunStepInstanceDto(
     string Status,
     DateTimeOffset? StartedAt,
     DateTimeOffset? EndedAt,
-    string? Error);
+    string? Error,
+    string? Decision = null,
+    string? DecidedBy = null,
+    string? Summary = null);
 
 public sealed record RunControlRequestDto(
     long Id,

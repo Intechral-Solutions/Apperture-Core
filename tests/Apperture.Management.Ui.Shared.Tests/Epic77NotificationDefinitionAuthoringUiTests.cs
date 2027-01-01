@@ -97,7 +97,7 @@ public sealed class Epic77NotificationDefinitionAuthoringUiTests
             "_model.Summary",
             "_model.BodyText",
             "_model.ActionText",
-            "_model.ActionUrl",
+            "_model.TargetView",
         ];
 
         foreach (var field in validationRelevantFields)
@@ -105,6 +105,10 @@ public sealed class Epic77NotificationDefinitionAuthoringUiTests
             BindsWithMarkDirty(form, field).Should().BeTrue(
                 $"@bind=\"{field}\" feeds BuildRuleJson/BuildTemplateJson and must call MarkDirty() on change");
         }
+
+        // Choosing another kind of item also clears the page chosen for the previous one.
+        form.Should().MatchRegex(@"@bind=""_model\.TargetSource""\s+@bind:after=""OnTargetSourceChanged""");
+        form.Should().MatchRegex(@"OnTargetSourceChanged\(\)\s*\{[^}]*MarkDirty\(\);");
 
         // PropertyFilters and ContentFields both bind a "row.Value" field (distinct rows,
         // same identifier) so the regex above only finds the first occurrence — assert the
@@ -181,7 +185,7 @@ public sealed class Epic77NotificationDefinitionAuthoringUiTests
                 severityValue: null,
                 moduleId: null,
                 propertyFilters: []),
-            TemplateJson: NotificationTemplateDocumentBuilder.Build("Subject", "Summary", "Body", null, null, []),
+            TemplateJson: NotificationTemplateDocumentBuilder.Build("Subject", "Summary", "Body", null, null, null, []),
             CreatedAtUtc: DateTimeOffset.UtcNow,
             UpdatedAtUtc: DateTimeOffset.UtcNow,
             ToastEnabledByDefault: true);

@@ -463,6 +463,9 @@ public static partial class NavigationRegistry
         new("account.forgot-password", "/account/forgot-password", "Forgot password", NavIcon.Security),
         new("my-notifications", "/me/notifications", "My notifications", NavIcon.Notification),
 
+        // Where ItemOpenPath leads. It only forwards to the item's page.
+        new("open", "/open/{Type}/{Id}/{View?}", "Open", NavIcon.Notification) { HasTrail = false },
+
         // --- Before sign-in, and the internal nested-menu sample ---
         new("login", "/login", "Sign in", NavIcon.Security) { HasTrail = false },
         new("login.local", "/login/local", "Sign in", NavIcon.Security) { HasTrail = false },
