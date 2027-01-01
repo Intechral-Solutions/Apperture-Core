@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.PlatformSettings;
@@ -86,6 +87,22 @@ public sealed class StepTimeLimitSettingsTests
         settings.Should().Throw<InvalidOperationException>().WithMessage("*step Load*Test.A*step load*Test.A*Rename*");
     }
 
+    /// <summary>The settings page of the integration could not be shown otherwise, so a host says so when it starts.</summary>
+    [Theory]
+    [InlineData("00:00:00.5", false)]
+    [InlineData("00:00:01", true)]
+    [InlineData("7.00:00:00", true)]
+    [InlineData("10.00:00:00", false)]
+    public void An_authors_limit_that_no_operator_could_set_is_refused_with_its_owner(string limit, bool accepted)
+    {
+        var settings = () => StepTimeLimitSettings.For([new TestModule("Test.A", ["Load"], TimeSpan.Parse(limit, CultureInfo.InvariantCulture))]);
+
+        if (accepted)
+            settings.Should().NotThrow();
+        else
+            settings.Should().Throw<InvalidOperationException>().WithMessage("*between 1 second and 7 days*step Load*Test.A*");
+    }
+
     [Fact]
     public void They_stand_beside_the_settings_of_the_modules()
     {
@@ -110,7 +127,7 @@ public sealed class StepTimeLimitSettingsTests
         [Input(Name = "timeLimit:operation:Test.A.Act")] public TimeSpan? Value { get; init; }
     }
 
-    private sealed class TestModule(string id, string[] steps) : IModule, IOperationDefinitionProvider
+    private sealed class TestModule(string id, string[] steps, TimeSpan? limit = null) : IModule, IOperationDefinitionProvider
     {
         public ModuleManifest GetManifest() => new(id, id, "1.0.0", "");
 
@@ -119,7 +136,7 @@ public sealed class StepTimeLimitSettingsTests
             {
                 new WorkflowDefinition(new WorkflowDefinitionId(id + ".Flow"), "Flow", id, steps)
                 {
-                    StepTimeLimits = new Dictionary<string, TimeSpan> { ["Load"] = TwoHours }
+                    StepTimeLimits = new Dictionary<string, TimeSpan> { ["Load"] = limit ?? TwoHours }
                 }
             }.ToAsyncEnumerable();
 

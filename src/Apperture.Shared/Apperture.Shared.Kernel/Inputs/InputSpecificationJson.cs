@@ -65,13 +65,15 @@ internal static class InputSpecificationJson
     }
 
     /// <summary>Reads one input on its own. A faulty one is refused with every fault named.</summary>
-    /// <remarks>Its name is not judged. Apperture's own settings have names that a module may not use, so that no module can take one.</remarks>
+    /// <remarks>It needs a name, which is not judged. Apperture's own settings have names that a module may not use, so that no module can take one.</remarks>
     public static InputField ReadOne(JsonElement json)
     {
         var faults = new List<InputProblem>();
         var field = ReadField(json, faults);
         if (field is not null)
             faults.AddRange(InputSpecificationRules.FaultsApartFromName(field));
+        if (string.IsNullOrWhiteSpace(field?.Name))
+            faults.Add(new InputProblem("", "An input has no name."));
         if (faults.Count > 0)
             throw new InputSpecificationException("The description of an input is faulty. " + string.Join(" ", faults.Select(f => f.Message)), faults);
         return field!;

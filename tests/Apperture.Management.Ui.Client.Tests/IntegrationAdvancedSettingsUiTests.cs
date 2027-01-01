@@ -56,6 +56,20 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
         page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue();
     }
 
+    /// <summary>The server takes no empty value, and the help of the setting speaks of leaving it empty.</summary>
+    [Fact]
+    public void A_saved_value_that_is_cleared_is_not_saved_but_points_to_Reset()
+    {
+        var page = Open(Limit with { HasPlatformOverride = true, Source = "Database", CurrentValue = "02:00:00" });
+
+        page.Find("details.ui-advanced-section input").Input("");
+
+        page.WaitForAssertion(() => Save().GetAttribute("title").Should().Be("There is no value to save. Use Reset to remove the saved one."));
+        Save().HasAttribute("disabled").Should().BeTrue();
+
+        AngleSharp.Dom.IElement Save() => page.FindAll("details.ui-advanced-section button").Single(b => b.TextContent.Trim() == "Save");
+    }
+
     /// <summary>A link that names one setting opens the section it is in, puts the cursor there and says what is wrong.</summary>
     [Fact]
     public void A_page_opened_for_one_setting_leads_to_it()

@@ -337,8 +337,9 @@
         ? !string.IsNullOrWhiteSpace(EditValue)
         : IsDirty && Problem is null && !IsEmptied;
 
-    /// <summary>All values of a list were taken out. A setting is removed with Reset, so there is nothing to save.</summary>
-    private bool IsEmptied => IsStructured && Field.TryRead(EditValue, out var value, out _) && value is null;
+    /// <summary>Nothing is left in the box or the list. A setting is removed with Reset, so there is nothing to save.</summary>
+    private bool IsEmptied => !PlatformSettingUiHelpers.IsMultiSelect(Row.InputKind)
+        && (string.IsNullOrWhiteSpace(EditValue) || (IsStructured && Field.TryRead(EditValue, out var value, out _) && value is null));
 
     private string SaveTitle => IsSecretRow
         ? (string.IsNullOrWhiteSpace(EditValue)

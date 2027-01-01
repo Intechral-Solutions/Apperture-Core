@@ -15,6 +15,8 @@ public static class StepTimeLimitSettings
     /// <summary>The longest limit that can be set anywhere. A worker's own maximum is usually shorter.</summary>
     public static readonly TimeSpan Longest = TimeSpan.FromDays(7);
 
+    private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(1);
+
     // A module's own settings cannot have a colon in their name, so they can never take one of these.
     private const string Prefix = "timeLimit:";
     private const int MaxKeyLength = 128;
@@ -24,7 +26,9 @@ public static class StepTimeLimitSettings
 
     public static string KeyOfOperation(string operationId) => Key("operation", operationId);
 
-    /// <exception cref="InvalidOperationException">Two names differ only in capital letters, which SQL Server does not tell apart.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Two names differ only in capital letters, which SQL Server does not tell apart, or a module's own limit is one that no operator could set.
+    /// </exception>
     public static IReadOnlyList<PlatformSettingDefinition> For(IEnumerable<IModule> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -59,6 +63,15 @@ public static class StepTimeLimitSettings
                 $"'{first.DisplayName}' of module '{first.ModuleId}' and '{second.DisplayName}' of module '{second.ModuleId}' have the same name, or differ only in capital letters. Rename the workflow, step or operation.");
         }
 
+        // The setting starts at the author's limit, and a page cannot show a setting that starts at a value it does not accept.
+        var unusable = settings.Where(s => s.Input!.Default is TimeSpan limit && (limit < Shortest || limit > Longest)).ToList();
+        if (unusable.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "A time limit must be between 1 second and 7 days. These are not: "
+                + string.Join("; ", unusable.Select(s => $"'{s.DisplayName}' of module '{s.ModuleId}' ({s.Input!.Default})")) + ".");
+        }
+
         return settings;
     }
 
@@ -74,7 +87,7 @@ public static class StepTimeLimitSettings
             Label = label,
             Help = $"How long this may run before it is told to stop and the run fails. {unset} A worker never allows more than its own maximum: 24 hours, unless it was changed on the worker.",
             Default = ofModule,
-            Min = TimeSpan.FromSeconds(1),
+            Min = Shortest,
             Max = Longest,
         }) with { IsAdvanced = true };
     }
