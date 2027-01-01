@@ -23,7 +23,7 @@ tools. The engine needs network access the first time, to pull the pinned images
 scripts/dev/container/runner.sh local --run my-change --checkout ~/src/core \
   --project tests/Apperture.UnitTests/Apperture.UnitTests.csproj --filter 'FullyQualifiedName~AccountProfileServiceTests'
 
-# Repeat in the same run (same checkout, NuGet cache and HOME); change the filter or skip the build.
+# Repeat in the same run (same checkout and HOME); change the filter or skip the build.
 scripts/dev/container/runner.sh rerun --run my-change --no-build
 scripts/dev/container/runner.sh rerun --run my-change --filter 'FullyQualifiedName~SkiaProfileImageNormalizerTests'
 ```
@@ -84,7 +84,7 @@ run can leave an older file in place: give it a new path for every attempt.
 ## Workspace and records
 
 Each run has `~/.local/state/apperture-runner/runs/<run-id>/` (or `$APPERTURE_RUNNER_HOME/runs/<run-id>/`, which must
-be on a Linux filesystem): its own NuGet cache, HOME, credentials (`state/*.env`, mode 600, deleted at teardown), a
+be on a Linux filesystem): its own HOME, credentials (`state/*.env`, mode 600, deleted at teardown), a
 `lock`, `run.env`, `attempts.jsonl` and one folder per attempt. Run IDs are 1-32 characters of `a-z0-9` with single
 hyphens; a new run refuses an existing workspace or any Docker resource of that run. Docker names are
 `apperture-runner-<run-id>--…` with the label `io.apperture.runner.run=<run-id>`.
@@ -107,8 +107,10 @@ digest). It is not a registry digest: `registryDigest` stays `null` until the im
 ## Teardown and recovery
 
 The runner tears down at the end of every attempt, on failure and on SIGHUP, SIGINT or SIGTERM: it stops the run's containers
-gracefully, removes them and the run network, and deletes the credential files. It acts only on resources that carry
-both the run label and the run name prefix. If cleanup is incomplete it says so, with the commands to inspect. Then:
+gracefully, removes them and the run network, and deletes the credential files, the run's HOME and a verification's
+packages. Results, logs and records stay. After a crash or a kill that no handler sees, `teardown` does the same.
+A HOME or package folder that cannot be removed is a warning, not an incomplete cleanup.
+It acts only on resources that carry both the run label and the run name prefix. If cleanup is incomplete it says so, with the commands to inspect. Then:
 
 ```bash
 scripts/dev/container/runner.sh teardown --run <run-id>   # safe to repeat; exit 0 when nothing of the run remains
@@ -164,6 +166,10 @@ code against `verdict.json` and `--verdict-out` and that every JSON record parse
 
 - One run at a time per run ID; several run IDs can run side by side if the machine has the memory (each step container
   may use 10 GB, SQL Server 5 GB; see `runner.conf`).
-- A new run starts with an empty NuGet cache (about 2 minutes of restore); `rerun` reuses it.
+- Local runs share the packages in `packages/` beside `runs/`, so packages are downloaded only when a version is new. A
+  verification starts empty (about 2 minutes of restore). `attempt.json` records which one a run used as `packageCache`.
+- Old package versions stay in `packages/` until someone deletes it. That is safe whenever no run is active, and worth
+  doing if restores behave oddly after a crash. Build once without `--no-build` afterwards.
+- Build outputs stay in the checkout (2 to 4 GB). Delete them, or the clone, when the work on it ends.
 - The runner image is local. Publishing it by digest, with provenance, is separate work (registry and authorization).
 - Windows-only tests (`[WindowsOnlyFact]`) and opt-in suites skip as they do in CI.
