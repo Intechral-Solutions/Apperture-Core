@@ -77,7 +77,7 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
 
         name.Input("Bob");
 
-        page.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeTrue();
+        page.WaitForAssertion(() => page.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeTrue());
     }
 
     [Fact]

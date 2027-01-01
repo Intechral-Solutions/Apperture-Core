@@ -49,13 +49,14 @@ public sealed class IntegrationSettingGroupsUiTests : GovernancePageTestBase
         Save(page).HasAttribute("disabled").Should().BeTrue();
 
         page.Find("textarea").Input("Ada\nBob\nCleo");
-        page.Markup.Should().Contain("must have 2 values or fewer.");
+        page.WaitForAssertion(() => page.Markup.Should().Contain("must have 2 values or fewer."));
         Save(page).HasAttribute("disabled").Should().BeTrue();
         page.Find("textarea").Input(" \n ");
+        page.WaitForAssertion(() => Save(page).GetAttribute("title").Should().Be("There is no value to save.", "nothing is saved yet, so Reset is not offered either"));
         Save(page).HasAttribute("disabled").Should().BeTrue("a saved value is taken away with Reset");
-        Save(page).GetAttribute("title").Should().Be("There is no value to save.", "nothing is saved yet, so Reset is not offered either");
 
         page.Find("textarea").Input("Ada\nBob");
+        page.WaitForAssertion(() => Save(page).HasAttribute("disabled").Should().BeFalse());
         Save(page).Click();
 
         page.WaitForAssertion(() => sent!.Value.Should().Be("""["Ada","Bob"]"""));

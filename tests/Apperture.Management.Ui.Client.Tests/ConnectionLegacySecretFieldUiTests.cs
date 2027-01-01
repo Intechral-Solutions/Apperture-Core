@@ -100,12 +100,13 @@ public sealed class ConnectionLegacySecretFieldUiTests : BunitContext
     {
         var cut = RenderPage(Connection(new ConnectionSecretFieldDto("Password", true)), canUpdate: true);
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Edit").Click();
-        cut.Find("#connection-input-Password").GetAttribute("value").Should().BeNullOrEmpty();
+        // The page may still be drawing what it loaded, and then handles a click or a key a moment later.
+        cut.WaitForElement("#connection-input-Password").GetAttribute("value").Should().BeNullOrEmpty();
         cut.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeFalse();
 
         cut.Find("#connection-input-Host").Input("db2.example");
 
-        cut.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeTrue();
+        cut.WaitForAssertion(() => cut.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeTrue());
     }
 
     [Fact]
