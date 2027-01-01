@@ -556,6 +556,7 @@ var loaded = await context.ReadStepDataAsync<LoadedBatch>("Load", cancellationTo
 - It is kept only when the step completes. Saving again replaces what the step saved before.
 - One step can save 64 KB of JSON. Save where the data is, such as a file name or a batch id, not the data itself.
 - Save no passwords or other secrets. The object is stored in Apperture's database as it is.
+- Use plain values in it. A `MailAddress` or `TimeZoneInfo` cannot be read back, so save the address or the name of the zone as text, and not the whole class of your inputs.
 - Reading what is not there throws `StepDataMissingException`, which fails the run with a message that names the step.
 - An operation has one step, so nothing can read what it saves.
 - In tests, `IntegrationProcedureTestHost` passes the data from step to step. For a single handler, give `HarnessStepExecutionContext` the data with `WithStepData`, and look at what it saved with `GetSavedStepData`.

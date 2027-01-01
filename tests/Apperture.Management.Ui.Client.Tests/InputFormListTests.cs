@@ -140,6 +140,23 @@ public sealed class InputFormListTests : BunitContext
         Focused().Should().Be(1, "the button is gone, so the cursor goes to the cell");
     }
 
+    /// <summary>Drawing every cell after each key made typing slow in a table with a hundred rows.</summary>
+    [Fact]
+    public void Typing_in_one_cell_does_not_draw_the_others_again()
+    {
+        var form = Show(Model(Lines));
+        Add(form);
+        Add(form);
+        Cell(form, "Account, row 1").Input("A");
+        var cells = form.FindComponents<InputControl>().Where(c => c.Instance.AriaLabel is not null).ToList();
+        cells.Should().HaveCount(4);
+        var before = cells.Select(c => c.RenderCount).ToList();
+
+        Cell(form, "Account, row 1").Input("AB");
+
+        cells.Select((c, i) => c.RenderCount > before[i]).Should().Equal(true, false, false, false);
+    }
+
     [Fact]
     public void Time_zones_are_listed_once_for_the_whole_table()
     {

@@ -253,6 +253,18 @@ public sealed class InputFormTests : BunitContext
         form.FindAll("button").Single(b => b.TextContent == "Clear").Click();
 
         model.EnteredValues().Should().BeEmpty();
+        form.FindAll("input[checked]").Should().BeEmpty("the form shows what will be sent");
+    }
+
+    [Fact]
+    public void Going_back_to_the_default_right_after_one_change_shows_the_default()
+    {
+        var form = Show(Model(Field(InputType.YesNo), new InputStartingValue(true, InputSources.Default)));
+        form.Find("input[value=false]").Change("false");
+
+        form.FindAll("button").Single(b => b.TextContent == "Use the default").Click();
+
+        form.FindAll("input[checked]").Should().ContainSingle().Which.GetAttribute("value").Should().Be("true");
     }
 
     [Theory]

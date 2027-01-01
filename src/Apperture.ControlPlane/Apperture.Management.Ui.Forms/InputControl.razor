@@ -1,5 +1,9 @@
 @* The control for one input, without its label. It holds no state: it shows Text and reports what the operator typed or chose. *@
 
+@{
+    // Kept while drawing and not when a draw is asked for: the parameters can still change in between.
+    _look = Look();
+}
 @if (!IsShown)
 {
     @* A picker shows a value it cannot read as empty, so the operator is told what is there. *@
@@ -226,14 +230,9 @@
     /// A table gives every cell its parameters again after each key. Only a cell that looks different is drawn. Rows are left to
     /// their own cells.
     /// </summary>
-    protected override bool ShouldRender()
-    {
-        var look = (Field, Id, Text, HasProblem, DescribedBy, LabelledBy, AriaLabel, Disabled, TimeZone, SecretStored, ZoneListId, _drawn, _unfinished);
-        if (Field.Type != InputType.Rows && look.Equals(_look))
-            return false;
-        _look = look;
-        return true;
-    }
+    protected override bool ShouldRender() => Field.Type == InputType.Rows || !Look().Equals(_look);
+
+    private object Look() => (Field, Id, Text, HasProblem, DescribedBy, LabelledBy, AriaLabel, Disabled, TimeZone, SecretStored, ZoneListId, _drawn, _unfinished);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

@@ -15,6 +15,9 @@ namespace Apperture.Core.Application.PlatformSettings;
 /// </remarks>
 public static class PlatformSettingAuditValues
 {
+    /// <summary>The longest value an audit row takes. A longer one, such as a long selection of choices, is cut and ends with "…".</summary>
+    public const int MaxLength = 1024;
+
     /// <summary>True when the audit rows of a change to <paramref name="definition"/> may carry its values.</summary>
     public static bool RecordsValue(PlatformSettingDefinition definition)
     {
@@ -34,7 +37,7 @@ public static class PlatformSettingAuditValues
 
     /// <summary>The display text of a value being stored, or null when the definition does not record values.</summary>
     public static string? DisplayOrNull(PlatformSettingDefinition definition, object value) =>
-        RecordsValue(definition) ? PlatformSettingsValueCodec.ToDisplayString(value) : null;
+        RecordsValue(definition) ? Cut(PlatformSettingsValueCodec.ToDisplayString(value)) : null;
 
     /// <summary>
     /// The display text of a stored override's value, or null when the definition does not record values or the stored value
@@ -47,12 +50,21 @@ public static class PlatformSettingAuditValues
 
         try
         {
-            return PlatformSettingsValueCodec.ToDisplayString(PlatformSettingsValueCodec.ParseFromStoredJson(definition, valueJson));
+            return Cut(PlatformSettingsValueCodec.ToDisplayString(PlatformSettingsValueCodec.ParseFromStoredJson(definition, valueJson)));
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException or OverflowException)
         {
             return null;
         }
+    }
+
+    private static string Cut(string text)
+    {
+        if (text.Length <= MaxLength)
+            return text;
+        // Never in the middle of a character that takes two places.
+        var end = char.IsHighSurrogate(text[MaxLength - 2]) ? MaxLength - 2 : MaxLength - 1;
+        return text[..end] + "…";
     }
 
     private static bool IsBoundedByShape(PlatformSettingDefinition definition) =>
