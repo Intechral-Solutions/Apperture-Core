@@ -66,7 +66,7 @@ public sealed class InputSpecificationJsonTests
         read.Inputs.Should().Be(sent.Inputs);
         read.Field.Should().BeEquivalentTo(sent.Field);
         JsonSerializer.Deserialize<Envelope>("{\"inputs\":null,\"field\":null}", web).Should().Be(new Envelope(null, null));
-        FluentActions.Invoking(() => JsonSerializer.Deserialize<Envelope>("{\"field\":{\"name\":\"a\",\"type\":\"hologram\"}}", web)).Should().Throw<InputSpecificationException>();
+        FluentActions.Invoking(() => JsonSerializer.Deserialize<Envelope>("{\"field\":{\"name\":\"a\",\"type\":\"hologram\"}}", web)).Should().Throw<InputSpecificationException>().Which.Problems.Should().ContainSingle("only the type is wrong");
         FluentActions.Invoking(() => JsonSerializer.Deserialize<Envelope>("{\"field\":{\"name\":\"a\",\"type\":\"choice\"}}", web)).Should().Throw<InputSpecificationException>("its rules are checked as well");
         FluentActions.Invoking(() => JsonSerializer.Deserialize<Envelope>("{\"field\":{\"type\":\"text\"}}", web)).Should().Throw<InputSpecificationException>().WithMessage("*no name*");
     }

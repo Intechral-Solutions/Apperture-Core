@@ -71,9 +71,12 @@ internal static class InputSpecificationJson
         var faults = new List<InputProblem>();
         var field = ReadField(json, faults);
         if (field is not null)
+        {
             faults.AddRange(InputSpecificationRules.FaultsApartFromName(field));
-        if (string.IsNullOrWhiteSpace(field?.Name))
-            faults.Add(new InputProblem("", "An input has no name."));
+            if (string.IsNullOrWhiteSpace(field.Name))
+                faults.Add(new InputProblem("", "An input has no name."));
+        }
+
         if (faults.Count > 0)
             throw new InputSpecificationException("The description of an input is faulty. " + string.Join(" ", faults.Select(f => f.Message)), faults);
         return field!;

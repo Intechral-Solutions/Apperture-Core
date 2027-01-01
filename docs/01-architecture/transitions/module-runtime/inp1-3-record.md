@@ -87,8 +87,9 @@ Reviewers who did not write the code read it, each time from an exact commit.
 | `57676498` (the last changes, and the merge with SDK-8.2c, NAV-2.8 and the .NET update) | 2 serious and 2 minor findings. A setting with many values could not be saved, because its column held 512 characters. A control could keep showing an old value on a page that does not draw itself again after a change. No current page is like that |
 | `0e9aa12b` (fixes) | Nothing serious, 4 minor findings: one missing test, since added, and three remarks that needed no change |
 | `f0dc44f3` (the setting names, and waits in tests) | 1 serious and 3 minor findings. A module whose own time limit was over 7 days or under 1 second also kept the settings page from being shown. Both hosts now refuse such a module when they start |
+| `586af07d` (fixes) | Nothing serious, 3 minor findings: a message that said too much, and two sentences in the documents |
 
-All are fixed, except those three remarks and one deliberate choice among the smaller findings of `d75fdb5a`. Most have a test.
+All are fixed, except the three remarks about `0e9aa12b` and one deliberate choice among the smaller findings of `d75fdb5a`. Most have a test.
 
 ## 7. Known limits
 
