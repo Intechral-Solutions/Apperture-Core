@@ -67,6 +67,7 @@ public sealed class InputSpecificationJsonTests
         read.Field.Should().BeEquivalentTo(sent.Field);
         JsonSerializer.Deserialize<Envelope>("{\"inputs\":null,\"field\":null}", web).Should().Be(new Envelope(null, null));
         FluentActions.Invoking(() => JsonSerializer.Deserialize<Envelope>("{\"field\":{\"name\":\"a\",\"type\":\"hologram\"}}", web)).Should().Throw<InputSpecificationException>();
+        FluentActions.Invoking(() => JsonSerializer.Deserialize<Envelope>("{\"field\":{\"name\":\"a\",\"type\":\"choice\"}}", web)).Should().Throw<InputSpecificationException>("its rules are checked as well");
     }
 
     [Fact]

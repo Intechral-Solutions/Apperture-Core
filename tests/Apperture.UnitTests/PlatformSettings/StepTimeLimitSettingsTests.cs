@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Domain.Operations;
@@ -59,6 +60,17 @@ public sealed class StepTimeLimitSettingsTests
         keys.Should().OnlyHaveUniqueItems().And.OnlyContain(k => k.Length <= 128 && k == Uri.UnescapeDataString(k) && !k.Contains('/') && !k.Contains(' '));
         StepTimeLimitSettings.KeyOfStep("Test.Flow:a", "b").Should().NotBe(StepTimeLimitSettings.KeyOfStep("Test.Flow", "a:b"));
         StepTimeLimitSettings.KeyOfStep("Test.Flow", steps[0]).Should().Be(keys[0], "a saved value must be found again");
+    }
+
+    /// <summary>The console reads the description from the answer of the API. One that it refuses leaves the whole page empty.</summary>
+    [Fact]
+    public void Their_descriptions_can_be_sent_to_the_console()
+    {
+        var sent = StepTimeLimitSettings.For([new TestModule("Test.A", ["Load", "Load / check"])]).Select(s => s.Input!).ToList();
+
+        sent.Should().HaveCount(3).And.NotContainNulls();
+        foreach (var input in sent)
+            JsonSerializer.Deserialize<InputField>(JsonSerializer.Serialize(input)).Should().BeEquivalentTo(input);
     }
 
     [Fact]

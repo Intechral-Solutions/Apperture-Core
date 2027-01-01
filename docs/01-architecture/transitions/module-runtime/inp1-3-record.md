@@ -51,7 +51,7 @@
 
 ## 4. Regression and mutation evidence
 
-57 versions of the code were made, each with one rule deliberately broken, and the tests for that rule were run against each. A test caught every one at `2ec009dd`. They cover what counts as entered, clocks, secrets, the question before leaving, lists and rows, the input file, its schema and the faults that stop a host.
+59 versions of the code were made, each with one rule deliberately broken, and the tests for that rule were run against each. A test caught every one: 56 at `2ec009dd`, and the 3 about redrawing a control at `0e9aa12b`. They cover what counts as entered, clocks, secrets, the question before leaving, lists and rows, the input file, its schema and the faults that stop a host.
 
 @@RUNS@@
 

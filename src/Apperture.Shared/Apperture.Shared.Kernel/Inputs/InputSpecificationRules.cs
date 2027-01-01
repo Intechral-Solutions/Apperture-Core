@@ -37,17 +37,19 @@ internal static class InputSpecificationRules
             if (!seen.Add(name))
                 yield return Fault("is declared more than once. Names that differ only in capital letters count as the same.");
 
-            if (!Enum.IsDefined(field.Type))
-            {
-                yield return Fault("has a type that Apperture does not know.");
-                continue;
-            }
-
-            foreach (var message in FieldFaults(field))
-                yield return Fault(message);
+            foreach (var fault in FaultsApartFromName(field))
+                yield return fault;
 
             InputProblem Fault(string message) => new(name, $"Input '{name}' {message}");
         }
+    }
+
+    /// <summary>What is wrong with an input on its own, whatever it is called.</summary>
+    public static IEnumerable<InputProblem> FaultsApartFromName(InputField field)
+    {
+        var name = field.Name ?? "";
+        var messages = Enum.IsDefined(field.Type) ? FieldFaults(field) : ["has a type that Apperture does not know."];
+        return messages.Select(message => new InputProblem(name, $"Input '{name}' {message}"));
     }
 
     private static IEnumerable<string> GroupFaults(InputSpecification spec)
