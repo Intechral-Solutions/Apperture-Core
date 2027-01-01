@@ -66,6 +66,7 @@ Reviewers who did not write the code read it, each time from an exact commit.
 | `240ee626` (input file, lists, rows) | Nothing blocking, 6 serious and 9 minor findings. Among them: a step could not read a choice that a file had taken away since, a cleared cell did not take the default of its column, and a saved column that no longer exists was not shown |
 | `98c9094d` (fixes) | 1 serious and 6 smaller findings. A faulty class of rows with a default row stopped the check instead of being listed |
 | `57676498` (the last changes, and the merge with SDK-8.2c, NAV-2.8 and the .NET update) | 2 serious and 2 minor findings. A setting with many values could not be saved, because its column held 512 characters. A control could keep showing an old value on a page that does not draw itself again after a change. No current page is like that |
+| `0e9aa12b` (fixes) | Nothing serious, 4 minor findings: one missing test, since added, and three remarks that needed no change |
 
 All are fixed, except one deliberate choice among the smaller findings of `d75fdb5a`. Most have a test.
 

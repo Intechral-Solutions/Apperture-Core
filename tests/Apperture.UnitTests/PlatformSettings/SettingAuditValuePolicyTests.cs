@@ -96,6 +96,20 @@ public sealed class SettingAuditValuePolicyTests
         sensitive.Should().OnlyContain(d => !PlatformSettingAuditValues.RecordsValue(d));
     }
 
+    [Fact]
+    public void A_recorded_value_longer_than_an_audit_row_takes_is_cut_between_characters()
+    {
+        const int max = PlatformSettingAuditValues.MaxLength;
+        const string pair = "\U0001F600";
+        var definition = Def(PlatformSettingValueType.String, PlatformSettingAuditValuePolicy.Record);
+        string? Shown(string value) => PlatformSettingAuditValues.DisplayOrNull(definition, value);
+
+        Shown(new string('a', max)).Should().Be(new string('a', max), "it fits");
+        Shown(new string('a', max + 1)).Should().Be(new string('a', max - 1) + "…");
+        Shown(new string('a', max - 2) + pair + "b").Should().Be(new string('a', max - 2) + "…", "half a character cannot be shown");
+        Shown(new string('a', max - 3) + pair + "bb").Should().Be(new string('a', max - 3) + pair + "…", "this one fits whole");
+    }
+
     [Theory]
     [InlineData(InputType.Text, false)]
     [InlineData(InputType.LongText, false)]
