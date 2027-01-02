@@ -9,6 +9,7 @@ using Apperture.Core.Domain.Procedures;
 using Apperture.RuntimeHost.Windows.WorkerHost;
 using Apperture.RuntimePlane.Abstractions;
 using Apperture.Shared.Kernel.Inputs;
+using Apperture.TestFixtures.UnusedInputFile;
 using Apperture.UnitTests.Inputs;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,6 +95,20 @@ public sealed class IntegrationConfigurationTests
             .Contain("module 'Test.Two': Setting 'test.folder' has the same name as a setting of module 'Test.One'");
     }
 
+    /// <summary>That assembly may serve modules that this host does not have, so only a file without any class is certainly wrong.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_files_beside_a_class_of_another_assembly_are_looked_at_too(bool onlyRows)
+    {
+        var configuration = onlyRows ? IntegrationConfiguration.Empty.WithSettings<RowsFromElsewhere>() : IntegrationConfiguration.Empty.WithSettings<NarrowedInputs>();
+
+        var validate = () => IntegrationConfigurationValidator.ThrowIfInvalid([new ConfiguredModule("Test.One", configuration)]);
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("assembly 'UnusedInputFile': The input file").And.Contain("misspelt.inputs.json").And.NotContain("narrowed.inputs.json");
+    }
+
     [Fact]
     public void Every_shipped_module_is_sound()
     {
@@ -151,6 +166,11 @@ public sealed class IntegrationConfigurationTests
             "unknown-procedure" => empty.ForProcedure("Test.One.procedures.other", _ => { }),
             _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, null),
         };
+    }
+
+    private sealed class RowsFromElsewhere
+    {
+        public IReadOnlyList<FaultyLine>? Lines { get; init; }
     }
 
     private sealed class FolderSettings

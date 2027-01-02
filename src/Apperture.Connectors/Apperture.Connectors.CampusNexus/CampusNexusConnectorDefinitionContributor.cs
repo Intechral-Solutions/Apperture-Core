@@ -1,5 +1,6 @@
 using Apperture.Core.Application.Services;
 using Apperture.Core.Domain.Connector;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Connectors.CampusNexus;
 
@@ -30,12 +31,12 @@ public sealed class CampusNexusConnectorDefinitionContributor : IConnectorDefini
                     "BaseUrl",
                     "API base URL",
                     false,
-                    "Root URL for the tenant API (e.g. https://tenant.example.edu/CampusNexus)."),
+                    "Root URL for the tenant API (e.g. https://tenant.example.edu/CampusNexus).") { Type = InputType.WebAddress },
                 new ConnectionFieldDescriptor(
                     "AuthMode",
                     "Authentication mode",
                     false,
-                    "ApiKey or Basic."),
+                    "How requests identify themselves.") { Type = InputType.Choice, Choices = [new("ApiKey", "API key"), new("Basic", "User name and password")] },
                 new ConnectionFieldDescriptor(
                     "ApiKey",
                     "API key",

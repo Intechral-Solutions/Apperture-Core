@@ -2,6 +2,7 @@ using Apperture.Core.Domain.Navigation;
 using System.Text.Json.Serialization;
 using Apperture.Core.Domain.ResourceContexts;
 using Apperture.RuntimePlane.Abstractions;
+using Apperture.Shared.Kernel.Inputs;
 
 namespace Apperture.Management.Client;
 
@@ -1331,7 +1332,9 @@ public sealed record PlatformSettingResolvedDto(
     bool IsSecretConfigured = false,
     bool HasPlatformOverride = false,
     string? Problem = null,
-    bool IsAdvanced = false);
+    bool IsAdvanced = false,
+    InputField? Input = null,
+    InputPlacement? Placement = null);
 
 public sealed record UpdatePlatformSettingRequest(
     string? Value = null,
@@ -1456,7 +1459,8 @@ public sealed record ConnectionFieldCatalogDto(
     string DisplayName,
     bool IsSecret,
     string? Description,
-    bool IsRequired = false);
+    bool IsRequired = false,
+    InputField? Input = null);
 
 /// <summary>Connector definition catalog entry (shape of connections, not operations). Epic 52.</summary>
 public sealed record ConnectorDefinitionCatalogDto(
@@ -1874,22 +1878,7 @@ public sealed record OperationDefinitionDto(
     string? Description,
     string Category,
     bool CanStart,
-    OperationInputSchema? InputSchema);
-
-public sealed record OperationInputSchema(IReadOnlyList<OperationInputFieldDto> Fields);
-
-public sealed record OperationInputFieldDto(
-    string Key,
-    string Type,
-    string Label,
-    string? HelpText,
-    bool Required,
-    string? DefaultValue,
-    int Order,
-    IReadOnlyList<string>? AllowedValues,
-    decimal? Min,
-    decimal? Max,
-    int? MaxLength);
+    InputSpecification? Inputs);
 
 public sealed record RetryRunResult(
     string OriginalRunId,

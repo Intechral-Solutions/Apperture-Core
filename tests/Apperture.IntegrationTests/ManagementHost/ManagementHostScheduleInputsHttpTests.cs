@@ -144,9 +144,9 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         using var client = await SchedulerAsync();
 
         using var form = await JsonAsync(await client.GetAsync($"/api/integrations/{integrationId}/procedures/{Greet}"));
-        var field = form.RootElement.GetProperty("parameterFields").EnumerateArray().Single(f => f.GetProperty("key").GetString() == "emitDemoPlatformEvent");
-        field.GetProperty("defaultJson").GetString().Should().Be("false");
-        field.GetProperty("defaultSource").GetString().Should().Be(InputSources.Setting);
+        var start = form.RootElement.GetProperty("startingValues").GetProperty("emitDemoPlatformEvent");
+        start.GetProperty("value").GetBoolean().Should().BeFalse();
+        start.GetProperty("source").GetString().Should().Be(InputSources.Setting);
 
         var sources = await LaunchAsync(new Dictionary<string, object?> { ["name"] = "Ada" });
         sources["name"].Should().Be(("Ada", InputSources.Entered));
@@ -167,6 +167,28 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         }
     }
 
+    /// <summary>A yes or no that equals the setting stays fixed, and goes back to following it on request.</summary>
+    [Fact]
+    public async Task A_yes_or_no_on_a_schedule_can_be_fixed_and_can_follow_the_setting_again()
+    {
+        var integrationId = await NewIntegrationAsync();
+        await SaveSettingAsync(integrationId, Emit, "false");
+        using var client = await SchedulerAsync();
+        var id = await CreateAsync(client, integrationId, new { name = "Ada", emitDemoPlatformEvent = false });
+        (await SavedAsync()).Should().BeEquivalentTo("name", "emitDemoPlatformEvent");
+
+        var change = await client.PatchAsJsonAsync($"/api/schedules/{id}", new { inputs = new Dictionary<string, object?> { ["emitDemoPlatformEvent"] = null } });
+
+        change.StatusCode.Should().Be(HttpStatusCode.OK, await change.Content.ReadAsStringAsync());
+        (await SavedAsync()).Should().BeEquivalentTo("name");
+
+        async Task<string[]> SavedAsync()
+        {
+            using var detail = await JsonAsync(await client.GetAsync($"/api/schedules/{id}"));
+            return detail.RootElement.GetProperty("inputs").EnumerateObject().Select(p => p.Name).ToArray();
+        }
+    }
+
     [Fact]
     public async Task A_saved_setting_that_cannot_be_used_is_named_in_the_form_and_refuses_the_start()
     {
@@ -175,7 +197,7 @@ public sealed class ManagementHostScheduleInputsHttpTests(ManagementHostGovernan
         using var client = await SchedulerAsync();
 
         using var form = await JsonAsync(await client.GetAsync($"/api/integrations/{integrationId}/procedures/{Greet}"));
-        form.RootElement.GetProperty("parameterFields").EnumerateArray().Single(f => f.GetProperty("key").GetString() == "emitDemoPlatformEvent")
+        form.RootElement.GetProperty("startingValues").GetProperty("emitDemoPlatformEvent")
             .GetProperty("problem").GetString().Should().Contain(Emit);
         var launch = await client.PostAsJsonAsync($"/api/integrations/{integrationId}/procedures/{Greet}/launch", new { parameters = new { name = "Ada" } });
 

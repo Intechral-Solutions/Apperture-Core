@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Globalization;
+using System.Net.Mail;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -6,15 +8,24 @@ using System.Text.Json;
 namespace Apperture.Shared.Kernel.Inputs;
 
 /// <summary>A class read once: its specification, and which property receives each input.</summary>
-internal sealed record InputClassPlan(InputSpecification Specification, IReadOnlyList<(InputField Field, PropertyInfo Property)> Bindings);
+internal sealed record InputClassPlan(
+    InputSpecification Specification,
+    IReadOnlyList<(InputField Field, PropertyInfo Property)> Bindings,
+    IReadOnlyList<InputProblem> ReaderFaults);
 
 /// <summary>Reads an input class. Every fault becomes part of the specification, so that all of them can be reported together.</summary>
 internal static class InputClassReader
 {
-    public static InputClassPlan Read(Type type)
+    public static InputClassPlan Read(Type type) => Read(type, isRow: false);
+
+    /// <summary>A class whose properties are the columns of a table.</summary>
+    public static InputClassPlan ReadRow(Type type) => Read(type, isRow: true);
+
+    private static InputClassPlan Read(Type type, bool isRow)
     {
         var faults = new List<InputProblem>();
-        var bindings = new List<(InputField, PropertyInfo)>();
+        var bindings = new List<(InputField Field, PropertyInfo Property)>();
+        var settings = new Dictionary<string, InputField>(StringComparer.Ordinal);
         var spec = type.GetCustomAttribute<InputSpecAttribute>();
 
         var sample = CreateSample(type, faults);
@@ -23,15 +34,49 @@ internal static class InputClassReader
             var nullability = new NullabilityInfoContext();
             foreach (var property in InputProperties(type, faults))
             {
-                if (ReadField(property, sample, nullability, faults) is { } field)
+                if (ReadField(property, sample, nullability, faults, settings, isRow) is { } field)
                     bindings.Add((field, property));
             }
         }
 
+        var id = IdOf(type);
+        IReadOnlyList<InputField> fields = bindings.Select(b => b.Field).ToList();
+        IReadOnlyList<InputGroup> groups = [];
+        var version = spec?.Version ?? 1;
+        var before = fields.ToDictionaryByName();
+        var file = isRow ? null : InputFiles.Find(type.Assembly, id);
+        if (file is { } found)
+        {
+            (fields, groups) = InputFile.Apply(id, version, fields, found.Json, found.Name, faults);
+            bindings = bindings.Select((b, i) => (fields[i], b.Property)).ToList();
+        }
+
+        // Compared last, because a file may have made the input stricter than its setting.
+        foreach (var field in fields)
+        {
+            if (!settings.TryGetValue(field.Name, out var setting))
+                continue;
+            var own = before.GetValueOrDefault(field.Name)?.FindSettingFaults(setting) ?? [];
+            faults.AddRange(field.FindSettingFaults(setting)
+                .Select(m => new InputProblem(field.Name, own.Contains(m) ? m : $"The input file '{file?.Name}' has a fault. {m}")));
+        }
+
+        var rowClasses = bindings.Where(b => b.Field.Type == InputType.Rows).Select(b => InputCollectionTypes.ElementOf(b.Property.PropertyType)!).ToList();
         return new InputClassPlan(
-            new InputSpecification(spec?.Id ?? type.FullName ?? type.Name, spec?.Version ?? 1, bindings.Select(b => b.Item1), faults),
-            bindings);
+            new InputSpecification(id, version, fields, groups, faults, rulesChecked: file is not null) { Class = type, RowClasses = rowClasses },
+            bindings,
+            faults);
     }
+
+    /// <summary>The first of each name. Names used twice are reported by the rules.</summary>
+    private static Dictionary<string, InputField> ToDictionaryByName(this IEnumerable<InputField> fields) =>
+        fields.GroupBy(f => f.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+    private static string IdOf(Type type) => type.GetCustomAttribute<InputSpecAttribute>()?.Id ?? type.FullName ?? type.Name;
+
+    /// <summary>The id of every class in an assembly that could describe inputs.</summary>
+    public static IReadOnlySet<string> IdsIn(Assembly assembly) =>
+        InputFiles.ClassesIn(assembly, out _).Select(IdOf).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A fresh instance shows the starting value of each property, which is the default the author wrote.</summary>
     private static object? CreateSample(Type type, List<InputProblem> faults)
@@ -83,7 +128,19 @@ internal static class InputClassReader
         }
     }
 
-    private static InputField? ReadField(PropertyInfo property, object sample, NullabilityInfoContext nullability, List<InputProblem> faults)
+    /// <param name="property">The property that receives the input.</param>
+    /// <param name="sample">A fresh instance of its class.</param>
+    /// <param name="nullability">Tells whether the property may be null.</param>
+    /// <param name="faults">Receives what is wrong.</param>
+    /// <param name="settings">Receives the setting that the input takes its value from.</param>
+    /// <param name="isRow">The property is a column of a table.</param>
+    private static InputField? ReadField(
+        PropertyInfo property,
+        object sample,
+        NullabilityInfoContext nullability,
+        List<InputProblem> faults,
+        Dictionary<string, InputField> settings,
+        bool isRow)
     {
         var name = NameOf(property);
         var input = property.GetCustomAttribute<InputAttribute>();
@@ -92,17 +149,37 @@ internal static class InputClassReader
         var choices = property.GetCustomAttribute<InputChoicesAttribute>();
         var valueType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
 
-        if (TypeOf(valueType, input?.LongText == true, choices is not null) is not { } type)
+        var items = property.GetCustomAttribute<InputItemsAttribute>();
+        var money = property.GetCustomAttribute<InputMoneyAttribute>();
+        // A list is described by the type of its values.
+        var element = InputCollectionTypes.ElementOf(valueType);
+        var oneType = element ?? valueType;
+        var one = TypeOf(oneType, input?.LongText == true, choices is not null, money is not null);
+        InputClassPlan? row = null;
+        if (element is not null && one is null && !isRow && CanDescribeRow(element))
+            row = InputSpecification.RowPlanFor(element);
+
+        InputType? found = element is null ? one
+            : isRow ? null
+            : row is not null ? InputType.Rows
+            : one == InputType.Choice ? InputType.SeveralChoices
+            : one is { } listed && InputStructures.CanBeListed(listed) ? InputType.List : null;
+        if (found is not { } type)
         {
-            faults.Add(new InputProblem(name, $"Input '{name}' has the type {valueType.Name}, which is not supported.{Hint(valueType)}"));
+            faults.Add(new InputProblem(name, $"Input '{name}' has the type {valueType.Name}, which is not supported{(isRow ? " in a table" : "")}.{Hint(oneType)}"));
             return null;
         }
 
+        if (row is not null)
+            faults.AddRange(row.ReaderFaults.Select(f => new InputProblem(name, $"Input '{name}' has a faulty column. {f.Message}")));
+
         if (input?.LongText == true && type != InputType.LongText)
             faults.Add(new InputProblem(name, $"Input '{name}' asks for long text, but it is not plain text."));
-        if (choices is not null && type != InputType.Choice)
+        if (money is not null && one != InputType.Money)
+            faults.Add(new InputProblem(name, $"Input '{name}' has a currency, which only a decimal property supports."));
+        if (choices is not null && one != InputType.Choice)
             faults.Add(new InputProblem(name, $"Input '{name}' lists choices, which only a text property supports."));
-        if (choices is not null && valueType.IsEnum)
+        if (choices is not null && oneType.IsEnum)
             faults.Add(new InputProblem(name, $"Input '{name}' lists choices, but its enum already does."));
 
         var mandatory = property.IsDefined(typeof(RequiredMemberAttribute));
@@ -113,20 +190,23 @@ internal static class InputClassReader
 
         // An untouched starting value (0, or an empty text) is not a default: the author did not choose it, so the operator must.
         object? startingValue = null;
+        object? start = null;
         try
         {
             startingValue = mandatory ? null : property.GetValue(sample);
+            // This reads the properties of a default row, which can fail too.
+            start = Canonical(startingValue);
         }
         catch (TargetInvocationException ex)
         {
             faults.Add(new InputProblem(name, $"Input '{name}' cannot be described, because reading its starting value failed: {ex.InnerException?.Message}"));
         }
 
-        var start = Canonical(startingValue);
-        var untouched = (start is string { Length: 0 } && type != InputType.Secret)
+        var isEmpty = start is string { Length: 0 } or InputList { Count: 0 };
+        var untouched = (isEmpty && type != InputType.Secret)
             || (start is not null && !canBeNull && valueType.IsValueType && Equals(startingValue, Activator.CreateInstance(valueType)));
         var optional = canBeNull || input?.Optional == true || type == InputType.YesNo;
-        var @default = untouched && (!optional || start is string) ? null : start;
+        var @default = untouched && (!optional || isEmpty) ? null : start;
         var setting = LinkedSetting(property, name, faults);
 
         // An input that states no default of its own takes the setting's, so the description alone says what a run will use.
@@ -141,18 +221,24 @@ internal static class InputClassReader
             Help = input?.Help,
             Required = (mandatory || !optional) && @default is null,
             Default = @default,
-            Min = Limit(name, valueType, type, range?.Min, "smallest", faults) ?? NarrowestWhole(valueType, "MinValue"),
-            Max = Limit(name, valueType, type, range?.Max, "largest", faults) ?? NarrowestWhole(valueType, "MaxValue"),
+            Min = Limit(name, oneType, one ?? type, range?.Min, "smallest", faults) ?? NarrowestWhole(oneType, "MinValue"),
+            Max = Limit(name, oneType, one ?? type, range?.Max, "largest", faults) ?? NarrowestWhole(oneType, "MaxValue"),
             MinLength = length is { Min: not 0 } ? length.Min : null,
             MaxLength = length?.Max,
-            Choices = valueType.IsEnum
-                ? Enum.GetNames(valueType).Select(n => new InputChoice(n)).ToList()
-                : type == InputType.Choice ? choices!.Values.Select(v => new InputChoice(v)).ToList() : [],
+            Currency = money?.Currency,
+            Decimals = money?.Decimals,
+            ItemType = type == InputType.List ? one : null,
+            MinItems = items is { Min: not 0 } ? items.Min : null,
+            MaxItems = items?.Max,
+            Columns = row?.Specification.Fields ?? [],
+            Choices = oneType.IsEnum
+                ? Enum.GetNames(oneType).Select(n => new InputChoice(n)).ToList()
+                : one == InputType.Choice ? choices!.Values.Select(v => new InputChoice(v)).ToList() : [],
             PlatformSupplied = input?.PlatformSupplied == true,
             FromSetting = setting?.Name,
         };
         if (setting is not null)
-            faults.AddRange(field.FindSettingFaults(setting).Select(m => new InputProblem(name, m)));
+            settings[name] = setting;
         return field;
     }
 
@@ -166,20 +252,31 @@ internal static class InputClassReader
         var ignored = new List<InputProblem>();
         var target = link.Settings?.GetProperty(link.Property ?? "", BindingFlags.Public | BindingFlags.Instance);
         var sample = target is null || target.IsDefined(typeof(FromSettingAttribute)) ? null : CreateSample(link.Settings!, ignored);
-        var setting = sample is null ? null : ReadField(target!, sample, new NullabilityInfoContext(), ignored);
+        var setting = sample is null ? null : ReadField(target!, sample, new NullabilityInfoContext(), ignored, [], isRow: false);
+        if (setting is not null)
+        {
+            if (InputFiles.Find(link.Settings!.Assembly, IdOf(link.Settings)) is { } file)
+                setting = InputFile.ApplyToOne(setting, file.Json, file.Name);
+        }
+
         if (setting is null)
             faults.Add(new InputProblem(name, $"Input '{name}' takes its value from the setting '{link.Settings?.Name}.{link.Property}', which is not a setting that can be read."));
         return setting;
     }
 
-    private static InputType? TypeOf(Type type, bool longText, bool hasChoices)
+    /// <summary>A plain class of the module. The types of .NET itself are never a row.</summary>
+    private static bool CanDescribeRow(Type type) =>
+        type is { IsClass: true, IsAbstract: false, IsArray: false } && type.Namespace is not "System" && type.Namespace?.StartsWith("System.", StringComparison.Ordinal) != true
+        && type != typeof(SecretInput) && type.GetConstructor(Type.EmptyTypes) is not null;
+
+    private static InputType? TypeOf(Type type, bool longText, bool hasChoices, bool isMoney)
     {
         if (type == typeof(string))
             return hasChoices ? InputType.Choice : longText ? InputType.LongText : InputType.Text;
         if (type == typeof(long) || type == typeof(int) || type == typeof(short) || type == typeof(byte))
             return InputType.WholeNumber;
         if (type == typeof(decimal))
-            return InputType.Decimal;
+            return isMoney ? InputType.Money : InputType.Decimal;
         if (type == typeof(bool))
             return InputType.YesNo;
         if (type == typeof(DateOnly))
@@ -192,6 +289,8 @@ internal static class InputClassReader
             return InputType.Duration;
         if (type == typeof(Uri))
             return InputType.WebAddress;
+        if (type == typeof(MailAddress))
+            return InputType.EmailAddress;
         if (type == typeof(TimeZoneInfo))
             return InputType.TimeZone;
         if (type == typeof(SecretInput))
@@ -242,10 +341,23 @@ internal static class InputClassReader
             Enum => value.ToString(),
             Uri address => address.OriginalString,
             TimeZoneInfo zone => zone.Id,
+            MailAddress address => address.Address,
             // Reported as a fault: a secret has no default.
             SecretInput => "",
+            string => value,
+            IEnumerable list => new InputList(list.Cast<object?>().Select(CanonicalItem).OfType<object>()),
             _ => value,
         };
+
+    private static object? CanonicalItem(object? item) =>
+        item is null || !CanDescribeRow(item.GetType())
+            ? Canonical(item)
+            : new InputRow(InputSpecification.RowPlanFor(item.GetType()).Bindings
+                // An empty cell takes the default of its column, as it does when an operator leaves it empty.
+                .Select(b => (b.Field.Name, Value: Canonical(b.Property.GetValue(item)) is { } cell and not "" ? cell : b.Field.Default))
+                // A name that is used twice is reported by the rules.
+                .DistinctBy(c => c.Name, StringComparer.Ordinal)
+                .ToDictionary(c => c.Name, c => c.Value, StringComparer.Ordinal));
 
     public static string NameOf(PropertyInfo property) =>
         property.GetCustomAttribute<InputAttribute>()?.Name ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name);

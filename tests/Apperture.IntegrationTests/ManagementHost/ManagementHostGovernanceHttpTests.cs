@@ -1264,7 +1264,7 @@ public sealed class ManagementHostGovernanceHttpTests
         using var doc = JsonDocument.Parse(json);
         doc.RootElement.GetProperty("launchKind").GetString().Should().Be("operation");
         doc.RootElement.GetProperty("targetDefinitionId").GetString().Should().Be("Sample.HelloWorld.DoWork");
-        doc.RootElement.GetProperty("parameterFields").ValueKind.Should().Be(JsonValueKind.Array);
+        doc.RootElement.GetProperty("startingValues").ValueKind.Should().Be(JsonValueKind.Object);
     }
 
     [Fact]

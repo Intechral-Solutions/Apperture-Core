@@ -1,7 +1,17 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Text.Json.Serialization;
 
 namespace Apperture.Shared.Kernel.Inputs;
+
+/// <summary>Inputs that belong together on a form, by name.</summary>
+public sealed record InputGroup(string Title, IReadOnlyList<string> Fields, string? Help = null);
+
+/// <summary>One part of a form. The title is null when the form is not divided.</summary>
+public sealed record InputSection(string? Title, string? Help, IReadOnlyList<InputField> Fields);
+
+/// <summary>Where one input stands on a page that shows each on its own: its section, and its place among all inputs.</summary>
+public sealed record InputPlacement(string Title, string? Help, int Order);
 
 /// <summary>
 /// Everything Apperture needs to ask for a set of values and to check them. One description serves the form, the server check
@@ -11,24 +21,37 @@ namespace Apperture.Shared.Kernel.Inputs;
 /// A faulty description does not throw while it is being built, because only the caller knows which module and procedure it
 /// belongs to. It lists its <see cref="Faults"/>, hosts refuse to start on them, and it cannot be used to check anything.
 /// </remarks>
+[JsonConverter(typeof(InputSpecificationJsonConverter))]
 public sealed class InputSpecification : IEquatable<InputSpecification>
 {
     private static readonly ConcurrentDictionary<Type, InputClassPlan> Plans = new();
+    private static readonly ConcurrentDictionary<Type, InputClassPlan> RowPlans = new();
 
     private readonly Dictionary<string, InputField> _byName = new(StringComparer.Ordinal);
     private string? _json;
 
-    public InputSpecification(string id, int version, IEnumerable<InputField> fields)
-        : this(id, version, fields, [])
+    /// <param name="id">The name of the description.</param>
+    /// <param name="version">Raised when saved values may no longer fit.</param>
+    /// <param name="fields">The inputs.</param>
+    /// <param name="groups">Titles for the form. Grouped inputs come first, in the order of the groups.</param>
+    public InputSpecification(string id, int version, IEnumerable<InputField> fields, IEnumerable<InputGroup>? groups = null)
+        : this(id, version, fields, groups ?? [], [], rulesChecked: false)
     {
     }
 
-    internal InputSpecification(string id, int version, IEnumerable<InputField> fields, IReadOnlyList<InputProblem> readerFaults)
+    /// <param name="id">The name of the description.</param>
+    /// <param name="version">Raised when saved values may no longer fit.</param>
+    /// <param name="fields">The inputs.</param>
+    /// <param name="groups">Titles for the form.</param>
+    /// <param name="readerFaults">What was wrong with the class or the text that this was read from.</param>
+    /// <param name="rulesChecked">What the general rules find is among <paramref name="readerFaults"/> already.</param>
+    internal InputSpecification(string id, int version, IEnumerable<InputField> fields, IEnumerable<InputGroup> groups, IReadOnlyList<InputProblem> readerFaults, bool rulesChecked)
     {
         Id = id;
         Version = version;
-        Fields = fields.ToList().AsReadOnly();
-        Faults = [.. readerFaults, .. InputSpecificationRules.FindFaults(this)];
+        Groups = groups.ToList().AsReadOnly();
+        Fields = InGroupOrder(fields.ToList()).AsReadOnly();
+        Faults = rulesChecked ? [.. readerFaults] : [.. readerFaults, .. InputSpecificationRules.FindFaults(this)];
         foreach (var field in Fields)
             _byName.TryAdd(field.Name ?? "", field);
     }
@@ -39,6 +62,36 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
 
     /// <summary>The inputs in the order they are asked for.</summary>
     public IReadOnlyList<InputField> Fields { get; }
+
+    /// <summary>How the form groups the inputs. Empty when it shows one list.</summary>
+    public IReadOnlyList<InputGroup> Groups { get; }
+
+    /// <summary>
+    /// The form from top to bottom. Inputs that no group names come last under "Other", so that a new input is never left out by
+    /// mistake. Without groups there is one section without a title.
+    /// </summary>
+    public IReadOnlyList<InputSection> Sections
+    {
+        get
+        {
+            if (Groups.Count == 0)
+                return [new InputSection(null, null, Fields)];
+            var sections = Groups.Select(g => new InputSection(g.Title, g.Help, g.Fields.Select(Find).OfType<InputField>().ToList())).ToList();
+            var rest = Fields.Where(f => !Groups.Any(g => g.Fields.Contains(f.Name))).ToList();
+            if (rest.Count > 0)
+                sections.Add(new InputSection(RestTitle, null, rest));
+            return sections;
+        }
+    }
+
+    /// <summary>The title above the inputs that no group names.</summary>
+    internal const string RestTitle = "Other";
+
+    /// <summary>The class that this was read from. Null when it was made in another way.</summary>
+    internal Type? Class { get; init; }
+
+    /// <summary>The classes that describe the columns of its tables.</summary>
+    internal IReadOnlyList<Type> RowClasses { get; init; } = [];
 
     /// <summary>What is wrong with this description. Empty for a usable one.</summary>
     public IReadOnlyList<InputProblem> Faults { get; }
@@ -59,11 +112,39 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
     /// <summary>Reads a saved specification. A faulty one is refused with every fault named.</summary>
     public static InputSpecification FromJson(string json) => InputSpecificationJson.Read(json);
 
+    /// <summary>
+    /// The same specification with the groups, wording and tighter limits of an input file. What is wrong with the file is among
+    /// the <see cref="Faults"/> of the result.
+    /// </summary>
+    /// <param name="json">The text of the file.</param>
+    /// <param name="fileName">What the faults call it.</param>
+    public InputSpecification WithFile(string json, string fileName)
+    {
+        ThrowIfFaulty();
+        var faults = new List<InputProblem>();
+        var (fields, groups) = InputFile.Apply(Id, Version, Fields, json, fileName, faults);
+        return new InputSpecification(Id, Version, fields, groups, faults, rulesChecked: true) { Class = Class, RowClasses = RowClasses };
+    }
+
     public string ToJson()
     {
         ThrowIfFaulty();
         return _json ??= InputSpecificationJson.Write(this);
     }
+
+    /// <summary>The same specification with only the inputs a person can fill in.</summary>
+    public InputSpecification ForOperator() =>
+        Fields.Any(f => f.PlatformSupplied)
+            ? new InputSpecification(
+                Id,
+                Version,
+                Fields.Where(f => !f.PlatformSupplied),
+                Groups.Select(g => g with { Fields = g.Fields.Where(n => Find(n) is { PlatformSupplied: false }).ToList() }).Where(g => g.Fields.Count > 0))
+            {
+                Class = Class,
+                RowClasses = RowClasses,
+            }
+            : this;
 
     public InputField? Find(string name) => _byName.GetValueOrDefault(name);
 
@@ -109,7 +190,7 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
                 continue;
 
             given.TryGetValue(field.Name, out var raw);
-            if (!field.TryRead(raw, options.ApplyLimits, out var value, out var problem))
+            if (!field.TryRead(raw, options, out var value, out var problem))
             {
                 problems.Add(problem!);
                 continue;
@@ -160,13 +241,23 @@ public sealed class InputSpecification : IEquatable<InputSpecification>
 
     public override int GetHashCode() => HashCode.Combine(Id, Version, Fields.Count);
 
+    /// <summary>Problems are then reported from the top of the form to the bottom.</summary>
+    private List<InputField> InGroupOrder(List<InputField> fields)
+    {
+        var order = Groups.SelectMany(g => g.Fields).ToList();
+        return fields.OrderBy(f => order.IndexOf(f.Name) is var at and >= 0 ? at : int.MaxValue).ToList();
+    }
+
+    /// <summary>A class that describes the columns of a table.</summary>
+    internal static InputClassPlan RowPlanFor(Type type) => RowPlans.GetOrAdd(type, InputClassReader.ReadRow);
+
     internal static InputClassPlan PlanFor(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
         return Plans.GetOrAdd(type, InputClassReader.Read);
     }
 
-    internal void ThrowIfFaulty()
+    public void ThrowIfFaulty()
     {
         if (Faults.Count > 0)
         {

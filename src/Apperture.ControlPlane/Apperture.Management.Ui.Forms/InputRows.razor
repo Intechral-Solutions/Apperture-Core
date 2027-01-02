@@ -1,0 +1,216 @@
+@* A table of rows. Every cell is the control of its column's type. It holds no values: it shows Text and reports the whole table after every change. *@
+
+<div id="@Id" class="ui-input-rows" role="group" tabindex="-1" aria-labelledby="@LabelledBy" aria-label="@AriaLabel" aria-describedby="@DescribedBy" @ref="_element">
+    @if (_gone.Count > 0)
+    {
+        <div class="text-xs text-warning mt-1">
+            Saved for columns that no longer exist: @string.Join(", ", _gone).
+            @if (!Disabled)
+            {
+                <button type="button" class="ui-link text-xs" @onclick="RemoveGoneAsync">Remove them</button>
+            }
+        </div>
+    }
+    @if (Field.Columns.Any(c => c.Type == InputType.TimeZone))
+    {
+        <InputZoneNames Id="@(Id + "-zones")" />
+    }
+    @if (_rows.Count > 0)
+    {
+        <div class="ui-data-table mt-1">
+            <table class="ui-data-table__table">
+                <thead>
+                    <tr>
+                        @foreach (var column in Field.Columns)
+                        {
+                            <th scope="col">
+                                @NameOf(column)@(column.Required ? " *" : "")
+                                @if (Hint(column) is { } hint)
+                                {
+                                    <div class="ui-input-rows__hint">@hint</div>
+                                }
+                            </th>
+                        }
+                        <th scope="col"><span class="sr-only">Remove</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < _rows.Count; i++)
+                    {
+                        var at = i;
+                        <tr @key="_keys[at]">
+                            @foreach (var column in Field.Columns)
+                            {
+                                <td>
+                                    <InputControl @ref="_cells[(_keys[at], column.Name)]"
+                                                  Field="column"
+                                                  Id="@($"{Id}-{_keys[at]}-{column.Name}")"
+                                                  Text="@_rows[at].GetValueOrDefault(column.Name, "")"
+                                                  TextChanged="text => SetAsync(at, column.Name, text)"
+                                                  HasProblem="HasProblem && IsWrong(at, column)"
+                                                  DescribedBy="@(HasProblem && IsWrong(at, column) ? DescribedBy : null)"
+                                                  AriaLabel="@($"{NameOf(column)}, row {at + 1}")"
+                                                  Disabled="Disabled"
+                                                  TimeZone="TimeZone"
+                                                  ZoneListId="@(Id + "-zones")" />
+                                    @if (column is { Type: InputType.YesNo, Required: false } && !Disabled && !string.IsNullOrWhiteSpace(_rows[at].GetValueOrDefault(column.Name)))
+                                    {
+                                        @* A button that was chosen cannot be taken back in any other way. *@
+                                        <button type="button" class="ui-link text-xs" aria-label="@($"Clear: {NameOf(column)}, row {at + 1}")" @onclick="() => ClearAsync(at, column)">Clear</button>
+                                    }
+                                </td>
+                            }
+                            <td>
+                                <button type="button" class="ui-link text-xs" aria-label="@($"Remove row {at + 1}")" disabled="@Disabled" @onclick="() => RemoveAsync(at)">Remove</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <button type="button" class="btn btn-secondary text-xs mt-2" disabled="@(Disabled || _rows.Count >= (Field.MaxItems ?? MostRows))" @ref="_add" @onclick="AddAsync">Add a row</button>
+</div>
+
+@code {
+    /// <summary>What the server accepts when the module sets no limit.</summary>
+    private const int MostRows = 1000;
+
+    /// <summary>By the number of the row, because a control is only announced when it is made.</summary>
+    private readonly Dictionary<(int Key, string Column), InputControl> _cells = [];
+
+    /// <summary>A number for each row that stays with it, so that removing a row does not move what the browser holds to another one.</summary>
+    private readonly List<int> _keys = [];
+
+    private IReadOnlyList<IReadOnlyDictionary<string, string>> _rows = [];
+
+    /// <summary>Columns that saved rows have and the module no longer declares. No cell can show them.</summary>
+    private IReadOnlyList<string> _gone = [];
+
+    private ElementReference _element;
+    private ElementReference _add;
+    private int _nextKey;
+    private Func<ValueTask>? _focus;
+
+    [Parameter, EditorRequired] public InputField Field { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    [Parameter] public string Text { get; set; } = "";
+
+    [Parameter] public EventCallback<string> TextChanged { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public bool HasProblem { get; set; }
+
+    [Parameter] public string? DescribedBy { get; set; }
+
+    [Parameter] public string? LabelledBy { get; set; }
+
+    [Parameter] public string? AriaLabel { get; set; }
+
+    [Parameter] public TimeZoneInfo? TimeZone { get; set; }
+
+    /// <summary>Puts the cursor in the first cell with a problem, or else in the first cell. An empty table has only its button.</summary>
+    public ValueTask FocusAsync()
+    {
+        for (var row = 0; row < _rows.Count; row++)
+        {
+            foreach (var column in Field.Columns)
+            {
+                if (IsWrong(row, column))
+                    return FocusCellAsync(row, column);
+            }
+        }
+
+        return _rows.Count > 0 ? FocusCellAsync(0, Field.Columns[0]) : _add.FocusAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        _rows = InputDraft.Rows(Text) ?? [];
+        _gone = _rows.SelectMany(r => r.Keys).Distinct(StringComparer.Ordinal).Where(n => Field.Columns.All(c => c.Name != n)).ToList();
+        while (_keys.Count < _rows.Count)
+            _keys.Add(_nextKey++);
+        _keys.RemoveRange(_rows.Count, _keys.Count - _rows.Count);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus is not { } focus)
+            return;
+        _focus = null;
+        await focus();
+    }
+
+    private ValueTask FocusCellAsync(int row, InputField column) =>
+        row < _rows.Count && _cells.TryGetValue((_keys[row], column.Name), out var cell) ? cell.FocusAsync() : _add.FocusAsync();
+
+    /// <summary>An empty row counts as no row, so nothing is wrong with it.</summary>
+    private bool IsWrong(int row, InputField column)
+    {
+        if (_rows[row].Values.All(string.IsNullOrWhiteSpace))
+            return false;
+        var text = _rows[row].GetValueOrDefault(column.Name, "");
+        return string.IsNullOrWhiteSpace(text) ? column.Required : !column.TryRead(text, out _, out _);
+    }
+
+    private static string NameOf(InputField column) => string.IsNullOrEmpty(column.Label) ? column.Name : column.Label;
+
+    private string? Hint(InputField column)
+    {
+        var zone = TimeZone ?? TimeZoneInfo.Utc;
+        string?[] parts =
+        [
+            column.Help,
+            InputWording.Limits(column, zone),
+            column.Default is null ? null : $"Empty means {InputWording.Show(column, InputField.ToText(column.Default), zone)}.",
+        ];
+        var hint = string.Join(' ', parts.Where(p => !string.IsNullOrEmpty(p)));
+        return hint.Length == 0 ? null : hint;
+    }
+
+    private Task SetAsync(int row, string column, string text)
+    {
+        var rows = _rows.ToList();
+        rows[row] = new Dictionary<string, string>(rows[row], StringComparer.Ordinal) { [column] = text };
+        return ReportAsync(rows);
+    }
+
+    /// <summary>The button goes away with its use, so the cursor moves to the cell.</summary>
+    private Task ClearAsync(int row, InputField column)
+    {
+        _focus = () => FocusCellAsync(row, column);
+        return SetAsync(row, column.Name, "");
+    }
+
+    private Task RemoveGoneAsync()
+    {
+        _focus = FocusAsync;
+        return ReportAsync(_rows.Select(r => (IReadOnlyDictionary<string, string>)r.Where(c => !_gone.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal)).ToList());
+    }
+
+    private Task AddAsync()
+    {
+        var added = _rows.Count;
+        _focus = () => FocusCellAsync(added, Field.Columns[0]);
+        return ReportAsync([.. _rows, new Dictionary<string, string>()]);
+    }
+
+    private Task RemoveAsync(int row)
+    {
+        _keys.RemoveAt(row);
+        _focus = () => _add.FocusAsync();
+        return ReportAsync(_rows.Where((_, i) => i != row).ToList());
+    }
+
+    private Task ReportAsync(IReadOnlyList<IReadOnlyDictionary<string, string>> rows)
+    {
+        // Shown at once: the page may take a moment to pass the text back.
+        _rows = rows;
+        while (_keys.Count < rows.Count)
+            _keys.Add(_nextKey++);
+        return TextChanged.InvokeAsync(InputDraft.Write(rows));
+    }
+}

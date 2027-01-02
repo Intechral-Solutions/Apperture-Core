@@ -81,6 +81,9 @@ public sealed record PlatformSettingDefinition
     /// </summary>
     public InputField? Input { get; init; }
 
+    /// <summary>The group of the setting in the module's input file. Null when the module has no groups.</summary>
+    public InputPlacement? Placement { get; init; }
+
     /// <summary>True when an integration of the module has this setting.</summary>
     public bool AppliesTo(string moduleId) => ModuleId is null || string.Equals(ModuleId, moduleId, StringComparison.Ordinal);
 }

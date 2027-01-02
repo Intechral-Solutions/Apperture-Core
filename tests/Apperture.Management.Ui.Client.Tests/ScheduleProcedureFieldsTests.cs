@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Apperture.Management.Client;
 using Apperture.Management.Ui.Client.Molecules;
+using Apperture.Management.Ui.Client.Services;
 using Apperture.Management.Ui.Shared;
+using Apperture.Shared.Kernel.Inputs;
 using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,19 +16,25 @@ namespace Apperture.Management.Ui.Client.Tests;
 public sealed class ScheduleProcedureFieldsTests : BunitContext
 {
     private readonly Mock<IManagementClient> _client = new();
+    private int _told;
 
     public ScheduleProcedureFieldsTests()
     {
+        JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton(_client.Object);
+        Services.AddSingleton(Mock.Of<IOperatorDisplayTimeZone>(z => z.TimeZoneId == "UTC"));
         IntegrationProcedureItemDto[] procedures = [Item("daily", "Daily files", "flow"), Item("trans", "TRANS files", "flow"), Item("other", "Something else", "other-flow")];
         _client.Setup(c => c.GetIntegrationProceduresAsync("int-1", It.IsAny<CancellationToken>())).ReturnsAsync(new IntegrationProcedureListDto(true, procedures));
         _client.Setup(c => c.GetIntegrationProcedureAsync("int-1", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, string id, CancellationToken _) => new IntegrationProcedureDetailDto(
+            .ReturnsAsync((string _, string id, CancellationToken _) => id == "other" ? new IntegrationProcedureDetailDto(
+                id, "Asks for nothing", null, null, "workflow", "other-flow", true, [], null, new Dictionary<string, InputStartingValueDto>()) : new IntegrationProcedureDetailDto(
                 id, "Procedure " + id, null, null, "workflow", "flow", true, [],
+                new InputSpecification("test", 1,
                 [
-                    new("name", "string", true, null, null, null, null, null, "Name", null),
-                    new("rows", "int", false, null, null, null, null, null, "Most rows", "7", "setting"),
-                ]));
+                    new InputField { Name = "name", Type = InputType.Text, Label = "Name", Required = true },
+                    new InputField { Name = "rows", Type = InputType.WholeNumber, Label = "Most rows" },
+                ]),
+                new Dictionary<string, InputStartingValueDto> { ["rows"] = new(JsonSerializer.SerializeToElement(7), "setting") }));
     }
 
     [Fact]
@@ -45,6 +53,20 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
         fields.Instance.EnteredInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Ada" }, "the setting is looked up at each firing");
     }
 
+    /// <summary>The form of the first procedure is gone, so what is missing in it stops nothing.</summary>
+    [Fact]
+    public async Task Another_procedure_that_asks_for_nothing_can_be_saved()
+    {
+        var fields = Render<ScheduleProcedureFields>(p => p.Add(c => c.IntegrationId, "int-1"));
+        fields.Find("select").Change("daily");
+        fields.WaitForElement("#schedule-input-name");
+
+        fields.Find("select").Change("other");
+
+        fields.FindAll("#schedule-input-name").Should().BeEmpty();
+        (await fields.InvokeAsync(fields.Instance.TrySendAsync)).Should().BeTrue();
+    }
+
     [Fact]
     public void An_older_schedule_offers_only_the_procedures_that_start_what_it_starts()
     {
@@ -60,7 +82,7 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
 
         fields.Instance.ChosenProcedureId.Should().BeNull("the procedure of a schedule cannot be exchanged");
         fields.Instance.ChangedInputs.Should().BeNull();
-        fields.Find("input[type=number]").GetAttribute("value").Should().Be("5");
+        fields.Find("#schedule-input-rows").GetAttribute("value").Should().Be("5");
     }
 
     [Fact]
@@ -68,25 +90,38 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
     {
         var fields = RenderSaved("""{"name":"Ada","rows":5}""");
 
-        fields.Find("input[type=number]").Change("");
+        fields.Find("#schedule-input-rows").Input("");
 
         fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["rows"] = null }, "clearing a value returns it to the setting, and the name is not touched");
     }
 
     /// <summary>Someone who may only manage schedules must still be able to rename this one, so nothing is sent until they ask.</summary>
-    [Theory]
-    [InlineData("""{"name":"Ada","nickname":"A"}""", "nickname")]
-    [InlineData("""{"name":"Ada","rows":"many"}""", "rows")]
-    public void A_saved_value_that_the_procedure_can_no_longer_use_is_named_and_removed_only_on_request(string saved, string name)
+    [Fact]
+    public void A_saved_value_that_the_procedure_no_longer_asks_for_is_named_and_removed_only_on_request()
     {
-        var fields = RenderSaved(saved);
+        var fields = RenderSaved("""{"name":"Ada","nickname":"A"}""");
 
         fields.Instance.ChangedInputs.Should().BeNull();
-        fields.Markup.Should().Contain("can no longer use these saved values: " + name);
-        fields.Find("button").Click();
+        fields.Markup.Should().Contain("no longer asks for these saved values: nickname");
+        var told = _told;
+        fields.FindAll("button").Single(b => b.TextContent == "Remove them").Click();
+        _told.Should().BeGreaterThan(told, "the page has to know that there is something to save");
 
-        fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { [name] = null });
+        fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["nickname"] = null });
         fields.Markup.Should().Contain("are removed when you save");
+    }
+
+    [Fact]
+    public void A_saved_value_that_no_longer_fits_is_shown_in_its_field_and_can_go_back_to_the_setting()
+    {
+        var fields = RenderSaved("""{"name":"Ada","rows":"many"}""");
+
+        fields.Instance.ChangedInputs.Should().BeNull();
+        fields.Find("#schedule-input-rows").GetAttribute("value").Should().Be("many");
+        fields.FindAll(".text-error").Should().ContainSingle();
+        fields.FindAll("button").Single(b => b.TextContent == "Use the setting").Click();
+
+        fields.Instance.ChangedInputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["rows"] = null });
     }
 
     [Fact]
@@ -113,6 +148,7 @@ public sealed class ScheduleProcedureFieldsTests : BunitContext
 
     private IRenderedComponent<ScheduleProcedureFields> RenderSaved(string inputs) => Render<ScheduleProcedureFields>(p => p
         .Add(c => c.IntegrationId, "int-1").Add(c => c.ProcedureId, "daily").Add(c => c.TargetDefinitionId, "flow")
+        .Add(c => c.OnChanged, () => _told++)
         .Add(c => c.SavedInputs, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(inputs)));
 
     private static IntegrationProcedureItemDto Item(string id, string name, string target) => new(id, name, null, null, "workflow", target, true, []);

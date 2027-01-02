@@ -36,6 +36,7 @@
     <Project Path="src/Apperture.ControlPlane/Apperture.Management.Host/Apperture.Management.Host.csproj" />
     <Project Path="src/Apperture.ControlPlane/Apperture.Management.Ui.Client/Apperture.Management.Ui.Client.csproj" />
     <Project Path="src/Apperture.ControlPlane/Apperture.Management.Ui.Server/Apperture.Management.Ui.Server.csproj" />
+    <Project Path="src/Apperture.ControlPlane/Apperture.Management.Ui.Forms/Apperture.Management.Ui.Forms.csproj" />
     <Project Path="src/Apperture.ControlPlane/Apperture.Management.Ui.Shared/Apperture.Management.Ui.Shared.csproj" />
   </Folder>
   <Folder Name="/src/Apperture.Modules/">

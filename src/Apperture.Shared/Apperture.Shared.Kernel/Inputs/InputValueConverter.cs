@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Mail;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -20,6 +21,7 @@ internal static class InputValueConverter
     /// False with a problem when the value cannot be read. True with a null value when nothing was given, which includes blank
     /// text for every type except text itself.
     /// </summary>
+    /// <remarks>For one simple value. <see cref="InputStructures"/> reads the types that hold several.</remarks>
     public static bool TryConvert(InputType type, object? raw, out object? value, out string? problem)
     {
         value = null;
@@ -55,6 +57,9 @@ internal static class InputValueConverter
             case InputType.WebAddress:
                 return TryWebAddress(text, out value, out problem);
 
+            case InputType.EmailAddress:
+                return IsEmailAddress(text) ? Accept(text, out value) : Refuse($"must be {type.ExpectedFormat()}.", out problem);
+
             case InputType.TimeZone:
                 return text is not null && TimeZoneInfo.TryFindSystemTimeZoneById(text, out _)
                     ? Accept(text, out value)
@@ -68,6 +73,7 @@ internal static class InputValueConverter
                 return TryWholeNumber(raw, text, out value, out problem);
 
             case InputType.Decimal:
+            case InputType.Money:
                 return TryDecimal(raw, text, out value, out problem);
 
             case InputType.YesNo:
@@ -135,6 +141,13 @@ internal static class InputValueConverter
         problem = null;
         return Accept(text, out value);
     }
+
+    /// <summary>One plain address. The .NET reader also takes names, comments and quotes, which not every mail system does.</summary>
+    private static bool IsEmailAddress(string? text) =>
+        text is { Length: <= 254 }
+        && !text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '"' or ',' or ';' or '<' or '>' or '(' or ')')
+        && MailAddress.TryCreate(text, out var address)
+        && string.Equals(address.Address, text, StringComparison.Ordinal);
 
     private static bool TryWholeNumber(object raw, string? text, out object? value, out string? problem)
     {

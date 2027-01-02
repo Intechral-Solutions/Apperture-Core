@@ -463,7 +463,7 @@ public sealed class UnifiedControlFacadeTests
             Description: "desc",
             Category: "Command",
             CanStart: true,
-            InputSchema: null);
+            Inputs: null);
 
         var module = new Apperture.ModuleSdk.Abstractions.ModuleManifest(
             Id: "mod-1",

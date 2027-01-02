@@ -4,7 +4,9 @@ using Apperture.Management.Ui.Client.Pages.Runs;
 using Apperture.Management.Ui.Client.Pages.Schedules;
 using Apperture.Management.Ui.Client.Services;
 using Apperture.Management.Ui.Shared;
+using Apperture.Shared.Kernel.Inputs;
 using Bunit;
+using Microsoft.AspNetCore.Components.Routing;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -38,7 +40,12 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
         _client.Setup(c => c.GetIntegrationProcedureAsync("int-1", "daily", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IntegrationProcedureDetailDto(
                 "daily", "Daily files", null, null, "workflow", "flow", true, [],
-                [new("name", "string", true, null, null, null, null, null, "Name", null), new("rows", "int", false, null, null, null, null, null, "Most rows", "7", "setting")]));
+                new InputSpecification("test", 1,
+                [
+                    new InputField { Name = "name", Type = InputType.Text, Label = "Name", Required = true },
+                    new InputField { Name = "rows", Type = InputType.WholeNumber, Label = "Most rows" },
+                ]),
+                new Dictionary<string, InputStartingValueDto> { ["rows"] = new(JsonSerializer.SerializeToElement(7), "setting") }));
     }
 
     /// <summary>Someone else saves other rows, and the page is refreshed, while the name is being edited.</summary>
@@ -57,6 +64,20 @@ public sealed class ScheduleAndRunInputsPageTests : BunitContext
 
         page.WaitForAssertion(() => sent.Should().ContainSingle());
         sent.Should().ContainSingle().Which.Inputs.Should().BeEquivalentTo(new Dictionary<string, object?> { ["name"] = "Bob" });
+    }
+
+    /// <summary>Closing the tab is answered by the browser from what the page said last, so typing must reach the page.</summary>
+    [Fact]
+    public void Typing_an_input_makes_the_browser_ask_before_the_tab_is_closed()
+    {
+        var page = Render<ScheduleDetail>(p => p.Add(c => c.ScheduleId, "s1"));
+        Click(page, "Edit");
+        var name = page.WaitForElement("#schedule-input-name");
+        page.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeFalse();
+
+        name.Input("Bob");
+
+        page.WaitForAssertion(() => page.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeTrue());
     }
 
     [Fact]

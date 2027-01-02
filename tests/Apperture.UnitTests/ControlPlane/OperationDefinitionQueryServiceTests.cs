@@ -30,7 +30,7 @@ public sealed class OperationDefinitionQueryServiceTests
     }
 
     [Fact]
-    public async Task GetAsync_MapsCanStartAndInputSchema()
+    public async Task GetAsync_MapsCanStartAndInputs()
     {
         var inputs = new InputSpecification("test", 1,
         [
@@ -48,11 +48,8 @@ public sealed class OperationDefinitionQueryServiceTests
 
         dto.Should().NotBeNull();
         dto!.CanStart.Should().BeFalse();
-        dto.InputSchema.Should().NotBeNull();
-        dto.InputSchema!.Fields.Select(f => f.Key).Should().Equal(["name", "due"], "Apperture supplies the third value itself");
-        dto.InputSchema.Fields[0].Should().Match<OperationInputFieldDto>(f => f.Required && f.Type == "string" && f.Label == "Name");
-        dto.InputSchema.Fields[1].Should().Match<OperationInputFieldDto>(f => !f.Required && f.Type == "date" && f.DefaultValue == "2026-01-31");
-        dto.InputSchema.Fields[1].HelpText.Should().Be("The last day. Format: yyyy-MM-dd, such as 2026-01-31.");
+        dto.Inputs.Should().NotBeNull();
+        dto.Inputs!.Fields.Should().Equal(inputs.Fields.Take(2), "Apperture supplies the third value itself, and the rest is passed on as the module wrote it");
     }
 
     [Fact]

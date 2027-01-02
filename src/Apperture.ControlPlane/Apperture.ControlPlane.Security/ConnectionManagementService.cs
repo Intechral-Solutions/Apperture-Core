@@ -143,6 +143,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         foreach (var kv in normalizedSecretRefs)
             ValidateIncomingSecretRef(def, kv.Key, kv.Value);
         ApplyCampusNexusAuthModeDefault(def, normalizedConfig);
+        normalizedConfig = ConnectionSecretMaterialProvisioner.ToStoredForm(def, normalizedConfig);
 
         return await unit.ExecuteAsync(
             new AuditedOperation(AuditActionNames.ConnectionCreated, AuditActor.CurrentPrincipal),
@@ -179,6 +180,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
                 }
 
                 ConnectionSecretMaterialProvisioner.ValidateConnectionMaterial(def, normalizedConfig, mergedSecretRefs);
+                ConnectionSecretMaterialProvisioner.ValidateGivenConfig(def, normalizedConfig, normalizedConfig.Keys);
 
                 var connection = new Connection(
                     id,
@@ -248,7 +250,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
         // Request-only preparation: nothing here depends on the stored connection.
         Dictionary<string, string>? requestedConfig = request.Config is null
             ? null
-            : ConnectionSecretMaterialProvisioner.NormalizeToDeclaredFieldKeys(request.Config, def);
+            : ConnectionSecretMaterialProvisioner.ToStoredForm(def, ConnectionSecretMaterialProvisioner.NormalizeToDeclaredFieldKeys(request.Config, def));
 
         IReadOnlyDictionary<string, string>? secretValuesToApply = null;
         if (request.SecretValues is { Count: > 0 })
@@ -276,7 +278,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
 
                 var nextConfig = requestedConfig is null
                     ? new Dictionary<string, string>(fresh.Config, StringComparer.Ordinal)
-                    : new Dictionary<string, string>(requestedConfig, StringComparer.Ordinal);
+                    : ConnectionSecretMaterialProvisioner.KeepStoredSpelling(def, fresh.Config, requestedConfig);
 
                 // The references as stored, every key included: a key the connector no longer declares is kept (and can be
                 // cleared) rather than refused or dropped. They are never normalized or validated here, because a stored
@@ -335,6 +337,7 @@ public sealed class ConnectionManagementService : IConnectionManagementService
                 }
 
                 ConnectionSecretMaterialProvisioner.ValidateUpdatedConnectionMaterial(def, nextConfig, workingSecretRefs);
+                ConnectionSecretMaterialProvisioner.ValidateGivenConfig(def, nextConfig, configChanged);
 
                 // A field also counts as rotated when its secret reference was added, removed or now points somewhere new
                 // (a count only; see AuditEvents.ConnectionChanged).

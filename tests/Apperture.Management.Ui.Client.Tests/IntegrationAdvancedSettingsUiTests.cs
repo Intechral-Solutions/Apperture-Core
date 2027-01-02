@@ -3,6 +3,7 @@ using Apperture.Management.Ui.Client.Pages.Integrations;
 using Apperture.Management.Ui.Client.Services;
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -48,18 +49,44 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
         var page = Open(faulty);
         page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue();
 
-        page.Find("details.ui-advanced-section input").Change("02:00:00");
+        page.Find("details.ui-advanced-section input").Input("02:00:00");
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Save").Click();
 
         page.WaitForAssertion(() => page.Markup.Should().NotContain("This is not usable."));
         page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue();
     }
 
+    /// <summary>The server takes no empty value, and the help of the setting speaks of leaving it empty.</summary>
+    [Fact]
+    public void A_saved_value_that_is_cleared_is_not_saved_but_points_to_Reset()
+    {
+        var page = Open(Limit with { HasPlatformOverride = true, Source = "Database", CurrentValue = "02:00:00" });
+
+        page.Find("details.ui-advanced-section input").Input("");
+
+        page.WaitForAssertion(() => Save().GetAttribute("title").Should().Be("There is no value to save. Use Reset to remove the saved one."));
+        Save().HasAttribute("disabled").Should().BeTrue();
+
+        AngleSharp.Dom.IElement Save() => page.FindAll("details.ui-advanced-section button").Single(b => b.TextContent.Trim() == "Save");
+    }
+
+    /// <summary>A link that names one setting opens the section it is in, puts the cursor there and says what is wrong.</summary>
+    [Fact]
+    public void A_page_opened_for_one_setting_leads_to_it()
+    {
+        var page = Open([Ordinary, Limit], "#" + Uri.EscapeDataString(Limit.Key));
+
+        page.WaitForAssertion(() => page.Find("details.ui-advanced-section").HasAttribute("open").Should().BeTrue());
+        JSInterop.Invocations.Should().ContainSingle(i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void A_page_without_them_has_no_such_section() =>
         Open(Ordinary).FindAll("details.ui-advanced-section").Should().BeEmpty();
 
-    private IRenderedComponent<IntegrationSettings> Open(params PlatformSettingResolvedDto[] rows)
+    private IRenderedComponent<IntegrationSettings> Open(params PlatformSettingResolvedDto[] rows) => Open(rows, "");
+
+    private IRenderedComponent<IntegrationSettings> Open(PlatformSettingResolvedDto[] rows, string fragment)
     {
         Grant(Caps() with { CanViewIntegrations = true, CanUpdateIntegrations = true });
         Client.Setup(c => c.GetIntegrationAsync("int-1", It.IsAny<CancellationToken>()))
@@ -67,6 +94,7 @@ public sealed class IntegrationAdvancedSettingsUiTests : GovernancePageTestBase
         Client.Setup(c => c.ListIntegrationSettingsAsync("int-1", It.IsAny<CancellationToken>())).ReturnsAsync(rows);
         Services.AddSingleton(new ResourceContextViewState(
             new FakeJsRuntime(), new TestNavigationManager("https://localhost/", "https://localhost/integrations/int-1/settings"), Client.Object, new SessionStateService(Client.Object)));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/integrations/int-1/settings" + fragment);
         var page = Render<IntegrationSettings>(p => p.Add(x => x.IntegrationId, "int-1"));
         page.WaitForAssertion(() => page.Markup.Should().Contain(rows[0].DisplayName));
         return page;

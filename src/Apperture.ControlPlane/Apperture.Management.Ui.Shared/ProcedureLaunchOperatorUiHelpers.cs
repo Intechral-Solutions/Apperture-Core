@@ -116,46 +116,17 @@ public static class ProcedureLaunchOperatorUiHelpers
             _ => "Source not recorded",
         };
 
-    /// <summary>What must be entered before anything is sent. A field left empty is fine when a saved setting or a default takes its place.</summary>
-    public static IReadOnlyList<string> ValidateProcedureParameters(
-        IReadOnlyList<IntegrationProcedureParameterFieldDto> fields,
-        IReadOnlyDictionary<string, object?> values)
-    {
-        var errors = new List<string>();
-        foreach (var field in fields.Where(f => f.Required && string.IsNullOrEmpty(f.DefaultJson)))
-        {
-            if (!values.TryGetValue(field.Key, out var value) || IsEmptyValue(value))
-                errors.Add($"{field.Label ?? field.Key} is required.");
-        }
-
-        return errors;
-    }
-
-    public static IReadOnlyList<string> ValidateOperationFields(
-        IReadOnlyList<ExecutionInputFieldLike> fields,
-        IReadOnlyDictionary<string, object?> values)
-    {
-        var errors = new List<string>();
-        foreach (var field in fields.Where(f => f.Required))
-        {
-            if (!values.TryGetValue(field.Key, out var value) || IsEmptyValue(value))
-                errors.Add($"{field.Label} is required.");
-        }
-
-        return errors;
-    }
-
     public static string? BuildLaunchDisabledReason(
         bool loading,
         bool launchable,
         bool integrationReady,
         IReadOnlyList<string>? blockedReasonCodes,
-        IReadOnlyList<string>? validationErrors)
+        IReadOnlyList<string>? missingInputs)
     {
         if (loading)
             return "Launch in progress…";
-        if (validationErrors is { Count: > 0 })
-            return validationErrors[0];
+        if (missingInputs is { Count: > 0 })
+            return $"{missingInputs[0]} is required.";
         if (!integrationReady)
             return "Integration is not runnable.";
         if (!launchable && blockedReasonCodes is { Count: > 0 })
@@ -179,10 +150,4 @@ public static class ProcedureLaunchOperatorUiHelpers
         var kind = string.IsNullOrWhiteSpace(launchKind) ? "" : $"{FormatLaunchKindLabel(launchKind)} · ";
         return $"{kind}{targetName} · {integrationName}";
     }
-
-    private static bool IsEmptyValue(object? value) =>
-        value is null || (value is string s && string.IsNullOrWhiteSpace(s));
 }
-
-/// <summary>Minimal field shape for launch validation outside Execution contracts.</summary>
-public sealed record ExecutionInputFieldLike(string Key, string Label, bool Required);

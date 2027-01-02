@@ -1,0 +1,14 @@
+@* The time zone names that a text box suggests. *@
+
+<datalist id="@Id">
+    @foreach (var zone in Names.Value)
+    {
+        <option value="@zone"></option>
+    }
+</datalist>
+
+@code {
+    private static readonly Lazy<IReadOnlyList<string>> Names = new(() => TimeZoneInfo.GetSystemTimeZones().Select(z => z.Id).ToList());
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+}

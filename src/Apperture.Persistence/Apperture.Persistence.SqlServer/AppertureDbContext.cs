@@ -1103,7 +1103,8 @@ public class AppertureDbContext : DbContext
             e.Property(x => x.Key).HasMaxLength(128);
             e.Property(x => x.ScopeKind).HasMaxLength(32);
             e.Property(x => x.ScopeId).HasMaxLength(64);
-            e.Property(x => x.ValueJson).HasMaxLength(512);
+            // No length: a module setting can be a table of many rows.
+            e.Property(x => x.ValueJson).HasColumnType("nvarchar(max)");
             e.Property(x => x.UpdatedByPrincipalId).HasMaxLength(128);
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.Key, x.ScopeKind, x.ScopeId }).IsUnique();

@@ -18,7 +18,8 @@ public static class PlatformSettingsValueCodec
         {
             if (!input.TryRead(rawValue.Trim(), out var read, out var problem))
                 throw new ArgumentException(problem!.Message);
-            return read!;
+            // A list can be written out and still hold nothing.
+            return read ?? throw new ArgumentException("Value is required.", nameof(rawValue));
         }
 
         return definition.ValueType switch

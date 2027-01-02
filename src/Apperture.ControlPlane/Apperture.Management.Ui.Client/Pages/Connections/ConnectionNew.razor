@@ -1,5 +1,6 @@
 @page "/connections/new"
 @using Apperture.Management.Client
+@using Apperture.Management.Ui.Client.Execution
 @using Apperture.Management.Ui.Client.Services
 @using Apperture.Management.Ui.Client.Molecules
 @using Apperture.Management.Ui.Client.Organisms
@@ -12,6 +13,7 @@
 @using Microsoft.AspNetCore.Components.Web
 
 <div class="p-4 ui-page-stack">
+    <UnsavedChangesGuard HasChanges="HasUnsaved" />
     <PageHeader Title="Add connection" Subtitle="Create a new connection" />
 
     @if (!_capabilitiesLoaded)
@@ -72,16 +74,17 @@
                        @bind:event="oninput"
                        placeholder="e.g. Campus Nexus Production" />
             </div>
-            @if (SelectedDefinition is not null)
+            @if (_form is not null)
             {
-                <ConnectorConnectionFieldInputs Definition="SelectedDefinition"
-                                                  ConfigValues="_configValues"
-                                                  SecretValues="_secretValues"
-                                                  OnFieldValueChanged="StateHasChanged" />
+                <ModuleInputForm @ref="_formView" @key="_form" Model="_form!" Purpose="connection" Disabled="_saving" OnChanged="StateHasChanged" />
             }
             @if (!string.IsNullOrWhiteSpace(_selectedResourceContextId))
             {
                 <div class="text-xs text-muted">Creates the connection in <strong>@DestinationLabel()</strong>.</div>
+            }
+            @if (_createError is not null)
+            {
+                <PageMessage Kind="PageMessageKind.Error" Message="@_createError" />
             }
             <div class="flex gap-2 pt-2">
                 <ActionButton @ref="_createButton"
@@ -104,14 +107,16 @@
     private bool _capabilitiesLoaded;
     private string? _error;
     private bool _saving;
+    private bool _created;
+    private string? _createError;
     private ActionButton? _createButton;
 
     private IReadOnlyList<ConnectorDefinitionCatalogDto> _connectorDefinitions = Array.Empty<ConnectorDefinitionCatalogDto>();
     private string _connectorDefinitionId = "";
     private string _connectionName = "";
     private string _selectedResourceContextId = "";
-    private readonly Dictionary<string, string> _configValues = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _secretValues = new(StringComparer.Ordinal);
+    private InputFormModel? _form;
+    private ModuleInputForm? _formView;
 
     private ConnectorDefinitionCatalogDto? SelectedDefinition =>
         _connectorDefinitions.FirstOrDefault(d => string.Equals(d.Id, _connectorDefinitionId, StringComparison.Ordinal));
@@ -124,7 +129,9 @@
         // identical to "confirmed zero Applications" and silently land in Shared.
         !ViewState.DirectoryUnavailable &&
         (!ViewState.SelectorVisible || !string.IsNullOrWhiteSpace(_selectedResourceContextId)) &&
-        ConnectorConnectionFieldValidation.AllRequiredFieldsFilled(SelectedDefinition, GetFieldValue);
+        _form is { Missing.Count: 0 };
+
+    private bool HasUnsaved() => !_created && (_connectionName.Length > 0 || _form is { HasChanges: true });
 
     private async Task RetryDirectoryAsync() => await ViewState.RefreshContextsAsync();
 
@@ -183,7 +190,7 @@
                 _connectorDefinitionId = ConnectionCreatePreselection.ResolveConnectorDefinitionId(
                     QueryConnectorDefinitionId,
                     _connectorDefinitions.Select(d => d.Id));
-                ResetFieldMaps();
+                ResetForm();
             }
         }
         catch (HttpRequestException ex)
@@ -199,55 +206,36 @@
 
     private Task OnConnectorDefinitionChangedAsync()
     {
-        ResetFieldMaps();
+        ResetForm();
         return Task.CompletedTask;
     }
 
-    private void ResetFieldMaps()
-    {
-        _configValues.Clear();
-        _secretValues.Clear();
-        if (SelectedDefinition is null)
-            return;
-        foreach (var field in SelectedDefinition.Fields)
-        {
-            if (field.IsSecret)
-                _secretValues[field.Key] = "";
-            else
-                _configValues[field.Key] = "";
-        }
-    }
+    private void ResetForm() => _form = SelectedDefinition is { } definition ? InputFormModels.For(definition) : null;
 
     private async Task CreateAsync()
     {
-        if (SelectedDefinition is null || string.IsNullOrWhiteSpace(_connectionName))
+        if (_form is not { } form || _formView is null || string.IsNullOrWhiteSpace(_connectionName))
             return;
 
-        var missing = ConnectorConnectionFieldValidation.GetMissingRequiredFields(SelectedDefinition, GetFieldValue)
-            .Select(f => f.DisplayName)
-            .ToArray();
-        if (missing.Length > 0)
-        {
-            _error = $"Missing required fields: {string.Join(", ", missing)}.";
+        if (!await _formView.TrySendAsync())
             return;
-        }
 
         _saving = true;
         if (_createButton is not null)
             await _createButton.SetStateAsync(ActionButtonState.Active);
-        _error = null;
+        _createError = null;
         try
         {
-            var cfg = _configValues.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value);
-            var secrets = _secretValues.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value);
+            var secrets = form.EnteredSecrets();
             var created = await Client.CreateConnectionAsync(
                 new CreateConnectionRequest(
                     _connectorDefinitionId,
                     _connectionName.Trim(),
-                    cfg,
+                    form.EnteredTexts(),
                     SecretRefs: new Dictionary<string, string>(),
                     SecretValues: secrets.Count > 0 ? secrets : null,
                     ResourceContextId: string.IsNullOrWhiteSpace(_selectedResourceContextId) ? null : _selectedResourceContextId));
+            _created = true;
             Toasts.Show(ToastSeverity.Success, "Connection created.");
             if (_createButton is not null)
                 await _createButton.SetStateAsync(ActionButtonState.Success);
@@ -255,7 +243,7 @@
         }
         catch (HttpRequestException ex)
         {
-            _error = ex.Message;
+            _createError = ex.Message;
             Toasts.Show(ToastSeverity.Error, ex.Message);
             if (_createButton is not null)
                 await _createButton.SetStateAsync(ActionButtonState.Error);
@@ -265,11 +253,6 @@
             _saving = false;
         }
     }
-
-    private string GetFieldValue(ConnectionFieldCatalogDto field) =>
-        field.IsSecret
-            ? (_secretValues.TryGetValue(field.Key, out var s) ? s : "")
-            : (_configValues.TryGetValue(field.Key, out var c) ? c : "");
 
     private Task HandleCreateClick(MouseEventArgs _) => CreateAsync();
 }

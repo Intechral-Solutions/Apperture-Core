@@ -11,6 +11,7 @@
 @inject ResourceContextViewState ViewState
 
 <div class="p-4 ui-page-stack">
+    <UnsavedChangesGuard HasChanges="HasUnsaved" />
     <PageHeader Eyebrow="Integrations"
                 Title="Create schedule"
                 Subtitle="Run a procedure of an integration on a recurring basis." />
@@ -134,8 +135,12 @@
     private string _timeZone = "";
     private bool _enabled = true;
     private bool _loading;
+    private bool _created;
     private string? _error;
     private IReadOnlyList<string>? _validationErrors;
+
+    private bool HasUnsaved() =>
+        !_created && (_name.Length > 0 || _recurrence.Length > 0 || _timeZone.Length > 0 || _procedure is { HasChanges: true });
 
     private bool CanSubmit =>
         !string.IsNullOrWhiteSpace(_name) &&
@@ -199,7 +204,7 @@
 
     private async Task SubmitAsync()
     {
-        if (!CanSubmit || _procedure is null)
+        if (!CanSubmit || _procedure is null || !await _procedure.TrySendAsync())
             return;
 
         _loading = true;
@@ -224,6 +229,7 @@
                 Inputs: _procedure.EnteredInputs);
 
             var created = await Client.CreateIntegrationScheduleAsync(selectedIntegration.Id, request);
+            _created = true;
             Nav.FollowTo($"/schedules/{Uri.EscapeDataString(created.Id)}");
         }
         catch (ScheduleValidationException ex)

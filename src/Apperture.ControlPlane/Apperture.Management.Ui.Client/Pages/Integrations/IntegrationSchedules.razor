@@ -10,6 +10,7 @@
 @inject ResourceContextViewState ViewState
 
 <div class="p-4 ui-page-stack">
+    <UnsavedChangesGuard HasChanges="() => _addingSchedule && (_scheduleName.Length > 0 || _procedure is { HasChanges: true })" />
     <PageHeader @key="@IntegrationId"
                 Eyebrow="Integrations"
                 Title="@EntityShellTitles.Detail(_integration?.DisplayName, "Integration")"
@@ -217,7 +218,7 @@
 
     private async Task CreateScheduleAsync()
     {
-        if (_integration is null || !_canManage || string.IsNullOrWhiteSpace(_scheduleName) || string.IsNullOrWhiteSpace(_scheduleCron) || _procedure is not { Problems.Count: 0 })
+        if (_integration is null || !_canManage || string.IsNullOrWhiteSpace(_scheduleName) || string.IsNullOrWhiteSpace(_scheduleCron) || _procedure is not { Problems.Count: 0 } procedure || !await procedure.TrySendAsync())
             return;
         _scheduleSaving = true;
         try
@@ -227,8 +228,9 @@
                 _scheduleCron.Trim(),
                 string.IsNullOrWhiteSpace(_scheduleTimeZone) ? null : _scheduleTimeZone.Trim(),
                 true,
-                ProcedureId: _procedure.ChosenProcedureId,
-                Inputs: _procedure.EnteredInputs));
+                ProcedureId: procedure.ChosenProcedureId,
+                Inputs: procedure.EnteredInputs));
+            procedure.MarkSaved();
             SetActionFeedback("Schedule created.");
             Toasts.Show(ToastSeverity.Success, "Schedule created.");
             _addingSchedule = false;

@@ -25,8 +25,8 @@ public sealed class Epic114PlatformSettingsPageTests
         content.Should().Contain("GetPlatformSettingOptionsAsync");
         content.Should().Contain("OptionProviderKey");
         content.Should().Contain("Loading options");
-        content.Should().Contain("<select");
-        content.Should().Contain("unavailable");
+        content.Should().Contain("<InputControl");
+        content.Should().Contain("GetSelectUnavailableMessage");
     }
 
     [Fact]

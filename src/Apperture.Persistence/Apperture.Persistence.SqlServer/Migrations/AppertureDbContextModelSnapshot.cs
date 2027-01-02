@@ -2637,8 +2637,7 @@ namespace Apperture.Persistence.SqlServer.Migrations
 
                     b.Property<string>("ValueJson")
                         .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar(512)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
 

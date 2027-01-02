@@ -1,3 +1,5 @@
+using Apperture.Shared.Kernel.Inputs;
+
 namespace Apperture.Core.Domain.Connector;
 
 /// <summary>
@@ -34,12 +36,12 @@ public static class WellKnownConnectorDefinitions
                     "TrustServerCertificate",
                     "Trust server certificate",
                     false,
-                    "Optional. When omitted, true is used so dev/Docker SQL with self-signed certs works. Set false when the server TLS cert chains to a trusted CA."),
+                    "Optional. When omitted, true is used so dev/Docker SQL with self-signed certs works. Set false when the server TLS cert chains to a trusted CA.") { Type = InputType.YesNo },
                 new ConnectionFieldDescriptor(
                     "Encrypt",
                     "Encrypt",
                     false,
-                    "Optional. When true, uses mandatory TLS; when false, optional (legacy-style). Omit to use SqlClient defaults."),
+                    "Optional. When true, uses mandatory TLS; when false, optional (legacy-style). Omit to use SqlClient defaults.") { Type = InputType.YesNo },
             ],
         };
 
@@ -55,7 +57,7 @@ public static class WellKnownConnectorDefinitions
             ConnectionFields =
             [
                 new ConnectionFieldDescriptor("Host", "Host", false),
-                new ConnectionFieldDescriptor("Port", "Port", false, "Optional; default 22."),
+                new ConnectionFieldDescriptor("Port", "Port", false, "Optional; default 22.") { Type = InputType.WholeNumber, Min = 1L, Max = 65535L },
                 new ConnectionFieldDescriptor("Username", "Username", false),
                 new ConnectionFieldDescriptor("PrivateKeyPem", "Private key (PEM)", true),
                 new ConnectionFieldDescriptor("PrivateKeyPassphrase", "Key passphrase", true),

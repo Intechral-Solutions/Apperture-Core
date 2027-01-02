@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Intechral-Solutions/Apperture-Core/master/schemas/apperture-input-file.schema.json",
+  "id": "Sample.FileImport.import",
+  "groups": [
+    { "title": "What to import", "fields": ["fixtureId"] },
+    {
+      "title": "When a row fails",
+      "help": "These follow the settings of the integration until you change them here.",
+      "fields": ["strictMode", "failOnFirstError", "maxRowsPerImport"]
+    }
+  ],
+  "fields": {
+    "fixtureId": {
+      "choices": [
+        { "value": "customers-valid", "label": "Every row is right" },
+        { "value": "customers-mixed", "label": "Some rows are wrong" },
+        { "value": "customers-all-bad", "label": "Every row is wrong" },
+        { "value": "customers-invalid-structure", "label": "Not a usable file" }
+      ]
+    }
+  }
+}

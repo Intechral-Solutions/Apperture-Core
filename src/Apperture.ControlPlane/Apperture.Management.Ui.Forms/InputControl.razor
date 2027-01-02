@@ -1,0 +1,288 @@
+@* The control for one input, without its label. It holds no state: it shows Text and reports what the operator typed or chose. *@
+
+@{
+    // Kept while drawing and not when a draw is asked for: the parameters can still change in between.
+    _look = Look();
+}
+@if (!IsShown)
+{
+    @* A picker shows a value it cannot read as empty, so the operator is told what is there. *@
+    <div class="text-xs text-warning">Now: <span class="font-mono">@Text</span>. This cannot be used.</div>
+}
+@{
+    switch (Field.Type)
+    {
+        case InputType.LongText:
+            <textarea @ref="_element" id="@Id" class="@CssClass()" rows="4" value="@Text" disabled="@Disabled"
+                      aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed"></textarea>
+            break;
+
+        case InputType.WholeNumber:
+        case InputType.Decimal:
+            @* Not a number box: that reports text it cannot read as empty, and changes long numbers. *@
+            <input @ref="_element" type="text" inputmode="@(Field.Type == InputType.WholeNumber && !AllowsNegative ? "numeric" : Field.Type == InputType.Decimal && !AllowsNegative ? "decimal" : "text")"
+                   id="@Id" class="@CssClass("ui-input--inline font-mono")" value="@Text" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        case InputType.YesNo:
+            <div id="@Id" class="ui-choice-row" role="radiogroup" tabindex="-1" aria-label="@AriaLabel" aria-labelledby="@LabelledBy"
+                 aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required">
+                <label><input @ref="_element" type="radio" name="@Id" value="true" checked="@(Text is "true")" disabled="@Disabled" @onchange="@(() => TextChanged.InvokeAsync("true"))" /> Yes</label>
+                <label><input type="radio" name="@Id" value="false" checked="@(Text is "false")" disabled="@Disabled" @onchange="@(() => TextChanged.InvokeAsync("false"))" /> No</label>
+            </div>
+            break;
+
+        case InputType.Choice:
+            <select @ref="_element" id="@Id" class="@CssClass()" value="@Text" disabled="@Disabled"
+                    aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Changed">
+                <option value="">@(Field.Required ? "Choose…" : "None")</option>
+                @if (!IsShown)
+                {
+                    <option value="@Text">@Text (no longer available)</option>
+                }
+                @foreach (var choice in Field.Choices)
+                {
+                    <option value="@choice.Value">@(choice.Label ?? choice.Value)</option>
+                }
+            </select>
+            break;
+
+        case InputType.Date:
+            <input @ref="_element" @key="_drawn" type="date" id="@Id" class="@CssClass("ui-input--inline")" value="@(_unfinished ?? Text)" min="@Limit(Field.Min)" max="@Limit(Field.Max)" disabled="@Disabled"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Picked" />
+            break;
+
+        case InputType.Time:
+            <input @ref="_element" @key="_drawn" type="time" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@(_unfinished ?? TimeShown)" disabled="@Disabled"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @onchange="Picked" />
+            break;
+
+        case InputType.DateTime:
+            <span class="ui-choice-row">
+                <input @ref="_element" @key="_drawn" type="datetime-local" step="1" id="@Id" class="@CssClass("ui-input--inline")" value="@(_unfinished ?? InputWording.ToLocal(Text, Zone))"
+                       min="@Moment(Field.Min)" max="@Moment(Field.Max)" disabled="@Disabled"
+                       aria-label="@AriaLabel" aria-describedby="@($"{Id}-zone {DescribedBy}".Trim())" aria-invalid="@Invalid" aria-required="@Required" @onchange="MomentChanged" />
+                <span id="@(Id + "-zone")" class="text-xs text-muted">@Zone.Id</span>
+            </span>
+            break;
+
+        case InputType.TimeZone:
+            <input @ref="_element" type="text" id="@Id" class="@CssClass()" value="@Text" list="@(ZoneListId ?? Id + "-zones")" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            @if (ZoneListId is null)
+            {
+                <InputZoneNames Id="@(Id + "-zones")" />
+            }
+            break;
+
+        case InputType.WebAddress:
+            <input @ref="_element" type="url" id="@Id" class="@CssClass()" value="@Text" placeholder="https://" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        case InputType.Duration:
+            <input @ref="_element" type="text" id="@Id" class="@CssClass("ui-input--inline font-mono")" value="@Text" placeholder="hh:mm:ss" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        case InputType.EmailAddress:
+            <input @ref="_element" type="email" id="@Id" class="@CssClass()" value="@Text" placeholder="name@example.com" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        case InputType.Money:
+            <span class="ui-choice-row">
+                <input @ref="_element" type="text" inputmode="@(AllowsNegative ? "text" : "decimal")" id="@Id" class="@CssClass("ui-input--inline font-mono")" value="@Text"
+                       disabled="@Disabled" autocomplete="off" aria-label="@AriaLabel" aria-describedby="@($"{Id}-currency {DescribedBy}".Trim())"
+                       aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+                <span id="@(Id + "-currency")" class="text-xs text-muted">@Field.Currency</span>
+            </span>
+            break;
+
+        case InputType.List:
+            <textarea @ref="_element" id="@Id" class="@CssClass()" rows="4" value="@string.Join('\n', InputDraft.Values(Text) ?? [])" disabled="@Disabled"
+                      aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="LinesChanged"></textarea>
+            break;
+
+        case InputType.SeveralChoices:
+            var chosen = InputDraft.Values(Text) ?? [];
+            var gone = chosen.Where(v => !Field.Choices.Any(c => Matches(c, v))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            <div @ref="_element" id="@Id" class="ui-choice-row" role="group" tabindex="-1" aria-label="@AriaLabel" aria-labelledby="@LabelledBy" aria-describedby="@DescribedBy">
+                @foreach (var choice in Field.Choices)
+                {
+                    <label><input type="checkbox" checked="@chosen.Any(v => Matches(choice, v))" disabled="@Disabled" aria-invalid="@Invalid"
+                                  @onchange="e => ChooseAsync(choice.Value, e.Value is true)" /> @(choice.Label ?? choice.Value)</label>
+                }
+                @foreach (var value in gone)
+                {
+                    <label @key="value"><input type="checkbox" checked disabled="@Disabled" aria-invalid="@Invalid" @onchange="e => ChooseAsync(value, e.Value is true)" /> @value (no longer available)</label>
+                }
+            </div>
+            break;
+
+        case InputType.Rows:
+            <InputRows @ref="_rows" Field="Field" Id="@Id" Text="@Text" TextChanged="TextChanged" Disabled="Disabled" HasProblem="HasProblem" DescribedBy="@DescribedBy"
+                       LabelledBy="@LabelledBy" AriaLabel="@AriaLabel" TimeZone="TimeZone" />
+            break;
+
+        case InputType.Secret:
+            <input @ref="_element" type="password" id="@Id" class="@CssClass()" value="@Text" disabled="@Disabled" autocomplete="new-password"
+                   placeholder="@(SecretStored ? "Stored. Leave empty to keep it" : "")"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+
+        default:
+            <input @ref="_element" type="text" id="@Id" class="@CssClass()" value="@Text" disabled="@Disabled" autocomplete="off"
+                   aria-label="@AriaLabel" aria-describedby="@DescribedBy" aria-invalid="@Invalid" aria-required="@Required" @oninput="Changed" />
+            break;
+    }
+}
+
+@code {
+    private ElementReference _element;
+    private InputRows? _rows;
+
+    /// <summary>A new number draws a picker again. The browser keeps what was typed in it otherwise.</summary>
+    private int _drawn;
+    private bool _focusAgain;
+    private bool _focusWhenDrawn;
+    private object? _look;
+
+    /// <summary>
+    /// What a picker showed before its value was cleared or only partly typed. A browser reports both as empty. The value attribute
+    /// then stays as it was, because writing an empty one would also wipe the parts that are filled in.
+    /// </summary>
+    private string? _unfinished;
+
+    [Parameter, EditorRequired] public InputField Field { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>The value as the server reads it. A moment carries its offset.</summary>
+    [Parameter] public string Text { get; set; } = "";
+
+    [Parameter] public EventCallback<string> TextChanged { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The field shows a problem.</summary>
+    [Parameter] public bool HasProblem { get; set; }
+
+    [Parameter] public string? DescribedBy { get; set; }
+
+    /// <summary>The element that names a group of buttons. A single control is named by its label instead.</summary>
+    [Parameter] public string? LabelledBy { get; set; }
+
+    /// <summary>The name of the control where no label is shown beside it.</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>The clock on which a date and time is shown and typed.</summary>
+    [Parameter] public TimeZoneInfo? TimeZone { get; set; }
+
+    /// <summary>A secret is stored already. Its value is never known here.</summary>
+    [Parameter] public bool SecretStored { get; set; }
+
+    /// <summary>The list of time zone names of the page around this control, so that a table has only one.</summary>
+    [Parameter] public string? ZoneListId { get; set; }
+
+    /// <summary>Puts the cursor in the control.</summary>
+    public ValueTask FocusAsync()
+    {
+        // The picker may be about to be drawn again, and the cursor would be lost with the old one.
+        _focusWhenDrawn = _unfinished is not null;
+        return Field.Type == InputType.Rows && _rows is not null ? _rows.FocusAsync() : _element.FocusAsync();
+    }
+
+    private TimeZoneInfo Zone => TimeZone ?? TimeZoneInfo.Utc;
+
+    private string? Invalid => HasProblem ? "true" : null;
+
+    private string? Required => Field.Required ? "true" : null;
+
+    private bool AllowsNegative => Field.Min switch { long whole => whole < 0, decimal number => number < 0, _ => true };
+
+    /// <summary>False when this kind of control would show the value as empty.</summary>
+    private bool IsShown =>
+        Field.Type == InputType.Rows ? InputDraft.Rows(Text) is not null
+        : Field.Type.IsStructured() ? InputDraft.Values(Text) is not null
+        : Field.Type is not (InputType.YesNo or InputType.Choice or InputType.Date or InputType.Time or InputType.DateTime)
+        || string.IsNullOrWhiteSpace(Text)
+        || (Field.Type == InputType.Choice
+            ? Field.Choices.Any(c => string.Equals(c.Value, Text, StringComparison.Ordinal))
+            : new InputField { Name = Field.Name, Type = Field.Type }.TryRead(Text, out _, out _));
+
+    private static string CssClass(string? extra = null) => $"ui-input mt-1 {extra}".TrimEnd();
+
+    private static string? Limit(object? limit) => limit is null ? null : InputField.ToText(limit);
+
+    private string TimeShown => IsShown ? InputWording.ToPicker(Text) : Text;
+
+    protected override void OnParametersSet()
+    {
+        // The value came back by a button, not from the picker.
+        if (_unfinished is not null && !string.IsNullOrWhiteSpace(Text))
+            DrawAgain(focus: _focusWhenDrawn);
+        _focusWhenDrawn = false;
+    }
+
+    /// <summary>
+    /// A table gives every cell its parameters again after each key. Only a cell that looks different is drawn. Rows are left to
+    /// their own cells.
+    /// </summary>
+    protected override bool ShouldRender() => Field.Type == InputType.Rows || !Look().Equals(_look);
+
+    private object Look() => (Field, Id, Text, HasProblem, DescribedBy, LabelledBy, AriaLabel, Disabled, TimeZone, SecretStored, ZoneListId, _drawn, _unfinished);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusAgain)
+            return;
+        _focusAgain = false;
+        await _element.FocusAsync();
+    }
+
+    private void DrawAgain(bool focus)
+    {
+        _drawn++;
+        _unfinished = null;
+        _focusAgain = focus;
+    }
+
+    private Task Picked(ChangeEventArgs e) => PickAsync(e.Value?.ToString() ?? "", Field.Type == InputType.Time ? TimeShown : Text);
+
+    private Task PickAsync(string text, string? shown)
+    {
+        _unfinished = text.Length == 0 ? _unfinished ?? shown : null;
+        return TextChanged.InvokeAsync(text);
+    }
+
+    private static bool Matches(InputChoice choice, string value) => string.Equals(choice.Value, value, StringComparison.OrdinalIgnoreCase);
+
+    private Task LinesChanged(ChangeEventArgs e) =>
+        TextChanged.InvokeAsync(InputDraft.Write((e.Value?.ToString() ?? "").ReplaceLineEndings("\n").Split('\n')));
+
+    /// <summary>In the order of the list, so that choosing and taking back leaves the same text.</summary>
+    private Task ChooseAsync(string value, bool isChosen)
+    {
+        var others = (InputDraft.Values(Text) ?? []).Where(v => !string.Equals(v, value, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (isChosen)
+            others.Add(value);
+        var order = Field.Choices.Select(c => c.Value).ToList();
+        return TextChanged.InvokeAsync(InputDraft.Write(others.OrderBy(v => order.FindIndex(o => string.Equals(o, v, StringComparison.OrdinalIgnoreCase)) is var at and >= 0 ? at : int.MaxValue).ToList()));
+    }
+
+    private Task Changed(ChangeEventArgs e) => TextChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    private string? Moment(object? limit) => limit is null ? null : InputWording.ToLocal(InputField.ToText(limit), Zone);
+
+    private Task MomentChanged(ChangeEventArgs e)
+    {
+        var typed = e.Value?.ToString();
+        var text = InputWording.FromLocal(typed, Zone) ?? "";
+        // A time that the clock skips was moved to the value shown before: draw the box again, or it keeps what was typed.
+        if (text.Length > 0 && string.Equals(text, Text, StringComparison.Ordinal))
+            DrawAgain(focus: true);
+        return PickAsync(text, InputWording.ToLocal(Text, Zone));
+    }
+}

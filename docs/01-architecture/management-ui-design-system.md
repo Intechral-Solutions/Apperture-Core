@@ -222,7 +222,7 @@ Audit candidates: [disclosure-audit.md](../../.planning/management-ui/disclosure
 | **2 — Operational detail** | `ManagementSection` (default), tables, `DrillInLink`, routine forms |
 | **3 — Advanced / diagnostic** | `ManagementAdvancedSection`, separate diagnostics routes |
 | **4 — Contextual help** | `ManagementSection.Help`, subtitle on `PageHeader`, `text-subtle` copy |
-| **5 — Guided action / procedure** | *Deferred* — preserve `ProcedureParameterForm`, `ActionButton`, wizard services; no new wizard shell |
+| **5 — Guided action / procedure** | *Deferred* — use `ModuleInputForm` for the inputs, and preserve `ActionButton`, wizard services; no new wizard shell |
 
 **Page stack:** wrap page body in `ui-page-stack` (vertical rhythm) inside layout content padding (`p-4`).
 
@@ -266,7 +266,8 @@ Use **`PageMessage`** directly or the wrappers:
 
 ## Form and control conventions (high level)
 
-- Prefer **metadata-driven** inputs (`ProcedureParameterForm`) for execution starts; no new schema framework in Epic 79.
+- **Inputs that a module, connector or setting describes** are drawn by `Apperture.Management.Ui.Forms`: `ModuleInputForm` for a whole form, `InputControl` for one value in a row of settings. A page never chooses a control by input type itself; an architecture test checks this. The groups of an [input file](../05-modules/module-authoring-guide.md#the-input-file) become titled sections (`ui-form-section`), on a form as well as on the settings page. A list, several choices and a grid of rows take the full width.
+- A page with such a form adds `UnsavedChangesGuard`, so that leaving with typed values asks first. Mark the values as saved before moving on.
 - **Text inputs:** `ui-input` or `TextInput`; **select/textarea:** add class `ui-input` to native elements.
 - Primary actions: `btn btn-primary` / `btn-secondary` or `ActionButton` for single-shot cooperative feedback.
 - Destructive: `ActionButtonVariant.Danger`, `btn-danger`, or `ui-toolbar-btn--danger` (toolbar, last position).
@@ -487,7 +488,7 @@ Mapping and merge logic live in `EntityRecentActivityComposer` (`Apperture.Manag
 The pilot stack is now ready for these follow-on epics, but none are implemented by the design-system itself:
 
 - **Async operation shell:** `ActionFeedback` on cooperative surfaces and Integration Detail hub mutations ([Epic 96](../../02-decisions/Epic96-Integration-Detail-Action-Feedback-Alignment.md)); entity-local recent activity panels ([Epic 94](../../02-decisions/Epic94-Entity-Local-Recent-Activity-Panels.md)); interaction primitives ([Epic 93](../../02-decisions/Epic93-Management-UI-Interaction-Primitive-Hardening.md)) — operation **registry** and backend tracking remain deferred.
-- **Schema-driven forms:** evolve `ProcedureParameterForm` only when execution-start and dense authoring surfaces share a stable metadata contract.
+- **Described forms:** a new kind of value gets its control in `InputControl`, and every form then has it.
 - **Module dashboards:** reuse `ManagementSummaryCard` posture and permission omission from dashboard/card patterns; keep module-owned UI in module assemblies.
 - **Operational stats/charts:** add as summary-layer artifacts only when APIs provide truthful aggregates and drill-in contracts.
 - **Calendar/temporal context:** extend list/detail filtering conventions only when schedule/audit APIs expose explicit temporal query contracts.
@@ -546,7 +547,7 @@ Tracked in [pattern-catalog.md](../../.planning/management-ui/pattern-catalog.md
 |-------|--------|--------|
 | Light/dark sibling tokens | `app.css`, primitives tokenization | Done |
 | Chrome + Profile + Dashboard | Toast, menus, auth, profile, dashboard empty CTAs | Done |
-| Shared form molecules | `ProcedureParameterForm`, `NotificationDefinitionAuthoringForm`, `ConnectorConnectionFieldInputs`, `PlatformSettingsEditor` / `PlatformSettingRow` | Done |
+| Shared form molecules | `ModuleInputForm`, `UnsavedChangesGuard`, `NotificationDefinitionAuthoringForm`, `PlatformSettingsEditor` / `PlatformSettingRow` | Done |
 | Account Security + Notifications + Login polish | Account security/notifications, personal inbox, auth sign-in | Done |
 | Integrations + Execute | Integrations list/detail, create wizard, execute launch | Done |
 | Runs, Schedules, Control | Runs list/detail, schedule create/detail, control center, audit, blocked work | Done |

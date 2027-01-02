@@ -1,3 +1,4 @@
+using Apperture.Shared.Kernel.Inputs;
 using Apperture.Core.Application.PlatformSettings;
 
 namespace Apperture.Management.Api.Models;
@@ -68,6 +69,12 @@ public sealed record PlatformSettingResolvedDto
     public bool IsSecretConfigured { get; init; }
 
     public bool HasPlatformOverride { get; init; }
+
+    /// <summary>How a module describes this setting, for the form. Null for a setting of Apperture itself.</summary>
+    public InputField? Input { get; init; }
+
+    /// <summary>The group of the setting on the page. Null when its module has no groups.</summary>
+    public InputPlacement? Placement { get; init; }
 }
 
 public sealed record UpdatePlatformSettingRequestBody
@@ -136,7 +143,9 @@ public static class PlatformSettingsDtoMapper
                     .ToList(),
             IsSensitive = isSensitive,
             IsSecretConfigured = value.IsSecretConfigured,
-            HasPlatformOverride = value.HasPlatformOverride
+            HasPlatformOverride = value.HasPlatformOverride,
+            Input = value.Input,
+            Placement = value.Placement
         };
     }
 

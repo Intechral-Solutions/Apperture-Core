@@ -366,12 +366,18 @@ var inputs = parameters.ReadInputs<ImportInputs>();
 | `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan` | Date (`2026-01-31`), time (`14:30`), date and time with its offset, duration (`01:30:00`) |
 | `Uri` | Web address: a full `http` or `https` address, without a user name or password |
 | `TimeZoneInfo` | Time zone name, such as `Europe/London` |
+| `MailAddress` | One email address, without a display name |
+| `decimal` with `[InputMoney("USD")]` | An amount in that currency, with at most 2 decimals. `Decimals = 0` changes that |
+| a list, such as `IReadOnlyList<string>` | A list of values. Not for long text, `bool` or secrets |
+| a list of an `enum`, or of `string` with `[InputChoices(...)]` | Several choices |
+| a list of a class of your own | Rows. Each property of the class is a column |
 | `SecretInput` | Secret. Only for settings, and it cannot have a default |
 | an `enum` | A choice of its members |
 
 - **Required or not.** An input is required when it is marked `required`, or when it cannot be null and still has its starting value (`0` or `""`). A nullable property, a `bool`, `[Input(Optional = true)]`, or a starting value of your own makes it optional. Your own starting value is the default.
 - **Names.** The request uses the property name in camelCase. `[Input(Name = "...")]` changes it.
-- **Limits.** `[InputRange]` for numbers, dates and times (give decimals and dates as text), `[InputLength]` for text.
+- **Limits.** `[InputRange]` for numbers, money, dates and times (give decimals and dates as text), `[InputLength]` for text. On a list they apply to each value. `[InputItems(20)]` limits how many values or rows there may be, and without it there may be 1000.
+- **Several values.** Use an array, `List<T>` or an interface such as `IReadOnlyList<T>`. Blank values and empty rows are left out, a cell left empty takes the default of its column, and a list without values counts as not given. A `Min` on `[InputItems]` therefore counts only once something is entered. A column can have any type except a secret or another list.
 - **Class shape.** A public constructor without arguments, and public getters and setters (`init` is fine). A class without any attribute works too.
 
 What Apperture does with it:
@@ -395,9 +401,70 @@ The link is checked when both hosts start. The setting must be one of the same m
 
 Clearing the field in a form returns it to the setting or the default, also for an input that has only a default. An operator therefore cannot replace either with an empty text. If that matters, offer a choice for it.
 
+Rows and money in one class:
+
+```csharp
+[InputSpec("My.Module.refund")]
+public sealed class RefundInputs
+{
+    [InputItems(50)]
+    public required IReadOnlyList<RefundLine> Lines { get; init; }
+
+    public MailAddress? CopyTo { get; init; }
+}
+
+public sealed class RefundLine
+{
+    public required string Account { get; init; }
+
+    [InputMoney("USD")]
+    [InputRange(Min = "0.01")]
+    public required decimal Amount { get; init; }
+}
+```
+
 A step that runs for several procedures should read a smaller class that holds only the inputs they all declare. The module test host fails a test whose step looks up a name that nothing declares.
 
 `WorkflowDefinition` has no inputs of its own. A workflow started without a procedure, or by a procedure that declares `null`, gets its values unchecked, with their natural JSON types. Only the names that Apperture sets itself for one of that workflow's procedures are refused. A procedure that declares `null` and starts an operation uses the operation's own inputs. A start that names a procedure which does not start that workflow or operation is refused. A retry whose saved procedure no longer exists, or starts something else, is repeated unchecked. A schedule keeps the values entered for it and is checked like any other start. When its values no longer fit, for example because a new version of the module requires another input, it starts no run and says which input to correct.
+
+### The input file
+
+A class is enough for a short form. When a form needs parts with titles, other wording or stricter limits, add a file whose name ends in `.inputs.json` beside the class and embed it:
+
+```xml
+<EmbeddedResource Include="*.inputs.json" />
+```
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/Intechral-Solutions/Apperture-Core/master/schemas/apperture-input-file.schema.json",
+  "id": "My.Module.import",
+  "groups": [
+    { "title": "What to import", "fields": ["name"] },
+    { "title": "When a row fails", "help": "Failed rows can be retried later.", "fields": ["onError", "maxRows"] }
+  ],
+  "fields": {
+    "maxRows": { "label": "Most rows", "max": 1000 },
+    "onError": { "choices": [{ "value": "skip", "label": "Skip the row" }, { "value": "stop", "label": "Stop the import" }] }
+  }
+}
+```
+
+The `id` is the one in `[InputSpec]`, and it connects the file to the class. The file works for launch inputs and for settings. With the `$schema` line an editor suggests the properties and marks mistakes. [`import.inputs.json`](../../src/Apperture.Modules/Sample.FileImport/Sample.FileImport.Module/import.inputs.json) is a working example.
+
+| In the file | Effect |
+|---|---|
+| `groups` | Parts of the form in this order, each with its inputs in this order. An input that no group names comes last, under "Other", so no group can have that title. Each title is used once |
+| `label`, `help` | Replace those of the class |
+| `required: true` | An optional input without a default must be filled in |
+| `min`, `max`, `minLength`, `maxLength`, `minItems`, `maxItems` | A stricter limit |
+| `choices` | Fewer choices, another order, or labels |
+| `columns` | The same for each column of a table |
+
+- **Only stricter.** A looser limit, `required: false` or a new choice is refused. The name, type, default, currency and linked setting belong to the class. The default must still fit a limit that the file makes stricter.
+- **At startup** both hosts refuse a file that cannot be read, that names an input or property that does not exist, or whose `id` no class in the assembly has. They also refuse a file for a class that no procedure, operation or settings use, such as the class of a table's rows: its columns are described under `columns` in the file of the inputs. When some modules of the assembly are not installed on that host, only the class must exist. The message names the file.
+- **Linked settings.** The check that an input accepts all that its setting accepts uses both files. When the file of the inputs makes a linked input stricter, make the setting stricter too.
+- **In tests** `ModuleTestHarness` reads the embedded file as the hosts do. `InputSpecification.For<T>().WithFile(json, name)` checks the text of a file by itself.
 
 ---
 
@@ -489,6 +556,7 @@ var loaded = await context.ReadStepDataAsync<LoadedBatch>("Load", cancellationTo
 - It is kept only when the step completes. Saving again replaces what the step saved before.
 - One step can save 64 KB of JSON. Save where the data is, such as a file name or a batch id, not the data itself.
 - Save no passwords or other secrets. The object is stored in Apperture's database as it is.
+- Use plain values in it. A `MailAddress` or `TimeZoneInfo` cannot be read back, so save the address or the name of the zone as text, and not the whole class of your inputs.
 - Reading what is not there throws `StepDataMissingException`, which fails the run with a message that names the step.
 - An operation has one step, so nothing can read what it saves.
 - In tests, `IntegrationProcedureTestHost` passes the data from step to step. For a single handler, give `HarnessStepExecutionContext` the data with `WithStepData`, and look at what it saved with `GetSavedStepData`.
@@ -510,7 +578,8 @@ new OperationDefinition(id, "Refresh", ModuleId, OperationCategory.Command, null
 - An operator can change the limit for one integration, on its settings page under **Advanced settings**. Apperture makes that setting for every step and operation, so declare none yourself.
 - A saved change belongs to the workflow's id and the step's name. After you rename either, your own limit applies again.
 - The worker's own maximum, 24 hours by default, caps every limit.
-- The worker does not start when a limit is zero or negative, or names a step that the workflow does not have.
+- A limit must be between 1 second and 7 days. Neither host starts when a step or an operation has another one.
+- The worker does not start when a limit names a step that the workflow does not have.
 
 ### Operator-visible outcomes (`OperatorExecutionResult`)
 

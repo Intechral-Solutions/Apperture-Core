@@ -9,6 +9,7 @@ using Apperture.Core.Security.Secrets.Models;
 using Apperture.Core.Security.Secrets.Providers;
 using Apperture.Persistence.SqlServer;
 using Apperture.Persistence.SqlServer.Audit;
+using Apperture.Shared.Kernel.Inputs;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -33,6 +34,8 @@ public sealed class SettingsAuditSqlServerTests : IAsyncLifetime
 
     private const string IntegrationId = "int-aud14";
     private const string IntegrationTextKey = "Test.Aud14.Integration.Text";
+    private const string IntegrationLinesKey = "Test.Aud14.Integration.Lines";
+    private const string IntegrationRegionsKey = "Test.Aud14.Integration.Regions";
     private const string IntegrationSecretKey = "Test.Aud14.Integration.Secret";
 
     private static readonly string PlatformTextKey = PlatformSettingKeys.NotificationsEmailSmtpHost;
@@ -739,6 +742,28 @@ public sealed class SettingsAuditSqlServerTests : IAsyncLifetime
     private const string M6PlatformValue = "smtp.m6.test";
     private const string M6IntegrationValue = "m6-integration-value";
 
+    /// <summary>Settings of a module can hold many values. They are saved whole, and only what an audit row takes is cut.</summary>
+    [Fact]
+    public async Task A_setting_with_many_values_is_saved_whole_and_its_audit_text_is_cut()
+    {
+        var (_, principal) = await AdminAsync();
+        var lines = JsonSerializer.Serialize(Enumerable.Range(1, 1000).Select(i => new { account = $"Zürich-{i}", amount = i }));
+        var chosen = JsonSerializer.Serialize(TestIntegrationRegistry.Regions);
+
+        await SetIntegrationAsync(principal, IntegrationLinesKey, lines, null);
+        await SetIntegrationAsync(principal, IntegrationRegionsKey, chosen, null);
+        await ResetIntegrationAsync(principal, IntegrationRegionsKey);
+
+        var saved = await _db.ScalarAsync<string>($"SELECT ValueJson FROM PlatformSettingValues WHERE [Key] = N'{IntegrationLinesKey}';");
+        using (var document = JsonDocument.Parse(saved))
+            document.RootElement.EnumerateArray().Last().GetProperty("account").GetString().Should().Be("Zürich-1000");
+        var rows = await AuditRowsAsync();
+        rows.Should().HaveCount(3);
+        Detail(rows[0], "newValue").Should().BeNull("a table may hold anything");
+        Detail(rows[1], "newValue").Should().HaveLength(PlatformSettingAuditValues.MaxLength).And.StartWith("[\"region-001").And.EndWith("…");
+        Detail(rows[2], "previousValue").Should().Be(Detail(rows[1], "newValue"));
+    }
+
     private async Task<AuditedOperationM6Runner> SettingRunnerAsync(SettingOp op, IPrincipalContext principal)
     {
         var isSecretKeyOp = op is SettingOp.PlatformSecretClear or SettingOp.PlatformSecretReset or SettingOp.IntegrationSecretClear;
@@ -1329,8 +1354,19 @@ public sealed class SettingsAuditSqlServerTests : IAsyncLifetime
     {
         private static readonly PlatformSettingValueScopeKind[] IntegrationScope = [PlatformSettingValueScopeKind.Integration];
 
+        public static readonly IReadOnlyList<string> Regions = Enumerable.Range(1, 100).Select(i => $"region-{i:000}-with-a-long-name").ToList();
+
         private static readonly IReadOnlyList<PlatformSettingDefinition> All =
         [
+            .. ModuleSettingDefinitions.For("Sample.Mod", new InputSpecification("test", 1,
+            [
+                new InputField
+                {
+                    Name = IntegrationLinesKey, Type = InputType.Rows,
+                    Columns = [new InputField { Name = "account", Type = InputType.Text }, new InputField { Name = "amount", Type = InputType.WholeNumber }],
+                },
+                new InputField { Name = IntegrationRegionsKey, Type = InputType.SeveralChoices, Choices = Regions.Select(r => new InputChoice(r)).ToList() },
+            ])),
             new()
             {
                 Key = IntegrationTextKey,

@@ -41,6 +41,21 @@ public enum InputType
 
     /// <summary>A password, key or token. Only a setting can be one. Its value is stored apart and is read through <see cref="SecretInput"/>.</summary>
     Secret,
+
+    /// <summary>One email address, without a display name. Arrives as <see cref="string"/>, and in a class as <see cref="System.Net.Mail.MailAddress"/>.</summary>
+    EmailAddress,
+
+    /// <summary>An exact amount in the currency the module names. Arrives as <see cref="decimal"/>.</summary>
+    Money,
+
+    /// <summary>Any number of values from a declared list. Arrives as an <see cref="InputList"/> of <see cref="string"/>.</summary>
+    SeveralChoices,
+
+    /// <summary>Any number of values of one type. Arrives as an <see cref="InputList"/>.</summary>
+    List,
+
+    /// <summary>A table with fixed columns. Arrives as an <see cref="InputList"/> of <see cref="InputRow"/>.</summary>
+    Rows,
 }
 
 /// <summary>Facts about each <see cref="InputType"/>.</summary>
@@ -61,6 +76,11 @@ public static class InputTypes
         [InputType.WebAddress] = "webAddress",
         [InputType.TimeZone] = "timeZone",
         [InputType.Secret] = "secret",
+        [InputType.EmailAddress] = "emailAddress",
+        [InputType.Money] = "money",
+        [InputType.SeveralChoices] = "severalChoices",
+        [InputType.List] = "list",
+        [InputType.Rows] = "rows",
     };
 
     /// <summary>The name of the type in a saved specification.</summary>
@@ -93,6 +113,7 @@ public static class InputTypes
             InputType.Duration => "[days.]hh:mm:ss, such as 01:30:00",
             InputType.WebAddress => "a full address, such as https://example.com/api",
             InputType.TimeZone => "a time zone name, such as Europe/London",
+            InputType.EmailAddress => "one address, such as name@example.com",
             _ => null,
         };
 
@@ -100,18 +121,23 @@ public static class InputTypes
         type switch
         {
             InputType.Text or InputType.LongText or InputType.Choice => typeof(string),
-            InputType.WebAddress or InputType.TimeZone or InputType.Secret => typeof(string),
+            InputType.WebAddress or InputType.TimeZone or InputType.Secret or InputType.EmailAddress => typeof(string),
             InputType.WholeNumber => typeof(long),
-            InputType.Decimal => typeof(decimal),
+            InputType.Decimal or InputType.Money => typeof(decimal),
             InputType.YesNo => typeof(bool),
             InputType.Date => typeof(DateOnly),
             InputType.Time => typeof(TimeOnly),
             InputType.DateTime => typeof(DateTimeOffset),
             InputType.Duration => typeof(TimeSpan),
+            InputType.SeveralChoices or InputType.List or InputType.Rows => typeof(InputList),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown input type."),
         };
 
     internal static bool IsText(this InputType type) => type is InputType.Text or InputType.LongText;
 
-    internal static bool HasRange(this InputType type) => !type.IsText() && type is not (InputType.YesNo or InputType.Choice or InputType.WebAddress or InputType.TimeZone or InputType.Secret);
+    /// <summary>The input holds several values.</summary>
+    public static bool IsStructured(this InputType type) => type is InputType.SeveralChoices or InputType.List or InputType.Rows;
+
+    internal static bool HasRange(this InputType type) =>
+        type is InputType.WholeNumber or InputType.Decimal or InputType.Money or InputType.Date or InputType.Time or InputType.DateTime or InputType.Duration;
 }

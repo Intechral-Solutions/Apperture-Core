@@ -1,3 +1,4 @@
+using Apperture.Shared.Kernel.Inputs;
 using Apperture.UnitTests.Governance;
 using System.Text.Json;
 using Apperture.ControlPlane.Security;
@@ -81,6 +82,8 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
             [
                 new ConnectionFieldDescriptor("Host", "Server", false),
                 new ConnectionFieldDescriptor("Database", "Database", false),
+                new ConnectionFieldDescriptor("Encrypt", "Encrypt", false) { Type = InputType.YesNo },
+                new ConnectionFieldDescriptor("Port", "Port", false) { Type = InputType.WholeNumber, Min = 1L, Max = 65535L },
                 new ConnectionFieldDescriptor("Password", "Password", true),
                 new ConnectionFieldDescriptor("Token", "Token", true)
             ],
@@ -197,6 +200,92 @@ public sealed class ConnectionLifecycleAuditTests : IAsyncDisposable
         await act.Should().ThrowAsync<InvalidOperationException>("the required host is missing");
         _unit.Actions.Should().BeEmpty();
         (await _db.Connections.CountAsync()).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("Encrypt", "perhaps")]
+    [InlineData("Port", "70000")]
+    public async Task A_value_that_is_not_of_the_kind_its_field_holds_is_refused_on_create_and_on_change(string field, string value)
+    {
+        var create = () => _sut.CreateConnectionAsync(new CreateConnectionRequest(
+            Sql, "Warehouse", new Dictionary<string, string> { ["Host"] = HostValue, [field] = value }, new Dictionary<string, string>())).AsTask();
+        await create.Should().ThrowAsync<InvalidConnectionRequestException>();
+        (await _db.Connections.CountAsync()).Should().Be(0);
+
+        var created = await CreateAsync();
+        var update = () => _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            null, new Dictionary<string, string> { ["Host"] = HostValue, [field] = value }, null)).AsTask();
+        await update.Should().ThrowAsync<InvalidConnectionRequestException>();
+    }
+
+    /// <summary>The connector would read "2222.0" as no port at all, and quietly use its default.</summary>
+    [Theory]
+    [InlineData("Port", " 2222.0 ", "2222")]
+    [InlineData("Encrypt", "True", "true")]
+    [InlineData("Encrypt", "0", "false")]
+    [InlineData("Database", " Ops ", " Ops ")]
+    public async Task A_value_is_stored_the_way_the_connector_reads_it(string field, string given, string stored)
+    {
+        var created = await _sut.CreateConnectionAsync(new CreateConnectionRequest(
+            Sql, "Warehouse", new Dictionary<string, string> { ["Host"] = HostValue, [field] = given }, new Dictionary<string, string>()));
+
+        created.Config[field].Should().Be(stored);
+    }
+
+    [Theory]
+    [InlineData("True")]
+    [InlineData("1")]
+    public async Task The_same_value_written_another_way_is_no_change(string older)
+    {
+        var created = await CreateAsync();
+        await _repository.UpdateAsync(created with { Config = new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = older } });
+        _unit.Operations.Clear();
+
+        await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            "Renamed", new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = "true" }, null));
+
+        _unit.Single(AuditActionNames.ConnectionUpdated).Fields.Should().NotContainKey("configChanged");
+    }
+
+    /// <summary>The connector reads "2222.0" as no port and uses 22, so writing 2222 changes where it connects.</summary>
+    [Fact]
+    public async Task Correcting_a_value_that_the_connector_misread_is_a_change()
+    {
+        var created = await CreateAsync();
+        await _repository.UpdateAsync(created with { Config = new Dictionary<string, string> { ["Host"] = HostValue, ["Port"] = "2222.0" } });
+
+        var renamed = await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest("Renamed", null, null));
+        renamed.Config["Port"].Should().Be("2222.0", "a new name leaves the rest alone");
+        _unit.Operations.Clear();
+
+        var updated = await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            null, new Dictionary<string, string> { ["Host"] = HostValue, ["Port"] = "2222" }, null));
+
+        updated.Config["Port"].Should().Be("2222");
+        _unit.Single(AuditActionNames.ConnectionUpdated).Fields["configChanged"].Should().BeEquivalentTo(new[] { "Port" });
+    }
+
+    [Fact]
+    public async Task A_value_that_is_null_counts_as_not_given()
+    {
+        var created = await _sut.CreateConnectionAsync(new CreateConnectionRequest(
+            Sql, "Warehouse", new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = null! }, new Dictionary<string, string>()));
+
+        created.Config.Should().NotContainKey("Encrypt");
+    }
+
+    /// <summary>A connection saved before its fields had kinds must stay editable.</summary>
+    [Fact]
+    public async Task A_stored_value_that_no_longer_fits_does_not_stop_another_change()
+    {
+        var created = await CreateAsync();
+        var older = new Dictionary<string, string> { ["Host"] = HostValue, ["Encrypt"] = "perhaps" };
+        await _repository.UpdateAsync(created with { Config = older });
+
+        var updated = await _sut.UpdateConnectionAsync(created.Id, new UpdateConnectionRequest(
+            null, new Dictionary<string, string>(older) { ["Database"] = "Ops" }, null));
+
+        updated.Config["Database"].Should().Be("Ops");
     }
 
     // Update and rotation ---------------------------------------------------------------------------

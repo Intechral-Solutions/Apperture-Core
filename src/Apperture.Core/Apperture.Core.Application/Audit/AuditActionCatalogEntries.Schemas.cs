@@ -1,4 +1,5 @@
 using Apperture.Core.Domain.Workflow;
+using Apperture.Core.Application.PlatformSettings;
 
 namespace Apperture.Core.Application.Audit;
 
@@ -798,9 +799,9 @@ internal static class AuditDetailSchemas
     // field name can describe secret content (AuditDetailSchema.IsSensitiveFieldName). A secret event names the setting that
     // owns the secret and carries closed values only.
 
-    /// <summary>An ordinary setting's value as text. A value is at most 512 characters stored; its display text adds list separators.</summary>
+    /// <summary>An ordinary setting's value as text, which <see cref="PlatformSettingAuditValues"/> cuts to this length.</summary>
     private static AuditFieldDefinition SettingValueField(string name) =>
-        new(name, AuditFieldKind.NameSnapshot, Required: false, MaxLength: 1024, TruncatedLength: 256);
+        new(name, AuditFieldKind.NameSnapshot, Required: false, MaxLength: PlatformSettingAuditValues.MaxLength, TruncatedLength: 256);
 
     private static readonly string[] SettingSetOperations = ["set", "replace", "clear"];
 

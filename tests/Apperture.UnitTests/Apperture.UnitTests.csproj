@@ -16,6 +16,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="xunit" />
@@ -28,6 +29,7 @@
     <PackageReference Include="Moq" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Fixtures\UnusedInputFile\UnusedInputFile.csproj" />
     <ProjectReference Include="..\..\src\Apperture.Bootstrap\Apperture.Bootstrap\Apperture.Bootstrap.csproj" />
     <ProjectReference Include="..\..\src\Apperture.Cli\Apperture.Cli.Bootstrap\Apperture.Cli.Bootstrap.csproj" />
     <ProjectReference Include="..\..\src\Apperture.Cli\Apperture.Cli.Host\Apperture.Cli.Host.csproj" />

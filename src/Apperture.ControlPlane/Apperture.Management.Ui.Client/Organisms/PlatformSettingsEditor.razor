@@ -4,6 +4,11 @@
 @using Apperture.Management.Ui.Client.Pages.Config
 @using Apperture.Management.Ui.Client.Organisms
 
+@inject IOperatorDisplayTimeZone DisplayTimeZone
+@inject NavigationManager Nav
+
+<UnsavedChangesGuard HasChanges="HasUnsaved" />
+
 @if (Rows.Count == 0 && string.IsNullOrEmpty(ActiveCategory))
 {
     @ChildContent
@@ -32,12 +37,23 @@ else
     }
     else if (_visibleRows.Count > 0)
     {
-        <div class="ui-section-panel mt-4 px-3">
-            @foreach (var row in _visibleRows)
+        @foreach (var group in Grouped(_visibleRows))
+        {
+            @if (group.Key is { } title)
             {
-                @SettingRow(row)
+                <h3 class="ui-form-section__title mt-6">@title</h3>
+                @if (group.First().Placement?.Help is { Length: > 0 } help)
+                {
+                    <p class="text-xs text-muted">@help</p>
+                }
             }
-        </div>
+            <div class="ui-section-panel mt-4 px-3">
+                @foreach (var row in group)
+                {
+                    @SettingRow(row)
+                }
+            </div>
+        }
     }
 
     @if (_advancedRows.Count > 0)
@@ -61,6 +77,8 @@ else
                              IntegrationScope="@IntegrationScope"
                              IsRequired="@IsSettingRequired(row.Key)"
                              CanManage="CanManage"
+                             TimeZone="_zone"
+                             IsTarget="@(row.Key == _target)"
                              EditValue="@GetEditValue(row.Key)"
                              EditValues="@GetEditValues(row)"
                              IsSaving="@(string.Equals(SavingKey, row.Key, StringComparison.Ordinal))"
@@ -113,6 +131,22 @@ else
 
     private bool _advancedOpen;
 
+    /// <summary>The setting named in the address, as in "settings#key". Its category and section are opened once.</summary>
+    private string? _target;
+
+    private bool _targetShown;
+
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
+
+    /// <summary>Looks at every row, also at those of a category or section that is not shown.</summary>
+    private bool HasUnsaved() => CanManage && Rows.Any(r => r.IsEditable && PlatformSettingInputs.IsChanged(r, GetEditValue(r.Key), GetEditValues(r)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await DisplayTimeZone.EnsureResolvedAsync();
+        _zone = TimeZoneInfo.TryFindSystemTimeZoneById(DisplayTimeZone.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc;
+    }
+
     /// <summary>Says how many are changed, so that a change is noticed while the section is closed.</summary>
     private string AdvancedTitle
     {
@@ -128,8 +162,18 @@ else
     private bool ShowDemoBanner =>
         PlatformSettingUiHelpers.IsDemoCategory(ActiveCategory);
 
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_targetShown || Rows.Count == 0)
+            return;
+        _targetShown = true;
+        if (Rows.FirstOrDefault(r => r.Key == _target) is { } row && !string.IsNullOrEmpty(ActiveCategory) && row.Category != ActiveCategory)
+            await ActiveCategoryChanged.InvokeAsync(row.Category);
+    }
+
     protected override void OnParametersSet()
     {
+        _target ??= Uri.UnescapeDataString(new Uri(Nav.Uri).Fragment.TrimStart('#'));
         _categories = PlatformSettingUiHelpers.GetOrderedCategories(Rows.Select(r => r.Category));
         var rows = string.IsNullOrEmpty(ActiveCategory)
             ? Rows
@@ -143,8 +187,12 @@ else
         _visibleRows = rows.Where(r => !r.IsAdvanced).ToList();
         _advancedRows = rows.Where(r => r.IsAdvanced).ToList();
         // Opened for a problem, and not closed again under the operator's hands once it is solved.
-        _advancedOpen |= _advancedRows.Any(r => r.Problem is not null);
+        _advancedOpen |= _advancedRows.Any(r => r.Problem is not null || (!_targetShown && r.Key == _target));
     }
+
+    /// <summary>In the groups of the module's input file, in its order. Settings of Apperture itself come first and have no title.</summary>
+    private static IEnumerable<IGrouping<string?, PlatformSettingResolvedDto>> Grouped(IEnumerable<PlatformSettingResolvedDto> rows) =>
+        rows.OrderBy(r => r.Placement?.Order ?? -1).GroupBy(r => r.Placement?.Title);
 
     private Task OnActiveCategoryChanged(string category) =>
         ActiveCategoryChanged.InvokeAsync(category);

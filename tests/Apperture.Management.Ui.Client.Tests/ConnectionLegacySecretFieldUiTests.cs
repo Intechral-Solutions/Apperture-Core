@@ -6,6 +6,7 @@ using Apperture.Management.Ui.Shared;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -66,6 +67,7 @@ public sealed class ConnectionLegacySecretFieldUiTests : BunitContext
         Services.AddSingleton<NavigationManager>(nav);
         Services.AddSingleton(new ShellOrientationService());
         Services.AddSingleton<IToastService>(new ToastService());
+        Services.AddSingleton(Mock.Of<IOperatorDisplayTimeZone>(z => z.TimeZoneId == "UTC"));
         Services.AddSingleton(session);
         Services.AddSingleton(new ResourceContextViewState(new FakeJsRuntime(), nav, _client.Object, session));
 
@@ -91,6 +93,20 @@ public sealed class ConnectionLegacySecretFieldUiTests : BunitContext
 
         cut.Markup.Should().Contain(">Not set<");
         RemoveButtons(cut).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Typing_a_value_makes_the_browser_ask_before_the_tab_is_closed_and_no_stored_secret_is_in_the_form()
+    {
+        var cut = RenderPage(Connection(new ConnectionSecretFieldDto("Password", true)), canUpdate: true);
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "Edit").Click();
+        // The page may still be drawing what it loaded, and then handles a click or a key a moment later.
+        cut.WaitForElement("#connection-input-Password").GetAttribute("value").Should().BeNullOrEmpty();
+        cut.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeFalse();
+
+        cut.Find("#connection-input-Host").Input("db2.example");
+
+        cut.WaitForAssertion(() => cut.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation.Should().BeTrue());
     }
 
     [Fact]

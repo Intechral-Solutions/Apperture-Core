@@ -13,8 +13,11 @@ public sealed class InMemoryConnectorDefinitionRegistry : IConnectorDefinitionRe
     private readonly ConcurrentDictionary<string, ConnectorDefinition> _definitions = new();
 
     /// <inheritdoc />
-    public void Register(ConnectorDefinition definition) =>
+    public void Register(ConnectorDefinition definition)
+    {
+        definition.EnsureFieldsAreUsable();
         _definitions[definition.Id.Value] = definition;
+    }
 
     /// <inheritdoc />
     public ConnectorDefinition? Get(ConnectorDefinitionId id) =>

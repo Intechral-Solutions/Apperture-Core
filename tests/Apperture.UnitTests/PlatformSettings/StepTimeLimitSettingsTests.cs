@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Apperture.Core.Application.Integration;
 using Apperture.Core.Application.PlatformSettings;
 using Apperture.Core.Domain.Operations;
@@ -61,6 +63,17 @@ public sealed class StepTimeLimitSettingsTests
         StepTimeLimitSettings.KeyOfStep("Test.Flow", steps[0]).Should().Be(keys[0], "a saved value must be found again");
     }
 
+    /// <summary>The console reads the description from the answer of the API. One that it refuses leaves the whole page empty.</summary>
+    [Fact]
+    public void Their_descriptions_can_be_sent_to_the_console()
+    {
+        var sent = StepTimeLimitSettings.For([new TestModule("Test.A", ["Load", "Load / check"])]).Select(s => s.Input!).ToList();
+
+        sent.Should().HaveCount(3).And.NotContainNulls();
+        foreach (var input in sent)
+            JsonSerializer.Deserialize<InputField>(JsonSerializer.Serialize(input)).Should().BeEquivalentTo(input);
+    }
+
     [Fact]
     public void A_module_cannot_declare_a_setting_with_such_a_name() =>
         InputSpecification.For<Impostor>().Faults.Should().NotBeEmpty();
@@ -72,6 +85,22 @@ public sealed class StepTimeLimitSettingsTests
         var settings = () => StepTimeLimitSettings.For([new TestModule("Test.A", ["Load", "load"])]);
 
         settings.Should().Throw<InvalidOperationException>().WithMessage("*step Load*Test.A*step load*Test.A*Rename*");
+    }
+
+    /// <summary>The settings page of the integration could not be shown otherwise, so a host says so when it starts.</summary>
+    [Theory]
+    [InlineData("00:00:00.5", false)]
+    [InlineData("00:00:01", true)]
+    [InlineData("7.00:00:00", true)]
+    [InlineData("10.00:00:00", false)]
+    public void An_authors_limit_that_no_operator_could_set_is_refused_with_its_owner(string limit, bool accepted)
+    {
+        var settings = () => StepTimeLimitSettings.For([new TestModule("Test.A", ["Load"], TimeSpan.Parse(limit, CultureInfo.InvariantCulture))]);
+
+        if (accepted)
+            settings.Should().NotThrow();
+        else
+            settings.Should().Throw<InvalidOperationException>().WithMessage("*between 1 second and 7 days*step Load*Test.A*");
     }
 
     [Fact]
@@ -98,7 +127,7 @@ public sealed class StepTimeLimitSettingsTests
         [Input(Name = "timeLimit:operation:Test.A.Act")] public TimeSpan? Value { get; init; }
     }
 
-    private sealed class TestModule(string id, string[] steps) : IModule, IOperationDefinitionProvider
+    private sealed class TestModule(string id, string[] steps, TimeSpan? limit = null) : IModule, IOperationDefinitionProvider
     {
         public ModuleManifest GetManifest() => new(id, id, "1.0.0", "");
 
@@ -107,7 +136,7 @@ public sealed class StepTimeLimitSettingsTests
             {
                 new WorkflowDefinition(new WorkflowDefinitionId(id + ".Flow"), "Flow", id, steps)
                 {
-                    StepTimeLimits = new Dictionary<string, TimeSpan> { ["Load"] = TwoHours }
+                    StepTimeLimits = new Dictionary<string, TimeSpan> { ["Load"] = limit ?? TwoHours }
                 }
             }.ToAsyncEnumerable();
 
